@@ -170,11 +170,13 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
 
         <p class="eyebrow" style="margin-top:18px" data-i18n="rt_eyebrow">Sessão (runtime)</p>
         <div class="rows">
+          <div class="row"><div class="rc"><div class="rt" data-i18n="sc_row">Tela no PC (mirror)</div><div class="rs" id="sc-state" data-i18n="sc_off">desligada · inicie e rode o viewer no PC</div></div><button class="btn" id="b-sc-toggle" data-i18n="sc_start">Iniciar</button></div>
           <div class="row"><div class="rc"><div class="rt" data-i18n="za_row">App custom (ZIP)</div><div class="rs" id="za-state" data-i18n="za_off">nenhum ZIP preparado · use tools/zipapp.sh push</div></div><button class="btn" id="b-za-apply" data-i18n="za_apply" disabled>Aplicar</button></div>
           <div class="row"><div class="rc"><div class="rt" data-i18n="za_restore_row">Restaurar app original</div><div class="rs" data-i18n="za_restore_sub">remove bind/mount e devolve o cache original</div></div><button class="btn warn" id="b-za-restore" data-i18n="za_restore" disabled>Restaurar</button></div>
           <div class="row"><div class="rc"><div class="rt" data-i18n="dl_row">DLNA (USB Media Player)</div><div class="rs" id="dl-state" data-i18n="dl_off">desligado · manifesto usbonly=1</div></div><button class="btn" id="b-dl-apply" data-i18n="dl_apply">Ligar</button></div>
           <div class="row"><div class="rc"><div class="rt" data-i18n="dl_restore_row">Restaurar DLNA</div><div class="rs" data-i18n="dl_restore_sub">volta o manifesto USB-only e reinicia o app</div></div><button class="btn warn" id="b-dl-restore" data-i18n="dl_restore_btn">Desligar</button></div>
         </div>
+        <p class="hint" data-i18n="sc_hint">No PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 para metade da banda.</p>
         <p class="hint" data-i18n="za_hint">Só slots ZIP/FUSE já lançáveis (ex.: 2213). Precisa de root/superroot; o kill é seletivo (um SdkLauncher) e o cache volta no restore.</p>
         <p class="hint" data-i18n="about_hint">Miragem v1 · pesquisa no próprio aparelho</p>
       </section>
@@ -191,7 +193,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   var $ = function(s){ return document.querySelector(s); };
   var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var API = 'http://127.0.0.1:8090';
-  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null };
+  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null };
   var lang = 'pt';
   try{ lang = localStorage.getItem('miragem.lang') || 'pt'; }catch(e){}
 
@@ -243,7 +245,11 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       za_hint:"Só slots ZIP/FUSE já lançáveis (ex.: 2213). Precisa de root/superroot; o kill é seletivo (um SdkLauncher) e o cache volta no restore.",
       dl_row:"DLNA (USB Media Player)", dl_off:"desligado · manifesto usbonly=1", dl_on:"ligado · {slot} com usbonly=0",
       dl_apply:"Ligar", dl_restore_btn:"Desligar", dl_restore_row:"Restaurar DLNA", dl_restore_sub:"volta o manifesto USB-only e reinicia o app",
-      dl_applying:"ligando DLNA…", dl_restoring:"desligando DLNA…", dl_done:"DLNA ligado", dl_restored:"DLNA desligado", dl_fail:"falha no DLNA"
+      dl_applying:"ligando DLNA…", dl_restoring:"desligando DLNA…", dl_done:"DLNA ligado", dl_restored:"DLNA desligado", dl_fail:"falha no DLNA",
+      sc_row:"Tela no PC (mirror)", sc_off:"desligada · inicie e rode o viewer no PC",
+      sc_on:"no ar · porta {port} · {bpp} bpp", sc_start:"Iniciar", sc_stop:"Parar",
+      sc_starting:"iniciando tela…", sc_stopping:"parando tela…", sc_done:"tela no ar", sc_stopped:"tela parada", sc_fail:"falha na tela",
+      sc_hint:"No PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 para metade da banda."
     },
     en: {
       nav_home:"Home", nav_services:"Services", nav_apps:"Apps", nav_about:"Settings",
@@ -292,7 +298,11 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       za_hint:"Only ZIP/FUSE slots that are already launchable (e.g. 2213). Needs root/superroot; the kill is selective (one SdkLauncher) and restore brings the cache back.",
       dl_row:"DLNA (USB Media Player)", dl_off:"off · manifest usbonly=1", dl_on:"on · {slot} with usbonly=0",
       dl_apply:"Turn on", dl_restore_btn:"Turn off", dl_restore_row:"Restore DLNA", dl_restore_sub:"back to the USB-only manifest and restarts the app",
-      dl_applying:"turning DLNA on…", dl_restoring:"turning DLNA off…", dl_done:"DLNA on", dl_restored:"DLNA off", dl_fail:"DLNA failed"
+      dl_applying:"turning DLNA on…", dl_restoring:"turning DLNA off…", dl_done:"DLNA on", dl_restored:"DLNA off", dl_fail:"DLNA failed",
+      sc_row:"Screen mirror (PC)", sc_off:"off · start it and run the viewer on the PC",
+      sc_on:"live · port {port} · {bpp} bpp", sc_start:"Start", sc_stop:"Stop",
+      sc_starting:"starting screen…", sc_stopping:"stopping screen…", sc_done:"screen live", sc_stopped:"screen stopped", sc_fail:"screen failed",
+      sc_hint:"On the PC: ROKU_HOST=IP bash tools/screen.sh · --control for keyboard · SCREEN_BPP=16 halves bandwidth."
     },
     es: {
       nav_home:"Inicio", nav_services:"Servicios", nav_apps:"Aplicaciones", nav_about:"Ajustes",
@@ -341,7 +351,11 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       za_hint:"Solo slots ZIP/FUSE ya lanzables (ej.: 2213). Requiere root/superroot; el kill es selectivo (un SdkLauncher) y el restore devuelve el caché.",
       dl_row:"DLNA (USB Media Player)", dl_off:"apagado · manifiesto usbonly=1", dl_on:"encendido · {slot} con usbonly=0",
       dl_apply:"Encender", dl_restore_btn:"Apagar", dl_restore_row:"Restaurar DLNA", dl_restore_sub:"vuelve al manifiesto USB-only y reinicia la app",
-      dl_applying:"encendiendo DLNA…", dl_restoring:"apagando DLNA…", dl_done:"DLNA encendido", dl_restored:"DLNA apagado", dl_fail:"fallo en DLNA"
+      dl_applying:"encendiendo DLNA…", dl_restoring:"apagando DLNA…", dl_done:"DLNA encendido", dl_restored:"DLNA apagado", dl_fail:"fallo en DLNA",
+      sc_row:"Pantalla en el PC", sc_off:"apagada · iníciala y ejecuta el viewer en el PC",
+      sc_on:"en vivo · puerto {port} · {bpp} bpp", sc_start:"Iniciar", sc_stop:"Parar",
+      sc_starting:"iniciando pantalla…", sc_stopping:"parando pantalla…", sc_done:"pantalla en vivo", sc_stopped:"pantalla parada", sc_fail:"fallo en pantalla",
+      sc_hint:"En el PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 mitad del ancho de banda."
     }
   };
   if (!STR[lang]) lang = 'pt';
@@ -353,6 +367,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     if (st.status) renderStatus(st.status);
     if (st.zipapp) renderZipapp(st.zipapp);
     if (st.dlna) renderDlna(st.dlna);
+    if (st.screen) renderScreen(st.screen);
   }
   function setLang(l){
     if (!STR[l]) return;
@@ -514,6 +529,31 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   function loadDlna(){
     api('/api/dlna').then(renderDlna).catch(function(){});
   }
+  function renderScreen(s){
+    if(!s) return;
+    st.screen = s;
+    var el = $('#sc-state');
+    if(!el) return;
+    var on = truthy(s.running);
+    el.textContent = on
+      ? T('sc_on').split('{port}').join(s.port || '2331').split('{bpp}').join(s.bpp || '32')
+      : T('sc_off');
+    var b = $('#b-sc-toggle');
+    if(b){ b.textContent = on ? T('sc_stop') : T('sc_start'); b.disabled = !truthy(s.binary); }
+  }
+  function loadScreen(){
+    api('/api/screen').then(renderScreen).catch(function(){});
+  }
+  function scAction(){
+    var on = st.screen && truthy(st.screen.running);
+    toast(T(on ? 'sc_stopping' : 'sc_starting'));
+    api('/api/screen/' + (on ? 'stop' : 'start'), {method:'POST'})
+      .then(function(r){
+        toast(r && r.ok ? T(on ? 'sc_stopped' : 'sc_done') : T('sc_fail'));
+        renderScreen(r);
+        setTimeout(loadScreen, 700);
+      }).catch(function(){ toast(T('toast_offline')); });
+  }
   function zaAction(op){
     var slot = (st.zipapp && st.zipapp.slot) || '2213';
     toast(T(op === 'apply' ? 'za_applying' : 'za_restoring'));
@@ -550,6 +590,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     loadSuperroot();
     loadZipapp();
     loadDlna();
+    loadScreen();
     loadTargets();
   }
   function offline(){
@@ -655,6 +696,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   $('#b-sr-restore').addEventListener('click', function(){ srAction('restore'); });
   $('#b-za-apply').addEventListener('click', function(){ zaAction('apply'); });
   $('#b-za-restore').addEventListener('click', function(){ zaAction('restore'); });
+  $('#b-sc-toggle').addEventListener('click', scAction);
   $('#b-dl-apply').addEventListener('click', function(){ dlAction('apply'); });
   $('#b-dl-restore').addEventListener('click', function(){ dlAction('restore'); });
 

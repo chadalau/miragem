@@ -14,7 +14,12 @@ corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 - **Modo 16 bpp**: `fbserve -16` / `SCREEN_BPP=16` converte BGRX→RGB565 na TV;
   os tiles caem pela metade (2 B/pixel). O viewer decodifica via PIL (`BGR;16`)
   com fallback puro Python; `--shot` continua PNG.
-- `docs/SCREEN.md`: tabela de teclas, modo 16 bpp, exemplos e troubleshooting.
+- **Gerenciador**: linha **Tela no PC** em *Ajustes → Sessão (runtime)* com
+  status (porta/bpp) e botões Iniciar/Parar (`GET /api/screen`,
+  `POST /api/screen/start|stop`); `install_manager.sh` instala o `fbserve` em
+  `/tmp/miragem/fbserve`.
+- `docs/SCREEN.md`: tabela de teclas, modo 16 bpp, uso pelo gerenciador,
+  exemplos e troubleshooting.
 
 ### Notas
 

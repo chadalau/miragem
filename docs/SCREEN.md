@@ -49,6 +49,19 @@ $TC-gcc -O2 -static -no-pie -s -o tools/fbserve.arm tools/fbserve.c
 O `tools/fbserve.arm` já vai versionado no repo; o build só é necessário se
 mexer no `fbserve.c`.
 
+## Pelo gerenciador (TV)
+
+Em **Ajustes → Sessão (runtime) → Tela no PC (mirror)** dá para **iniciar/parar**
+o `fbserve` na TV e ver a porta/bpp. Depois, no PC, rode só o viewer:
+
+```sh
+ROKU_HOST=192.168.1.100 python3 tools/tvscreen.py --host 192.168.1.100
+```
+
+O botão usa `/api/screen` (GET status, POST start/stop) no `miragemd`; o
+`fbserve` é instalado em `/tmp/miragem/fbserve` pelo `install_manager.sh`.
+A porta 2331 fica aberta só enquanto estiver ligado.
+
 ## Controle pelo PC (`--control`)
 
 No modo Tk, o teclado manda ECP para `http://TV:8060` (sem root; a TV recusa

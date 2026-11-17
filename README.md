@@ -277,6 +277,9 @@ Limites: só **ids já registrados no boot e lançáveis** (id novo em runtime d
 Com root ativo, dá para ver a UI da TV no PC e tirar screenshot, no estilo do
 scrcpy (sem áudio). A TV envia só os tiles que mudaram; parado não trafega.
 
+No gerenciador: **Ajustes → Sessão (runtime) → Tela no PC** liga/desliga o
+servidor na TV; no PC, rode só o viewer (`python3 tools/tvscreen.py --host IP`).
+
 ```sh
 # janela ao vivo (Ctrl-C encerra)
 ROKU_HOST=192.168.1.100 bash tools/screen.sh

@@ -37,6 +37,7 @@
 #define LINKDBE  "/bin/linkdbedit"
 #define ZIPAPP_SH "/tmp/miragem/zipapp_apply.sh"
 #define DLNA_SH   "/tmp/miragem/dlna_apply.sh"
+#define SCREEN_BIN "/tmp/miragem/fbserve"
 #define ZIPAPP_SLOT "/tmp/miragem/zipapp/slot"
 
 static int g_port = DEF_PORT;
@@ -296,7 +297,7 @@ static int valid_slot(const char *s){
 
 static const char *BOOL_KEYS[] = {
     "staged","applied","mounted","bound","cache","has_mod","has_ccc",
-    "backup","backup_active","enabled","app_active", NULL
+    "backup","backup_active","enabled","app_active","running","binary", NULL
 };
 
 static int is_bool_key(const char *k){
@@ -452,6 +453,66 @@ static void api_dlna_action(int c, const char *sub){
         rc == 0 ? "true" : "false", sub, sub, rc == 0 ? "ok" : "falhou",
         elog);
     merge_json(body, sizeof body, pre, st);
+    send_json(c, body);
+}
+
+static int screen_running(void){
+    char pid[64] = "";
+    int i;
+    read_cmd("pidof fbserve 2>/dev/null", pid, sizeof pid);
+    for(i = 0; pid[i]; i++) if(isspace((unsigned char)pid[i])){ pid[i] = 0; break; }
+    return pid[0] != 0;
+}
+
+static void screen_kv(char *kv, size_t n){
+    char pid[64] = "", cmd[300] = "", cl[512] = "", bpp[8] = "32";
+    int running, i;
+    read_cmd("pidof fbserve 2>/dev/null", pid, sizeof pid);
+    for(i = 0; pid[i]; i++) if(isspace((unsigned char)pid[i])){ pid[i] = 0; break; }
+    running = pid[0] != 0;
+    if(running){
+        snprintf(cmd, sizeof cmd, "tr '\\0' ' ' < /proc/%s/cmdline 2>/dev/null", pid);
+        read_cmd(cmd, cl, sizeof cl);
+        if(strstr(cl, "-16")) snprintf(bpp, sizeof bpp, "16");
+    }
+    snprintf(kv, n, "running=%d\nbinary=%d\nport=2331\nbpp=%s\npid=%s\n",
+             running, access(SCREEN_BIN, X_OK) == 0, bpp, running ? pid : "");
+}
+
+static void api_screen_status(int c){
+    char kv[1024], js[1536], body[3072], pre[160];
+    screen_kv(kv, sizeof kv);
+    kv_to_json(kv, js, sizeof js);
+    snprintf(pre, sizeof pre, "{\"ok\":true,\"helper\":%s",
+             access(SCREEN_BIN, X_OK) == 0 ? "true" : "false");
+    merge_json(body, sizeof body, pre, js);
+    send_json(c, body);
+}
+
+static void api_screen_action(int c, const char *sub){
+    char kv[1024], js[1536], body[3072], pre[256];
+    if(strcmp(sub, "start") && strcmp(sub, "stop")){
+        send_json(c, "{\"ok\":false,\"msg\":\"uso: start|stop\"}");
+        return;
+    }
+    if(!strcmp(sub, "start")){
+        if(access(SCREEN_BIN, X_OK) != 0){
+            send_json(c, "{\"ok\":false,\"msg\":\"fbserve ausente (rode install_manager.sh)\"}");
+            return;
+        }
+        int i;
+        run("killall fbserve 2>/dev/null");
+        run("nohup " SCREEN_BIN " -d /dev/fb1 -p 2331 -f 10 -q >>/tmp/miragem/fbserve.log 2>&1 &");
+        for(i = 0; i < 20 && !screen_running(); i++) usleep(50000);
+    } else {
+        int i;
+        run("killall fbserve 2>/dev/null");
+        for(i = 0; i < 20 && screen_running(); i++) usleep(50000);
+    }
+    screen_kv(kv, sizeof kv);
+    kv_to_json(kv, js, sizeof js);
+    snprintf(pre, sizeof pre, "{\"ok\":true,\"op\":\"%s\"", sub);
+    merge_json(body, sizeof body, pre, js);
     send_json(c, body);
 }
 
@@ -697,6 +758,12 @@ static void handle(int c){
         }
         if(!strncmp(a, "dlna/", 5)) {
             api_dlna_action(c, a + 5); close(c); return;
+        }
+        if(!strcmp(a, "screen") || !strcmp(a, "screen/status")) {
+            api_screen_status(c); close(c); return;
+        }
+        if(!strncmp(a, "screen/", 7)) {
+            api_screen_action(c, a + 7); close(c); return;
         }
         if(!strcmp(method, "OPTIONS")){
             const char *r = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
