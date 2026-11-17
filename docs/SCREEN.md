@@ -20,6 +20,12 @@ ROKU_HOST=192.168.1.100 bash tools/screen.sh shot tela.png
 # forçar Tk (sem ffplay) e ampliar 2x
 ROKU_HOST=192.168.1.100 bash tools/screen.sh start --tk --scale 2
 
+# controlar a TV pelo teclado do PC (Tk + ECP)
+ROKU_HOST=192.168.1.100 bash tools/screen.sh start --control
+
+# modo leve: RGB565 (metade da banda, leve banding de cor)
+ROKU_HOST=192.168.1.100 SCREEN_BPP=16 bash tools/screen.sh
+
 # encerrar o servidor na TV (caso algo fique rodando)
 ROKU_HOST=192.168.1.100 bash tools/screen.sh stop
 ```
@@ -42,6 +48,34 @@ $TC-gcc -O2 -static -no-pie -s -o tools/fbserve.arm tools/fbserve.c
 
 O `tools/fbserve.arm` já vai versionado no repo; o build só é necessário se
 mexer no `fbserve.c`.
+
+## Controle pelo PC (`--control`)
+
+No modo Tk, o teclado manda ECP para `http://TV:8060` (sem root; a TV recusa
+ECP vindo de loopback, mas do PC funciona). Se a rede bloquear, use o relay do
+gerenciador: `--ecp http://IP-DO-PC:8092`.
+
+| tecla | TV |
+|---|---|
+| setas | direcional |
+| Enter | OK/Select |
+| Backspace | voltar |
+| Esc ou H | Home |
+| espaço / P | Play |
+| S | Stop |
+| R / F | retroceder / avançar |
+| + / − | volume |
+| M | mudo |
+| I | Info |
+| PageUp/PageDown | canal +/− |
+
+O `ffplay` não repassa teclas; com `--control` o viewer usa Tk automaticamente.
+
+## Modo 16 bpp (`SCREEN_BPP=16`)
+
+O servidor converte BGRX→RGB565 na TV; o payload cai pela metade (tiles de
+64×64 com 2 B/pixel). Custa um pouco de cor (banding), mas ajuda muito em Wi-Fi
+fraca. O PC continua montando o frame local e o `--shot` funciona igual.
 
 ## Como funciona
 

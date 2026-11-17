@@ -121,6 +121,20 @@ static int read_visible(int fd, unsigned char *buf, int w, int h, int stride, in
     return 0;
 }
 
+/* Converte BGRX (32 bpp) para RGB565 (16 bpp), opcional (-16). */
+static void to_rgb565(const unsigned char *src, unsigned char *dst, size_t npix) {
+    const uint32_t *s = (const uint32_t *)src;
+    uint16_t *d = (uint16_t *)dst;
+    size_t i;
+    for (i = 0; i < npix; i++) {
+        uint32_t p = s[i];
+        uint16_t r = (uint16_t)((p >> 19) & 0x1F);
+        uint16_t g = (uint16_t)((p >> 10) & 0x3F);
+        uint16_t b = (uint16_t)((p >> 3) & 0x1F);
+        d[i] = (uint16_t)((r << 11) | (g << 5) | b);
+    }
+}
+
 static void put_u32(unsigned char *p, uint32_t v) { memcpy(p, &v, 4); }
 static void put_u16(unsigned char *p, uint16_t v) { memcpy(p, &v, 2); }
 
@@ -151,12 +165,14 @@ static void copy_tile(const unsigned char *cur, unsigned char *out,
 }
 
 static int serve_client(int cfd, int ffd, int w, int h, int stride, int bpp,
-                        int fps, int oneshot, int quiet, unsigned char *cur,
+                        int out16, int fps, int oneshot, int quiet,
+                        unsigned char *srcbuf, unsigned char *cur,
                         unsigned char *prev, unsigned char *enc, size_t raw) {
     unsigned char shead[32];
     uint32_t seq = 0;
     int first = 1;
-    int psize = bpp / 8;
+    int obpp = out16 ? 16 : bpp;
+    int psize = obpp / 8;
     size_t row = (size_t)w * (size_t)psize;
     int tiles_x = (w + TILE - 1) / TILE;
     int tiles_y = (h + TILE - 1) / TILE;
@@ -167,9 +183,9 @@ static int serve_client(int cfd, int ffd, int w, int h, int stride, int bpp,
     put_u32(shead + 4, (uint32_t)w);
     put_u32(shead + 8, (uint32_t)h);
     put_u32(shead + 12, (uint32_t)stride);
-    put_u32(shead + 16, (uint32_t)bpp);
+    put_u32(shead + 16, (uint32_t)obpp);
     put_u32(shead + 20, (uint32_t)fps);
-    put_u32(shead + 24, (uint32_t)(psize == 4 ? 1 : 2));
+    put_u32(shead + 24, (uint32_t)(obpp == 16 ? 2 : 1));
     put_u32(shead + 28, (uint32_t)TILE);
     if (write_all(cfd, shead, sizeof(shead))) {
         perror("send header");
@@ -185,10 +201,11 @@ static int serve_client(int cfd, int ffd, int w, int h, int stride, int bpp,
         int changed_any = 0;
 
         clock_gettime(CLOCK_MONOTONIC, &t0);
-        if (read_visible(ffd, cur, w, h, stride, bpp)) {
+        if (read_visible(ffd, srcbuf, w, h, stride, bpp)) {
             perror("read_visible");
             return -1;
         }
+        if (out16 && bpp == 32) to_rgb565(srcbuf, cur, (size_t)w * (size_t)h);
 
         for (ty = 0; ty < tiles_y; ty++) {
             int th = h - ty * TILE;
@@ -249,7 +266,7 @@ static int serve_client(int cfd, int ffd, int w, int h, int stride, int bpp,
 
 static void usage(const char *prog) {
     fprintf(stderr,
-            "uso: %s [-d /dev/fb1] [-p 2331] [-f 10] [-b 0.0.0.0] [-n 1] [-q]\n"
+            "uso: %s [-d /dev/fb1] [-p 2331] [-f 10] [-b 0.0.0.0] [-n 1] [-q] [-16]\n"
             "  -n N  sai depois de entregar N frames (1 = screenshot)\n",
             prog);
 }
@@ -261,10 +278,11 @@ int main(int argc, char **argv) {
     int fps = 10;
     int oneshot = 0;
     int quiet = 0;
+    int out16 = 0;
     int ffd, w, h, stride, bpp, lfd, one = 1;
     size_t raw, enc_cap;
     int ntiles_max;
-    unsigned char *cur, *prev, *enc;
+    unsigned char *cur, *prev, *enc, *srcbuf;
     struct sockaddr_in sa;
 
     int i;
@@ -275,6 +293,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-b") && i + 1 < argc) bindaddr = argv[++i];
         else if (!strcmp(argv[i], "-n") && i + 1 < argc) oneshot = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-q")) quiet = 1;
+        else if (!strcmp(argv[i], "-16")) out16 = 1;
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { usage(argv[0]); return 0; }
         else { usage(argv[0]); return 2; }
     }
@@ -312,13 +331,14 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    raw = (size_t)w * (size_t)h * (size_t)(bpp / 8);
+    raw = (size_t)w * (size_t)h * (size_t)((out16 ? 16 : bpp) / 8);
     ntiles_max = ((w + TILE - 1) / TILE) * ((h + TILE - 1) / TILE);
     enc_cap = raw + 4 + (size_t)ntiles_max * 4;
     cur = malloc(raw);
     prev = malloc(raw);
     enc = malloc(enc_cap);
-    if (!cur || !prev || !enc) die("malloc");
+    srcbuf = (out16 && bpp == 32) ? malloc((size_t)w * (size_t)h * (size_t)(bpp / 8)) : cur;
+    if (!cur || !prev || !enc || !srcbuf) die("malloc");
     memset(prev, 0xAA, raw);
 
     lfd = socket(AF_INET, SOCK_STREAM, 0);
@@ -335,8 +355,9 @@ int main(int argc, char **argv) {
     if (listen(lfd, 2)) die("listen");
 
     if (!quiet) {
-        fprintf(stderr, "fbserve: %s %dx%d stride=%d bpp=%d porta=%d fps=%d tile=%d%s\n",
-                dev, w, h, stride, bpp, port, fps, TILE, oneshot ? " (oneshot)" : "");
+        fprintf(stderr, "fbserve: %s %dx%d stride=%d bpp=%d out=%d porta=%d fps=%d tile=%d%s\n",
+                dev, w, h, stride, bpp, out16 ? 16 : bpp, port, fps, TILE,
+                oneshot ? " (oneshot)" : "");
     }
 
     while (!g_stop) {
@@ -353,8 +374,8 @@ int main(int argc, char **argv) {
             inet_ntop(AF_INET, &ca.sin_addr, ip, sizeof(ip));
             fprintf(stderr, "cliente %s:%d\n", ip, ntohs(ca.sin_port));
         }
-        rc = serve_client(cfd, ffd, w, h, stride, bpp, fps, oneshot, quiet,
-                          cur, prev, enc, raw);
+        rc = serve_client(cfd, ffd, w, h, stride, bpp, out16, fps, oneshot, quiet,
+                          srcbuf, cur, prev, enc, raw);
         close(cfd);
         /* -n 1: so sai depois de entregar um frame de verdade. */
         if (oneshot > 0 && rc == 0) break;
@@ -363,6 +384,7 @@ int main(int argc, char **argv) {
     close(lfd);
     munmap(g_map, g_maplen);
     close(ffd);
+    if (srcbuf && srcbuf != cur) free(srcbuf);
     free(cur);
     free(prev);
     free(enc);

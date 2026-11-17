@@ -16,6 +16,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TV="${ROKU_HOST:?defina ROKU_HOST com o IP da TV}"
 PORT="${SCREEN_PORT:-2331}"
 FPS="${SCREEN_FPS:-10}"
+BPP="${SCREEN_BPP:-32}"
+EXTRA=""
+[ "$BPP" = "16" ] && EXTRA="-16"
 BIN="$HERE/fbserve.arm"
 VIEWER="$HERE/tvscreen.py"
 CMD="${1:-start}"
@@ -55,15 +58,15 @@ start_tv() {  # $1 = flags extras (ex.: "-n 1")
 case "$CMD" in
     start)
         push_bin
-        start_tv ""
-        echo "tvscreen: abrindo janela (Ctrl-C encerra; audio nao e transmitido)"
+        start_tv "$EXTRA"
+        echo "tvscreen: abrindo janela (Ctrl-C encerra; audio nao e transmitido; --control para teclado)"
         trap 'stop_tv' EXIT INT TERM
         ROKU_HOST="$TV" SCREEN_PORT="$PORT" python3 "$VIEWER" --host "$TV" --port "$PORT" "$@"
         ;;
     shot)
         OUT="${1:-tela.png}"
         push_bin
-        start_tv "-n 1"
+        start_tv "-n 1 $EXTRA"
         ROKU_HOST="$TV" SCREEN_PORT="$PORT" python3 "$VIEWER" --host "$TV" --port "$PORT" --shot "$OUT"
         RC=$?
         stop_tv
@@ -74,7 +77,8 @@ case "$CMD" in
         echo "fbserve encerrado na TV"
         ;;
     *)
-        echo "uso: ROKU_HOST=IP $0 {start [--scale N] [--tk] | shot <png> | stop}" >&2
+        echo "uso: ROKU_HOST=IP $0 {start [--control] [--scale N] [--tk] | shot <png> | stop}" >&2
+        echo "  SCREEN_BPP=16 (metade da banda) · SCREEN_FPS=10 · SCREEN_PORT=2331" >&2
         exit 2
         ;;
 esac

@@ -288,9 +288,11 @@ ROKU_HOST=192.168.1.100 bash tools/screen.sh shot tela.png
 ROKU_HOST=192.168.1.100 bash tools/screen.sh stop
 ```
 
-Detalhes, protocolo, build do `fbserve.arm` e limites em **`docs/SCREEN.md`**.
+Extras: `--control` mapeia o teclado do PC para ECP (setas, Enter, Backspace,
+Esc=Home, volume) e `SCREEN_BPP=16` usa RGB565 (metade da banda). Detalhes,
+protocolo, build do `fbserve.arm` e limites em **`docs/SCREEN.md`**.
 Resumo dos limites: só a **UI (fb1)** aparece — o plano de vídeo (`fb0`, apps de
-streaming/HDMI) fica preto; sem áudio e sem controle remoto pelo PC.
+streaming/HDMI) fica preto; sem áudio.
 
 ## HTTPS, site e API
 

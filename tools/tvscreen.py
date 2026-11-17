@@ -18,7 +18,9 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 import zlib
 
 SESSION = struct.Struct("<4s7I")   # magic, w, h, stride, bpp, fps, format, tile
@@ -116,13 +118,19 @@ def bgra_to_rgb(data, w, h):
 
 
 def rgb565_to_rgb(data, w, h):
-    out = bytearray(w * h * 3)
-    for i in range(w * h):
-        v = data[2 * i] | (data[2 * i + 1] << 8)
-        out[3 * i] = ((v >> 11) & 0x1F) * 255 // 31
-        out[3 * i + 1] = ((v >> 5) & 0x3F) * 255 // 63
-        out[3 * i + 2] = (v & 0x1F) * 255 // 31
-    return out
+    # PIL faz 565 -> RGB em C (rapido); fallback puro Python.
+    try:
+        from PIL import Image
+        im = Image.frombytes("RGB", (w, h), bytes(data), "raw", "BGR;16")
+        return bytearray(im.tobytes())
+    except Exception:
+        out = bytearray(w * h * 3)
+        for i in range(w * h):
+            v = data[2 * i] | (data[2 * i + 1] << 8)
+            out[3 * i] = ((v >> 11) & 0x1F) * 255 // 31
+            out[3 * i + 1] = ((v >> 5) & 0x3F) * 255 // 63
+            out[3 * i + 2] = (v & 0x1F) * 255 // 31
+        return out
 
 
 def to_rgb(data, w, h, bpp):
@@ -146,6 +154,28 @@ def write_png(path, w, h, rgb):
            chunk(b"IEND", b""))
     with open(path, "wb") as f:
         f.write(png)
+
+
+# Teclas do PC -> ECP (controle remoto). Só no modo Tk.
+KEYMAP = {
+    "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
+    "Return": "Select", "KP_Enter": "Select",
+    "BackSpace": "Back", "Escape": "Home",
+    "space": "Play", "p": "Play", "s": "Stop",
+    "plus": "VolumeUp", "equal": "VolumeUp", "minus": "VolumeDown",
+    "m": "VolumeMute", "i": "Info", "h": "Home", "b": "Back",
+    "r": "Rev", "f": "Fwd", "Prior": "ChannelUp", "Next": "ChannelDown",
+}
+
+
+def send_key(ecp, key):
+    url = ecp.rstrip("/") + "/keypress/" + key
+    try:
+        req = urllib.request.Request(url, data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            resp.read()
+    except Exception as e:
+        print("tvscreen: ECP %s (%s)" % (key, e), file=sys.stderr)
 
 
 def ffplay_cmd(w, h, bpp, scale):
@@ -193,7 +223,7 @@ def run_ffplay(host, port, scale):
             pass
 
 
-def run_tk(host, port, scale):
+def run_tk(host, port, scale, control=False, ecp=None):
     try:
         import tkinter as tk
     except Exception as e:
@@ -212,10 +242,19 @@ def run_tk(host, port, scale):
     except Exception as e:
         s.close()
         raise RuntimeError("nao consegui abrir a janela Tk (%s); use ffplay" % e)
-    root.title("Miragem - TV")
+    root.title("Miragem - TV" + (" [controle]" if control else ""))
     label = tk.Label(root, bd=0, highlightthickness=0)
     label.pack()
     state = {"stop": False, "img": None}
+    if control:
+        ecp_url = ecp or ("http://%s:8060" % host)
+        print("tvscreen: controle ligado -> %s (setas, Enter, Backspace, Esc=Home, +/- volume)" % ecp_url)
+
+        def on_key(ev):
+            key = KEYMAP.get(ev.keysym)
+            if key:
+                threading.Thread(target=send_key, args=(ecp_url, key), daemon=True).start()
+        root.bind("<Key>", on_key)
 
     def on_close():
         state["stop"] = True
@@ -276,6 +315,8 @@ def main():
     ap.add_argument("--scale", type=int, default=1, help="amplia a janela (1..4)")
     ap.add_argument("--tk", action="store_true", help="forca a janela Tk (sem ffplay)")
     ap.add_argument("--ffplay", action="store_true", help="forca ffplay")
+    ap.add_argument("--control", action="store_true", help="teclado controla a TV (usa Tk + ECP)")
+    ap.add_argument("--ecp", metavar="URL", help="ECP para o controle (default http://TV:8060 ou relay :8092)")
     args = ap.parse_args()
 
     if not args.host:
@@ -286,8 +327,10 @@ def main():
     try:
         if args.shot:
             run_shot(args.host, args.port, args.shot)
-        elif args.tk or not shutil.which("ffplay"):
-            run_tk(args.host, args.port, args.scale)
+        elif args.control or args.tk or not shutil.which("ffplay"):
+            if args.control and shutil.which("ffplay") and not args.tk:
+                print("tvscreen: --control usa a janela Tk (ffplay nao repassa teclas)")
+            run_tk(args.host, args.port, args.scale, args.control, args.ecp)
         else:
             run_ffplay(args.host, args.port, args.scale)
     except FileNotFoundError as e:
