@@ -4,6 +4,27 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.0 — 2026-11-17
+
+### Adicionado
+
+- **Tela no PC com controle**: `tvscreen.py --control` mapeia o teclado para
+  ECP (setas, Enter, Backspace, Esc=Home, volume, play/stop, canais). A janela
+  usa Tk; `--ecp URL` permite o relay `:8092` quando a rede bloqueia o 8060.
+- **Modo 16 bpp**: `fbserve -16` / `SCREEN_BPP=16` converte BGRX→RGB565 na TV;
+  os tiles caem pela metade (2 B/pixel). O viewer decodifica via PIL (`BGR;16`)
+  com fallback puro Python; `--shot` continua PNG.
+- `docs/SCREEN.md`: tabela de teclas, modo 16 bpp, exemplos e troubleshooting.
+
+### Notas
+
+- **Temas**: a investigação no 15.0.4.5537 mostrou que o `SGThemeManager`
+  limpa `SGThemeUrl`/`SGThemeName`/`SGThemeVersion` no boot e a UI de TV
+  desvinculada não expõe papéis de parede/packs; o override em
+  `/nvram/BrandTheme` não foi honrado (removido no boot). Tema completo segue
+  dependente de conta/loja ou de um MITM do catálogo.
+- Ativação em um clique (superroot + ZIP + DLNA) segue como próximo update.
+
 ## v0.3.0 — 2026-11-16
 
 ### Adicionado
