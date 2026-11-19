@@ -4,6 +4,19 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.2 — 2026-11-19
+
+### Corrigido
+
+- **Gerador USB**: agora pede o **IP do PC** e grava
+  `window.MIRAGEM_PC="..."` dentro do instalador do pacote antes de zipar.
+  O campo é obrigatório (IPv4) junto com o MANIFEST.
+- **Instalador**: usa o IP gravado, **esconde o campo** e mostra o aviso
+  “IP já configurado no gerador”. Resolve o caso da TV sem teclado/entrada de
+  texto no Ginga. Pacotes gerados antes desta versão continuam pedindo IP;
+  gere de novo no site/gerador.
+- Teste `test_installer.mjs` cobre IP gravado, campo escondido e aviso.
+
 ## v0.4.1 — 2026-11-19
 
 ### Adicionado

@@ -232,6 +232,11 @@ ROKU_HOST=192.168.1.100 ./tools/tvsh      # Ctrl-] sai
 > `kernels.json` entram sozinhos. O DLNA e o superroot ficam prontos sem passo
 > manual; se o alvo não tiver superroot, o gerenciador bloqueia.
 
+No gerador USB (`site/index.html` ou `/gerador`), informe também o **IP do PC**:
+ele é gravado dentro do instalador do pacote, então a TV **não pede teclado**
+na hora de instalar. Pacotes antigos (sem o IP gravado) precisam ser gerados
+de novo.
+
 No Windows: edite os placeholders de `windows/roku_root.bat` (usuário/IP do
 Linux, IP da TV, IP do Windows) e dê duplo clique. No navegador, abra
 `site/index.html` (ou o site publicado), envie o `MANIFEST` da TV e baixe

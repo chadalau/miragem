@@ -33,6 +33,14 @@ code{overflow-wrap:anywhere;word-break:break-word}
   box-shadow:0 24px 60px -40px rgba(52,36,60,.5);margin-bottom:18px}
 .card h2{margin:0 0 6px;font-size:20px;font-weight:600}
 .card p{margin:0 0 16px;color:var(--soft);font-size:14px}
+.pcbox{margin-top:18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pcbox label{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+.pcbox input{font:inherit;font-size:16px;width:14ch;text-align:center;padding:10px 12px;
+  border:2px solid rgba(255,255,255,.85);border-radius:10px;background:rgba(255,255,255,.55);color:var(--ink)}
+.pcbox input:focus{outline:none;box-shadow:0 0 0 4px rgba(255,255,255,.75)}
+.pcbox input.bad{border-color:#a3505f;background:rgba(255,235,235,.7)}
+.pcstate{font-size:12px;color:var(--faint);min-width:8ch}
+.pcstate.ok{color:#2f7d5b}.pcstate.bad{color:#a3505f}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   padding:28px 16px;border:2px dashed rgba(255,255,255,.85);border-radius:16px;background:rgba(255,255,255,.25);
   cursor:pointer;text-align:center;transition:background .15s,border-color .15s}
@@ -98,6 +106,12 @@ footer{margin-top:40px;font-size:12px;color:var(--faint);text-align:center}
     </label>
     <div class="file" id="fileinfo"></div>
     <div id="parsed"></div>
+    <div class="pcbox">
+      <label for="pc" data-i18n="pc_label">IP do PC</label>
+      <input id="pc" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="15" placeholder="192.168.1.2">
+      <span id="pc-state" class="pcstate"></span>
+    </div>
+    <p class="note" id="pc-why" data-i18n="pc_why">O instalador do USB usa este IP; a TV não pede para digitar.</p>
     <div class="err" id="err"></div>
     <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
       <button class="primary" id="gen" disabled data-i18n="gen">Gerar pacote</button>
@@ -152,6 +166,9 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       c1d:"Arquivo <code>MANIFEST</code> de dentro de <code>ginga/installed/&lt;id&gt;/</code>. Ele só serve pra copiar os dados do seu canal (rede, serviço, etc.). Nada é enviado pra servidor nenhum: tudo acontece no seu navegador.",
       drop_b:"Escolher o MANIFEST", drop_s:"ou arraste o arquivo aqui",
       gen:"Gerar pacote", gennote:"Envie o MANIFEST pra liberar.",
+      pc_label:"IP do PC", pc_ok:"ok", pc_bad:"IPv4 inválido",
+      pc_need:"Informe o IP do PC (a TV não tem teclado).",
+      pc_why:"O instalador do USB usa este IP; ele fica gravado no app e a TV não pede para digitar.",
       c2t:"2. Baixe e coloque no USB", c2d:"O zip tem a pasta <code>ginga/</code> pronta e a pasta <code>ferramentas/</code> com as ferramentas de PC. Extraia na raiz do USB e junte com a pasta que já existe.",
       dl:"Baixar miragem-usb.zip",
       q1s:"Não aparece \"Carregamento rápido\"?",
@@ -184,6 +201,9 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       c1d:"The <code>MANIFEST</code> file from <code>ginga/installed/&lt;id&gt;/</code>. It is only used to copy your channel's data (network, service, etc.). Nothing is uploaded anywhere: everything happens in your browser.",
       drop_b:"Choose the MANIFEST", drop_s:"or drop the file here",
       gen:"Generate package", gennote:"Send the MANIFEST to unlock.",
+      pc_label:"PC IP", pc_ok:"ok", pc_bad:"invalid IPv4",
+      pc_need:"Enter the PC IP (the TV has no keyboard).",
+      pc_why:"The USB installer uses this IP; it is baked into the app and the TV does not ask for it.",
       c2t:"2. Download and put it on the USB", c2d:"The zip has the <code>ginga/</code> folder ready and a <code>ferramentas/</code> folder with the PC tools. Extract it into the USB root and merge with the existing folder.",
       dl:"Download miragem-usb.zip",
       q1s:"Can't find \"Fast loading\"?",
@@ -216,6 +236,9 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       c1d:"El archivo <code>MANIFEST</code> de <code>ginga/installed/&lt;id&gt;/</code>. Solo sirve para copiar los datos de tu canal (red, servicio, etc.). No se envía nada a ningún servidor: todo ocurre en tu navegador.",
       drop_b:"Elegir el MANIFEST", drop_s:"o arrastra el archivo aquí",
       gen:"Generar paquete", gennote:"Envía el MANIFEST para habilitar.",
+      pc_label:"IP del PC", pc_ok:"ok", pc_bad:"IPv4 inválido",
+      pc_need:"Indica la IP del PC (la TV no tiene teclado).",
+      pc_why:"El instalador del USB usa esta IP; queda grabada en la app y la TV no la pide.",
       c2t:"2. Descarga y ponlo en el USB", c2d:"El zip tiene la carpeta <code>ginga/</code> lista y una carpeta <code>ferramentas/</code> con las herramientas de PC. Extráelo en la raíz del USB y júntalo con la carpeta existente.",
       dl:"Descargar miragem-usb.zip",
       q1s:"¿No aparece \"Carga rápida\"?",
@@ -261,6 +284,30 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
   var $ = function(s){ return document.querySelector(s); };
   var state = { src:null, fileName:'' };
   var lastTree = '';
+  var genPc = '';
+  var pcEl = $('#pc'), pcState = $('#pc-state');
+  function ipv4(v){ return /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(v); }
+  function updateReady(){
+    var has = !!state.src, ok = ipv4(genPc);
+    $('#gen').disabled = !(has && ok);
+    $('#gennote').textContent = has ? (ok ? T('ready') : T('pc_need')) : T('gennote');
+  }
+  function pcCheck(save){
+    var v = (pcEl.value || '').replace(/\s+/g, '');
+    if (pcEl.value !== v) pcEl.value = v;
+    genPc = v;
+    var ok = ipv4(v);
+    pcEl.className = (v && !ok) ? 'bad' : '';
+    pcState.className = 'pcstate' + (v ? (ok ? ' ok' : ' bad') : '');
+    pcState.textContent = v ? T(ok ? 'pc_ok' : 'pc_bad') : '';
+    if (save && ok){ try{ localStorage.setItem('miragem.pc', v); }catch(e){} }
+    updateReady();
+    return ok;
+  }
+  pcEl.addEventListener('input', function(){ pcCheck(true); });
+  pcEl.addEventListener('change', function(){ pcCheck(true); });
+  try{ pcEl.value = localStorage.getItem('miragem.pc') || ''; }catch(e){}
+  pcCheck(false);
 
   function b64bytes(b64){
     var bin = atob(b64), n = bin.length, out = new Uint8Array(n);
@@ -332,8 +379,19 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
   }
   function jsonBytes(o){ return te(JSON.stringify(o, null, '\t')); }
 
+  function bakeIp(bytes, ip){
+    var txt = new TextDecoder('utf-8').decode(bytes);
+    if (txt.indexOf('MIRAGEM_PC="') >= 0) return bytes;
+    var open = '<' + 'script>', close = '<' + '/script>', head = '<' + '/head>';
+    var tag = open + 'window.MIRAGEM_PC="' + ip + '";' + close + '\n';
+    if (txt.indexOf(head) >= 0) txt = txt.replace(head, tag + head);
+    else txt = tag + txt;
+    return new TextEncoder().encode(txt);
+  }
   function build(){
-    var mgr=b64bytes(MANAGER_B64), inst=b64bytes(INSTALLER_B64);
+    if (!ipv4(genPc)) throw new Error(T('pc_bad'));
+    var mgr=b64bytes(MANAGER_B64);
+    var inst=bakeIp(b64bytes(INSTALLER_B64), genPc);
     var tvsh=b64bytes(TVSH_B64), tvcmd=b64bytes(TVCMD_B64);
     var m1=manifestFor('Miragem',200,Math.round(mgr.length/1024));
     var m2=manifestFor('Instalador do Miragem',201,Math.round(inst.length/1024));
@@ -376,12 +434,10 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       if(!j || typeof j!=='object' || !j.appType) throw new Error(T('err_kind'));
       state.src=j; state.fileName=fname;
       showParsed(j, fname);
-      $('#gen').disabled=false;
-      $('#gennote').textContent=T('ready');
+      updateReady();
     }catch(e){
       state.src=null; state.fileName='';
-      $('#gen').disabled=true;
-      $('#gennote').textContent=T('gennote');
+      updateReady();
       $('#parsed').innerHTML='';
       $('#err').textContent=e.message||T('err_invalid');
     }

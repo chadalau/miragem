@@ -550,6 +550,7 @@ return JSON.stringify(out);
       pc_label:"IP do PC", pc_ok:"ok", pc_bad:"IPv4 inválido", pc_need:"Informe o IP do PC para instalar",
       pc_payload:"payload pronto para {ip}",
       pc_why:"O estágio do navegador e o gx_bind.rld usam o IP do PC: o app busca o agente na 47127, e depois do GhostLock o gx_bind puxa o agente root (47190/47192). O PC precisa estar nesse IP, com o start_servers.sh rodando.",
+      pc_baked:"IP do PC já configurado no gerador: {ip}. A TV não precisa de teclado.",
       compat_title:"Compatibilidade", compat_chrome:"Chrome {v} detectado (esperado 104). O exploit V8 pode não funcionar.",
       compat_fw:"TV {v} detectada (esperado 15.0.4.5537 · kernel 4.9.118). Os offsets do GhostLock podem não bater.",
       compat_try:"Tentar mesmo assim", compat_cancel:"Cancelar", compat_blocked:"Instalação bloqueada. Atualize o Miragem para esta versão da TV.",
@@ -586,6 +587,7 @@ return JSON.stringify(out);
       pc_label:"PC IP", pc_ok:"ok", pc_bad:"invalid IPv4", pc_need:"Enter the PC IP to install",
       pc_payload:"payload ready for {ip}",
       pc_why:"The browser stage and gx_bind.rld both use the PC IP: the app fetches the agent on 47127, and after GhostLock gx_bind pulls the root agent (47190/47192). The PC must be at that IP with start_servers.sh running.",
+      pc_baked:"PC IP already set by the generator: {ip}. The TV does not need a keyboard.",
       compat_title:"Compatibility", compat_chrome:"Chrome {v} detected (expected 104). The V8 exploit may fail.",
       compat_fw:"TV {v} detected (expected 15.0.4.5537 · kernel 4.9.118). GhostLock offsets may not match.",
       compat_try:"Try anyway", compat_cancel:"Cancel", compat_blocked:"Install blocked. Update Miragem for this TV version.",
@@ -622,6 +624,7 @@ return JSON.stringify(out);
       pc_label:"IP del PC", pc_ok:"ok", pc_bad:"IPv4 inválido", pc_need:"Indica la IP del PC para instalar",
       pc_payload:"payload listo para {ip}",
       pc_why:"El stage del navegador y gx_bind.rld usan la IP del PC: la app busca el agente en 47127 y, tras GhostLock, gx_bind trae el agente root (47190/47192). El PC debe estar en esa IP con start_servers.sh corriendo.",
+      pc_baked:"IP del PC ya configurada en el generador: {ip}. La TV no necesita teclado.",
       compat_title:"Compatibilidad", compat_chrome:"Chrome {v} detectado (esperado 104). El exploit V8 puede fallar.",
       compat_fw:"TV {v} detectada (esperado 15.0.4.5537 · kernel 4.9.118). Los offsets de GhostLock pueden no coincidir.",
       compat_try:"Intentar igual", compat_cancel:"Cancelar", compat_blocked:"Instalación bloqueada. Actualiza Miragem para esta versión de TV.",
@@ -780,6 +783,8 @@ return JSON.stringify(out);
   // compilado com esse IP; o /api/payload troca o placeholder 255.255.255.255
   // pelo IP informado. Sem IP valido o root nao sobe.
   var pcIp = '';
+  var BAKED_PC = '';
+  try{ BAKED_PC = (window.MIRAGEM_PC || '').trim(); }catch(e){}
   var pcEl = $('#pc'), pcState = $('#pc-state');
   // O shellcode do estágio 1 (SCTXT) carrega o IPv4 do PC em 4 bytes. O HTML
   // publica 192.168.1.2 (c0a80102) e o install() troca pelo IP digitado.
@@ -805,8 +810,17 @@ return JSON.stringify(out);
   }
   pcEl.addEventListener('input', function(){ pcCheck(true); });
   pcEl.addEventListener('change', function(){ pcCheck(true); });
-  try{ pcEl.value = prefPc || localStorage.getItem('miragem.pc') || ''; }
-  catch(e){ pcEl.value = prefPc || ''; }
+  try{ pcEl.value = BAKED_PC || prefPc || localStorage.getItem('miragem.pc') || ''; }
+  catch(e){ pcEl.value = BAKED_PC || prefPc || ''; }
+  if (BAKED_PC && ipv4(BAKED_PC)){
+    var pcBox = pcEl.parentNode;
+    if (pcBox) pcBox.style.display = 'none';
+    var pcWhy = $('#pc-why');
+    if (pcWhy){
+      pcWhy.removeAttribute('data-i18n');
+      pcWhy.textContent = T('pc_baked').split('{ip}').join(BAKED_PC);
+    }
+  }
   pcCheck(false);
 
   var KROW = { state: 'unknown' };   // ok | forced | blocked | unknown

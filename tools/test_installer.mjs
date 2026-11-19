@@ -25,8 +25,8 @@ function check(name, cond, extra) {
   else { fails++; console.log('  FAIL ' + name + (extra ? ' :: ' + extra : '')); }
 }
 
-function makePage(query, statusJson) {
-  const { window, document } = linkedom.parseHTML(html);
+function makePage(query, statusJson, pageHtml = html) {
+  const { window, document } = linkedom.parseHTML(pageHtml);
   const store = new Map();
   store.set('miragem.pc', '192.168.1.50');
   const waits = [];
@@ -68,7 +68,7 @@ function makePage(query, statusJson) {
   ctx.globalThis = ctx;
   vm.createContext(ctx);
 
-  const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
+  const scripts = [...pageHtml.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
     .filter((m) => !/type\s*=\s*["']text\/plain["']/i.test(m[1] || ''))
     .map((m) => m[2]);
   for (const code of scripts) {
@@ -149,6 +149,16 @@ function chooseLang(p, l) {
   const pc = $(p, '#pc');
   check('IP carregado do localStorage', pc.value === '192.168.1.50', pc.value);
   check('estado ok', $(p, '#pc-state').className.includes('ok'), $(p, '#pc-state').className);
+
+  /* IP gravado pelo gerador (USB) vence e esconde o campo */
+  const baked = html.replace('</head>', '<script>window.MIRAGEM_PC="192.168.18.150";</script></head>');
+  const pb = makePage('', null, baked);
+  if (pb) {
+    const pcb = $(pb, '#pc');
+    check('IP do gerador aplicado', pcb.value === '192.168.18.150', pcb.value);
+    check('campo de IP escondido', pcb.parentNode.style.display === 'none', pcb.parentNode.style.display);
+    check('aviso mostra o IP', $(pb, '#pc-why').textContent.includes('192.168.18.150'));
+  }
   pc.value = '999.1.1.1';
   pc.dispatchEvent(new p.window.Event('input'));
   check('IP invalido marcado', pc.className.includes('bad'), pc.className);
