@@ -4,6 +4,29 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.1 — 2026-11-19
+
+### Adicionado
+
+- **Gate de superroot por alvo**: `install_manager.sh` gera
+  `/tmp/miragem/target.env` + `/tmp/miragem/kernels.json`; `GET /api/targets`
+  serve o catálogo, `GET /api/superroot` expõe `target`, `supported`,
+  `build_ok`, `kernel_ok`, `match` e `lock_addr`. O apply recusa kernel sem
+  superroot, build/kernel fora do alvo, lock diferente do alvo e confere
+  `chroot_findtask=0` no fim. A UI desabilita/avisa.
+- **Instalação automática pós-root**: `auto_root.py` roda
+  `install_manager.sh` quando a 2222 sobe — o instalador USB passa a deixar
+  `miragemd` + helpers + UI + `fbserve` + `target.env` prontos, corrigindo o
+  DLNA que falhava por helpers ausentes. O servidor 47193 passa a servir o
+  `miragemd` atual.
+- UI do pendrive atualizada: instalador **85.993 B** e gerenciador **76.003 B**
+  (linha Tela no PC + gate do superroot).
+
+### Notas
+
+- DLNA segue por sessão (`usbonly=0` + bind) e é reaplicado pelo gerenciador.
+- Tema completo continua bloqueado no 15.0.4 desvinculado (ver v0.4.0).
+
 ## v0.4.0 — 2026-11-17
 
 ### Adicionado

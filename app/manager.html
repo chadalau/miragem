@@ -235,6 +235,8 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       sr_confirm:"aplicar superroot?", sr_applying:"aplicando…", sr_done:"superroot aplicado",
       sr_fail:"falha ao aplicar", sr_restored:"flags restauradas", sr_nobinary:"srpatch ausente em /tmp/srpatch",
       sr_unavailable:"indisponível", sr_no_lock:"este kernel não declara lock_optional; use \"por corridas\"",
+      sr_unsupported:"kernel sem superroot (não portado) — bloqueado",
+      sr_mismatch:"build/kernel não confere com o alvo — bloqueado",
       rt_eyebrow:"Sessão (runtime)",
       za_row:"App custom (ZIP)", za_off:"nenhum ZIP preparado · use tools/zipapp.sh push",
       za_staged:"ZIP preparado para {slot} · {kb} KB · não aplicado",
@@ -341,6 +343,8 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       sr_confirm:"aplicar superroot?", sr_applying:"aplicando…", sr_done:"superroot aplicado",
       sr_fail:"fallo al aplicar", sr_restored:"flags restauradas", sr_nobinary:"srpatch ausente en /tmp/srpatch",
       sr_unavailable:"no disponible", sr_no_lock:"este kernel no declara lock_optional; usa \"por carreras\"",
+      sr_unsupported:"kernel sin superroot (no portado) — bloqueado",
+      sr_mismatch:"build/kernel no coincide con el objetivo — bloqueado",
       rt_eyebrow:"Sesión (runtime)",
       za_row:"App custom (ZIP)", za_off:"ningún ZIP preparado · usa tools/zipapp.sh push",
       za_staged:"ZIP preparado para {slot} · {kb} KB · no aplicado",
@@ -452,7 +456,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     });
   }
 
-  var srCfg = { lockOptional: true, lockAddr: '0x8091e574' };
+  var srCfg = { lockOptional: true, lockAddr: '' };
   function loadTargets(){
     fetch('/api/targets', {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
@@ -477,13 +481,26 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
 
   function renderSuperroot(s){
     var el = $('#sr-state');
-    if(!el) return;
-    if(s && s.binary === false){ el.textContent = T('sr_nobinary'); return; }
-    if(s && s.active){
+    if(!el || !s) return;
+    st.sr = s;
+    if(s.binary === false){ el.textContent = T('sr_nobinary'); return; }
+    var ok = truthy(s.supported) && truthy(s.build_ok) && truthy(s.kernel_ok);
+    srCfg.lockAddr = s.lock_addr || '';
+    srCfg.lockOptional = truthy(s.lock_optional);
+    var bl = $('#b-sr-lock'), br = $('#b-sr-races');
+    if(bl){ bl.disabled = !ok || !s.lock_addr; if(!ok && !s.active) bl.textContent = T('sr_unavailable'); }
+    if(br) br.disabled = !ok;
+    if(s.active){
       el.textContent = T('sr_on').split('{pids}').join(s.pids)
         .split('{p1}').join(s.pid1 || '?');
     } else {
       el.textContent = T('sr_off');
+    }
+    var note = $('#sr-note');
+    if(note){
+      if(!truthy(s.supported)) note.textContent = T('sr_unsupported');
+      else if(!truthy(s.build_ok) || !truthy(s.kernel_ok)) note.textContent = T('sr_mismatch');
+      else note.textContent = T('sr_note');
     }
   }
   function loadSuperroot(){
@@ -574,6 +591,12 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       }).catch(function(){ toast(T('toast_offline')); });
   }
   function srAction(p){
+    if(p === 'apply/lock' || p === 'apply/races'){
+      if(!srCfg.lockAddr){ toast(T('sr_mismatch')); return; }
+      if(st.sr && (!truthy(st.sr.supported) || !truthy(st.sr.build_ok) || !truthy(st.sr.kernel_ok))){
+        toast(T('sr_unsupported')); return;
+      }
+    }
     toast(T('sr_applying'));
     var path = p;
     if(p === 'apply/lock' && srCfg.lockAddr) path = 'apply/lock/' + encodeURIComponent(srCfg.lockAddr);
@@ -591,7 +614,6 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     loadZipapp();
     loadDlna();
     loadScreen();
-    loadTargets();
   }
   function offline(){
     $('#api-state').textContent = T('api_offline');

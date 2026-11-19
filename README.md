@@ -98,7 +98,7 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
 | Item | Estado |
 |---|---|
 | Root (uid=0) na TV | **Funciona** — GhostLock em `rt_mutex`, kernel 4.9.118 |
-| Superroot (grsec off) | **Funciona por boot** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod` (12 flags; `docs/SUPERROOT.md`) |
+| Superroot (grsec off) | **Funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
 | Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela no PC (`tools/screen.sh`; sem áudio; vídeo `fb0` não aparece) |
@@ -184,6 +184,7 @@ CONTRIBUTING.md  regras para PR (kernel, payload, docs)
 
 ## Guia rápido (do zero ao root)
 
+
 Se é a primeira vez, siga **[`docs/QUICKSTART.md`](docs/QUICKSTART.md)**: ele
 mostra **quem puxa o quê** (o `gx_bind.rld` é buscado pelo agente da TV no PC,
 porta 47190), o que compilar/rodar no PC, o que digitar na TV e os problemas
@@ -225,6 +226,11 @@ ROKU_TARGET=h536x-15.0.4.5537 ROKU_PC_IP=192.168.1.2 \
 # 3. shell root, quando o instalador terminar
 ROKU_HOST=192.168.1.100 ./tools/tvsh      # Ctrl-] sai
 ```
+
+> O `auto_root.py` (usado pelo instalador) roda o `install_manager.sh` logo
+> após o root: `miragemd`, helpers, UI, `fbserve`, `target.env` e
+> `kernels.json` entram sozinhos. O DLNA e o superroot ficam prontos sem passo
+> manual; se o alvo não tiver superroot, o gerenciador bloqueia.
 
 No Windows: edite os placeholders de `windows/roku_root.bat` (usuário/IP do
 Linux, IP da TV, IP do Windows) e dê duplo clique. No navegador, abra

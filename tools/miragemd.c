@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <unistd.h>
 #include <errno.h>
@@ -38,6 +39,8 @@
 #define ZIPAPP_SH "/tmp/miragem/zipapp_apply.sh"
 #define DLNA_SH   "/tmp/miragem/dlna_apply.sh"
 #define SCREEN_BIN "/tmp/miragem/fbserve"
+#define TARGET_ENV "/tmp/miragem/target.env"
+#define KERNELS_JSON "/tmp/miragem/kernels.json"
 #define ZIPAPP_SLOT "/tmp/miragem/zipapp/slot"
 
 static int g_port = DEF_PORT;
@@ -516,6 +519,54 @@ static void api_screen_action(int c, const char *sub){
     send_json(c, body);
 }
 
+typedef struct {
+    char id[64], build[64], kernel[64], os[32], lock[32];
+    int supported, lock_optional;
+} target_t;
+
+static void target_load(target_t *t){
+    char buf[1024], *p;
+    memset(t, 0, sizeof *t);
+    if(read_cmd("cat " TARGET_ENV " 2>/dev/null", buf, sizeof buf) < 0) return;
+    for(p = strtok(buf, "\n"); p; p = strtok(NULL, "\n")){
+        char *eq = strchr(p, '=');
+        const char *v;
+        if(!eq) continue;
+        *eq = 0; v = eq + 1;
+        if(!strcmp(p, "id")) snprintf(t->id, sizeof t->id, "%s", v);
+        else if(!strcmp(p, "build")) snprintf(t->build, sizeof t->build, "%s", v);
+        else if(!strcmp(p, "kernel")) snprintf(t->kernel, sizeof t->kernel, "%s", v);
+        else if(!strcmp(p, "os")) snprintf(t->os, sizeof t->os, "%s", v);
+        else if(!strcmp(p, "lock")) snprintf(t->lock, sizeof t->lock, "%s", v);
+        else if(!strcmp(p, "supported")) t->supported = atoi(v);
+        else if(!strcmp(p, "lock_optional")) t->lock_optional = atoi(v);
+    }
+}
+
+/* O build-info da TV pode ter prefixo diferente (DDG vs G1G); compara o
+ * sufixo depois do ponto (ex.: 04E05537A), que e' o codigo do software. */
+static int target_build_ok(const target_t *t){
+    char info[256] = "";
+    const char *suffix;
+    if(!t->build[0]) return 0;
+    read_cmd("cat /etc/build-info 2>/dev/null", info, sizeof info);
+    suffix = strrchr(t->build, '.');
+    suffix = suffix ? suffix + 1 : t->build;
+    return strstr(info, suffix) != NULL;
+}
+
+static int target_kernel_ok(const target_t *t){
+    char ver[256] = "";
+    if(!t->kernel[0]) return 0;
+    read_cmd("head -1 /proc/version 2>/dev/null", ver, sizeof ver);
+    return strstr(ver, t->kernel) != NULL;
+}
+
+static int target_ready(const target_t *t){
+    return t->supported == 1 && t->lock[0] &&
+           target_build_ok(t) && target_kernel_ok(t);
+}
+
 static int sr_get(const char *name, char *buf, size_t n){
     char cmd[256];
     snprintf(cmd,sizeof cmd,"cat %s/%s 2>/dev/null", GRSYS, name);
@@ -537,24 +588,39 @@ static int sr_pids(void){
 
 static void sr_status_fields(char *body, size_t n){
     char ft[32] = "", lk[32] = "", p1[64] = "";
+    target_t t;
+    int build_ok, kern_ok;
     sr_get("chroot_findtask", ft, sizeof ft);
     sr_get("grsec_lock", lk, sizeof lk);
     read_cmd("cat /proc/1/comm 2>/dev/null", p1, sizeof p1);
+    target_load(&t);
+    build_ok = target_build_ok(&t);
+    kern_ok = target_kernel_ok(&t);
     int pids = sr_pids();
     int active = !strcmp(ft, "0");
     char ep1[128]; jstr(ep1, sizeof ep1, p1);
+    char eid[160], elock[80]; jstr(eid, sizeof eid, t.id); jstr(elock, sizeof elock, t.lock);
     snprintf(body, n,
         "\"active\":%s,\"findtask\":%s,\"lock\":%s,\"pids\":%d,\"pid1\":\"%s\","
-        "\"binary\":%s,\"path\":\"" SRPATCH "\"",
+        "\"binary\":%s,\"path\":\"" SRPATCH "\","
+        "\"target\":\"%s\",\"supported\":%s,\"build_ok\":%s,\"kernel_ok\":%s,"
+        "\"match\":%s,\"lock_addr\":\"%s\",\"lock_optional\":%s",
         active ? "true" : "false",
         ft[0] ? ft : "null",
         lk[0] ? lk : "null",
         pids, ep1,
-        access(SRPATCH, X_OK) == 0 ? "true" : "false");
+        access(SRPATCH, X_OK) == 0 ? "true" : "false",
+        eid,
+        t.supported == 1 ? "true" : "false",
+        build_ok ? "true" : "false",
+        kern_ok ? "true" : "false",
+        (build_ok && kern_ok) ? "true" : "false",
+        elock,
+        t.lock_optional ? "true" : "false");
 }
 
 static void api_superroot(int c){
-    char st[512], body[768];
+    char st[1024], body[1280];
     sr_status_fields(st, sizeof st);
     snprintf(body, sizeof body, "{\"ok\":true,%s}", st);
     send_json(c, body);
@@ -574,11 +640,41 @@ static int sr_ensure(const char *name, int tries){
 static void api_superroot_action(int c, const char *sub, const char *lockaddr){
     int ok = 1, i;
     char log[1024];
+    target_t t;
     log[0] = 0;
     const char *mode = "?";
 
+    target_load(&t);
+    if(!strncmp(sub, "apply", 5)){
+        char st0[1024], body0[1400];
+        if(!t.supported){
+            sr_status_fields(st0, sizeof st0);
+            snprintf(body0, sizeof body0,
+                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"kernel alvo sem superroot (nao portado)\",%s}", st0);
+            send_json(c, body0); return;
+        }
+        if(!target_build_ok(&t) || !target_kernel_ok(&t)){
+            sr_status_fields(st0, sizeof st0);
+            snprintf(body0, sizeof body0,
+                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"build/kernel nao confere com o alvo\",%s}", st0);
+            send_json(c, body0); return;
+        }
+        if(!strcmp(sub, "apply/lock") && !t.lock[0]){
+            sr_status_fields(st0, sizeof st0);
+            snprintf(body0, sizeof body0,
+                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"alvo sem endereco de lock; use por corridas\",%s}", st0);
+            send_json(c, body0); return;
+        }
+        if(!strcmp(sub, "apply/lock") && t.lock[0] && strcasecmp(lockaddr, t.lock)){
+            sr_status_fields(st0, sizeof st0);
+            snprintf(body0, sizeof body0,
+                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"endereco de lock diferente do alvo\",%s}", st0);
+            send_json(c, body0); return;
+        }
+    }
+
     if(access(SRPATCH, X_OK) != 0){
-        char st[512], body[768];
+        char st[1200], body[1500];
         sr_status_fields(st, sizeof st);
         snprintf(body, sizeof body,
             "{\"ok\":false,\"mode\":\"none\",\"msg\":\"" SRPATCH " ausente ou sem +x\",%s}", st);
@@ -640,14 +736,22 @@ static void api_superroot_action(int c, const char *sub, const char *lockaddr){
         (void)sr_set("grsec_lock", 1);
         (void)sr_set("chroot_caps", 1);   /* caps por ultimo: bloqueia os echos seguintes */
     } else {
-        char st[512], body[768];
+        char st[1200], body[1500];
         sr_status_fields(st, sizeof st);
         snprintf(body, sizeof body, "{\"ok\":false,\"mode\":\"unknown\",%s}", st);
         send_json(c, body);
         return;
     }
 
-    char st[512], body[1400], elog[1100];
+    char st[1200], body[1900], elog[1100];
+    if(!strncmp(sub, "apply", 5)){
+        char ft[32] = "";
+        sr_get("chroot_findtask", ft, sizeof ft);
+        if(strcmp(ft, "0")){
+            ok = 0;
+            strncat(log, "verificacao: findtask!=0 (offsets?)", sizeof log - strlen(log) - 1);
+        }
+    }
     sr_status_fields(st, sizeof st);
     jstr(elog, sizeof elog, log);
     snprintf(body, sizeof body, "{\"ok\":%s,\"mode\":\"%s\",\"msg\":\"%s\",%s}",
@@ -721,6 +825,7 @@ static void handle(int c){
     if(!strncmp(target, "/api/", 5)){
         const char *a = target + 5;
         if(!strcmp(a, "status"))  { api_status(c); close(c); return; }
+        if(!strcmp(a, "targets")) { send_file(c, KERNELS_JSON); close(c); return; }
         if(!strcmp(a, "plugins")) { api_plugins(c); close(c); return; }
         if(!strcmp(a, "info"))    { api_status(c); close(c); return; }
         if(!strcmp(a, "superroot")) { api_superroot(c); close(c); return; }

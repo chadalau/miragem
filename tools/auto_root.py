@@ -1,14 +1,50 @@
 #!/usr/bin/env python3
 """auto_root: on the uid500 agent connection (47140), fetch and run the root exploit."""
-import socket, os, time, select, threading
+import socket, os, time, select, threading, subprocess
 PORT = 47140
 CMDF = '/tmp/opencode/auto_root.cmd'
 LOGF = '/tmp/opencode/auto_root.log'
 lock = threading.Lock()
 ran = [0.0]  # timestamp da ultima tentativa
+installed = [False]
+tv_ip = [os.environ.get('ROKU_HOST', '')]
 def log(msg):
     with open(LOGF, 'ab', 0) as f:
         f.write((time.strftime('[%H:%M:%S] ') + msg + '\n').encode())
+def find_manager():
+    """install_manager.sh no repo (ou MIRAGEM_REPO); None se nao achar."""
+    cands = []
+    repo = os.environ.get('MIRAGEM_REPO')
+    if repo: cands.append(os.path.join(repo, 'tools', 'install_manager.sh'))
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands.append(os.path.join(here, 'install_manager.sh'))
+    cands.append(os.path.join(here, '..', 'miragem-repo', 'tools', 'install_manager.sh'))
+    cands.append('/home/teogabriel/roku-2/miragem-repo/tools/install_manager.sh')
+    for c in cands:
+        if os.path.isfile(c): return os.path.abspath(c)
+    return None
+
+
+def install_manager(tv):
+    script = find_manager()
+    if not script:
+        log('install_manager nao encontrado (defina MIRAGEM_REPO)')
+        return
+    if not tv:
+        log('install_manager: IP da TV desconhecido')
+        return
+    log('install_manager: %s (TV %s)' % (script, tv))
+    env = dict(os.environ); env['ROKU_HOST'] = tv
+    try:
+        p = subprocess.run(['bash', script], env=env, capture_output=True,
+                           text=True, timeout=240)
+        log('install_manager rc=%d' % p.returncode)
+        if p.stdout: log('install_manager out: ' + p.stdout[-800:])
+        if p.stderr: log('install_manager err: ' + p.stderr[-800:])
+    except Exception as e:
+        log('install_manager erro: %r' % (e,))
+
+
 def port_up(port):
     s = socket.socket()
     s.settimeout(1)
@@ -17,6 +53,7 @@ def port_up(port):
     except Exception:
         return False
 def handle(c, a):
+    tv_ip[0] = a[0]
     log(f'agent from {a}')
     c.setblocking(False)
     buf = b''
@@ -60,9 +97,13 @@ def handle(c, a):
                 log('agent disconnected')
                 break
             with open(LOGF, 'ab', 0) as f: f.write(d)
-        if port_up(2222) and not os.path.exists('/tmp/opencode/root_shell_up'):
-            open('/tmp/opencode/root_shell_up','w').write(time.strftime('%H:%M:%S'))
-            log('root shell 2222 is up')
+        if port_up(2222):
+            if not os.path.exists('/tmp/opencode/root_shell_up'):
+                open('/tmp/opencode/root_shell_up','w').write(time.strftime('%H:%M:%S'))
+                log('root shell 2222 is up')
+            if not installed[0]:
+                installed[0] = True
+                threading.Thread(target=install_manager, args=(tv_ip[0],), daemon=True).start()
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('0.0.0.0', PORT)); s.listen(8)
 log(f'listening {PORT}')

@@ -16,6 +16,33 @@ funcionar: `mount`, `dmesg`, `chmod +s`, `mknod`, `chroot`, `/proc` completo
 2. O kernel da TV **portado** (offsets do GhostLock **e** do bloco grsec).
    Para o H536X / 15.0.4.5537 já está em [`kernels.json`](../kernels.json).
 
+## 1.1 Gate por alvo (v0.4.1)
+
+O gerenciador **não aplica** se o kernel/alvo não estiver declarado corretamente:
+
+- `install_manager.sh` gera `/tmp/miragem/target.env` a partir de
+  `kernels.json` (`ROKU_TARGET`, default `h536x-15.0.4.5537`) e instala
+  `/tmp/miragem/kernels.json`.
+- `GET /api/superroot` devolve `target`, `supported`, `build_ok`, `kernel_ok`,
+  `match` e `lock_addr`.
+- `POST /api/superroot/apply/...` recusa (HTTP 200 com `ok:false` e
+  `mode:"blocked"`) quando:
+  - o alvo não tem bloco `superroot` (`kernel alvo sem superroot`);
+  - o **build** (sufixo depois do ponto, ex. `04E05537A`) ou o **kernel**
+    (`/proc/version`) não confere com o alvo;
+  - o endereço do `lock` na URL difere de `grsec_lock` do alvo (só no modo
+    `apply/lock`; sem lock use `apply/races`).
+- Depois do apply, o gerenciador confere `chroot_findtask=0`; se não ficar 0,
+  devolve falha (offsets errados) em vez de “sucesso”.
+- A UI desabilita **Aplicar (rápido)** / **Aplicar** e explica o motivo.
+
+Para portar: adicione o alvo em `kernels.json` com offsets do GhostLock **e**
+`superroot.grsec_lock`; rode
+`ROKU_TARGET=<id> ROKU_HOST=<tv> bash tools/install_manager.sh`. O build
+comparado é o sufixo do `build` do alvo contra `/etc/build-info` da TV; o kernel
+é comparado com `head -1 /proc/version`. Sem correspondência, o botão fica
+bloqueado.
+
 ## 2. O que é desligado (H536X / 15.0.4.5537)
 
 Bloco de flags do grsec: base **`0x8091e518`** (tabela `ctl_table` em
