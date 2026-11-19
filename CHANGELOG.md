@@ -4,6 +4,18 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.3 — 2026-11-19
+
+### Corrigido
+
+- **Pós-root confiável**: o `auto_root.py` agora checa a **2222 da TV**
+  (`tv_ip:2222`, não `127.0.0.1`) e tem um watcher independente do agente que
+  roda o `install_manager.sh` assim que o root sobe. Isso instala
+  `target.env`/`kernels.json` e os helpers; antes o gerenciador abria sem
+  `target.env` e dizia “kernel sem superroot”.
+- O gate do superroot passa a funcionar já no primeiro install; o DLNA também
+  (helpers presentes).
+
 ## v0.4.2 — 2026-11-19
 
 ### Corrigido

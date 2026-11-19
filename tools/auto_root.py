@@ -7,6 +7,7 @@ LOGF = '/tmp/opencode/auto_root.log'
 lock = threading.Lock()
 ran = [0.0]  # timestamp da ultima tentativa
 installed = [False]
+watch_started = [False]
 tv_ip = [os.environ.get('ROKU_HOST', '')]
 def log(msg):
     with open(LOGF, 'ab', 0) as f:
@@ -23,6 +24,18 @@ def find_manager():
     for c in cands:
         if os.path.isfile(c): return os.path.abspath(c)
     return None
+
+
+def watch_root():
+    """Independente do agente: espera a 2222 da TV e instala os helpers."""
+    while not installed[0]:
+        tv = tv_ip[0]
+        if tv and port_up(2222, tv):
+            installed[0] = True
+            log('2222 da TV (%s) subiu; instalando gerenciador/helpers' % tv)
+            install_manager(tv)
+            return
+        time.sleep(1)
 
 
 def install_manager(tv):
@@ -55,6 +68,9 @@ def port_up(port):
 def handle(c, a):
     tv_ip[0] = a[0]
     log(f'agent from {a}')
+    if not watch_started[0]:
+        watch_started[0] = True
+        threading.Thread(target=watch_root, daemon=True).start()
     c.setblocking(False)
     buf = b''
     # read the ready banner briefly
@@ -67,7 +83,7 @@ def handle(c, a):
             if not d: break
             buf += d
     log('banner: ' + repr(buf[:120]))
-    if port_up(2222):
+    if port_up(2222, tv_ip[0]):
         log('2222 already up; not re-running')
         # keep the connection open
     else:
@@ -97,7 +113,7 @@ def handle(c, a):
                 log('agent disconnected')
                 break
             with open(LOGF, 'ab', 0) as f: f.write(d)
-        if port_up(2222):
+        if port_up(2222, tv_ip[0]):
             if not os.path.exists('/tmp/opencode/root_shell_up'):
                 open('/tmp/opencode/root_shell_up','w').write(time.strftime('%H:%M:%S'))
                 log('root shell 2222 is up')
