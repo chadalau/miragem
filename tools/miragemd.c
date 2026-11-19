@@ -533,6 +533,7 @@ static void target_load(target_t *t){
         const char *v;
         if(!eq) continue;
         *eq = 0; v = eq + 1;
+        if(!strcmp(v, "none")) v = "";
         if(!strcmp(p, "id")) snprintf(t->id, sizeof t->id, "%s", v);
         else if(!strcmp(p, "build")) snprintf(t->build, sizeof t->build, "%s", v);
         else if(!strcmp(p, "kernel")) snprintf(t->kernel, sizeof t->kernel, "%s", v);
@@ -565,6 +566,45 @@ static int target_kernel_ok(const target_t *t){
 static int target_ready(const target_t *t){
     return t->supported == 1 && t->lock[0] &&
            target_build_ok(t) && target_kernel_ok(t);
+}
+
+static int seg_ok(const char *s, size_t max){
+    size_t i;
+    if(!s || !*s || strlen(s) >= max) return 0;
+    for(i = 0; s[i]; i++){
+        unsigned char c = (unsigned char)s[i];
+        if(!(isalnum(c) || c == '.' || c == '-' || c == '_')) return 0;
+    }
+    return 1;
+}
+
+static void api_superroot(int c);
+
+static void api_superroot_target(int c, const char *path){
+    char tmp[512], *parts[5] = {0}, *p;
+    int n = 0;
+    FILE *f;
+    snprintf(tmp, sizeof tmp, "%s", path);
+    p = tmp;
+    parts[n++] = p;
+    while(*p && n < 5){
+        if(*p == '/'){ *p = 0; parts[n++] = p + 1; }
+        p++;
+    }
+    if(n != 5 || !seg_ok(parts[0], 64) || !seg_ok(parts[1], 64) ||
+       !seg_ok(parts[2], 64) || !seg_ok(parts[3], 32) ||
+       (strcmp(parts[4], "0") && strcmp(parts[4], "1")) ||
+       (strcmp(parts[3], "none") && (strncmp(parts[3], "0x", 2) || strlen(parts[3]) < 4))){
+        send_json(c, "{\"ok\":false,\"msg\":\"uso: target/<id>/<build>/<kernel>/<lock|none>/<0|1>\"}");
+        return;
+    }
+    f = fopen(TARGET_ENV, "w");
+    if(!f){ send_json(c, "{\"ok\":false,\"msg\":\"nao escrevi target.env\"}"); return; }
+    fprintf(f, "id=%s\nbuild=%s\nkernel=%s\nsupported=%s\nlock=%s\n",
+            parts[0], parts[1], parts[2], parts[4], parts[3]);
+    fclose(f);
+    chmod(TARGET_ENV, 0644);
+    api_superroot(c);
 }
 
 static int sr_get(const char *name, char *buf, size_t n){
@@ -829,6 +869,7 @@ static void handle(int c){
         if(!strcmp(a, "plugins")) { api_plugins(c); close(c); return; }
         if(!strcmp(a, "info"))    { api_status(c); close(c); return; }
         if(!strcmp(a, "superroot")) { api_superroot(c); close(c); return; }
+        if(!strncmp(a, "superroot/target/", 17)) { api_superroot_target(c, a + 17); close(c); return; }
         if(!strcmp(a, "superroot/install")) { (void)ensure_srpatch(); api_superroot(c); close(c); return; }
         if(!strncmp(a, "superroot/", 10)) {
             char sub[64] = "", addr[16] = "0x8091e574";

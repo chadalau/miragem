@@ -676,6 +676,24 @@ return JSON.stringify(out);
       return await r.json();
     }catch(e){ return null; }
   }
+  async function pushTarget(){
+    var t = picked;
+    if (!t){
+      try{ t = targetById(localStorage.getItem('miragem.target')); }catch(e){}
+    }
+    if (!t && CATALOG && CATALOG.length === 1) t = CATALOG[0];
+    if (!t || !window.fetch) return;
+    var sr = t.superroot || null;
+    var lock = (sr && sr.grsec_lock) ? sr.grsec_lock : 'none';
+    var sup = sr ? '1' : '0';
+    var url = API + '/api/superroot/target/' +
+      encodeURIComponent(t.id || 'none') + '/' +
+      encodeURIComponent(t.build || 'none') + '/' +
+      encodeURIComponent(t.kernel || 'none') + '/' +
+      encodeURIComponent(lock) + '/' + sup;
+    try{ await fetch(url, {method:'POST', cache:'no-store'}); }catch(e){}
+  }
+
   async function waitRoot(limitMs){
     var end = Date.now()+limitMs;
     while(Date.now()<end){
@@ -970,10 +988,12 @@ return JSON.stringify(out);
       set('root','running',T('wait'));
       var ok = await waitRoot(90000);
       if (ok === true){
+        await pushTarget();
         done = true; setMode('open');
         set('root','ok',T('ok'));
         hint.textContent = T('hint_open');
       } else if (ok === 'root'){
+        await pushTarget();
         done = true; setMode('open');
         set('root','warn',T('root_only'));
         hint.textContent = T('hint_open');

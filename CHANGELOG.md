@@ -4,6 +4,19 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.4 — 2026-11-19
+
+### Corrigido
+
+- **Sem depender de `kernels.json` na TV/PC**: o instalador leva o catálogo
+  embutido (`__TARGETS__`) e, depois do root, envia o alvo escolhido para
+  `POST /api/superroot/target/<id>/<build>/<kernel>/<lock>/<0|1>`. O
+  `miragemd` grava o `target.env` na hora, então o gate do superroot funciona
+  mesmo se o `install_manager.sh`/`kernels.json` não estiverem disponíveis.
+- O servidor continua validando o **build/kernel reais** da TV antes de
+  aplicar; alvo errado continua bloqueado.
+- Instalador/USB atualizados com o push do alvo após o root.
+
 ## v0.4.3 — 2026-11-19
 
 ### Corrigido
