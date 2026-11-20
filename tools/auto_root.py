@@ -58,11 +58,11 @@ def install_manager(tv):
         log('install_manager erro: %r' % (e,))
 
 
-def port_up(port):
+def port_up(port, host='127.0.0.1'):
     s = socket.socket()
     s.settimeout(1)
     try:
-        s.connect(('127.0.0.1', port)); s.close(); return True
+        s.connect((host or '127.0.0.1', port)); s.close(); return True
     except Exception:
         return False
 def handle(c, a):

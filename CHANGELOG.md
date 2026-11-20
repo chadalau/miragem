@@ -4,6 +4,17 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.4.5 — 2026-11-20
+
+### Corrigido
+
+- **auto_root**: `port_up(port, host)` agora aceita o IP da TV. A v0.4.3
+  chamava `port_up(2222, tv_ip)` mas a função ainda tinha só um argumento,
+  gerando `TypeError` no watcher e impedindo a instalação automática de
+  `target.env`/helpers após o root.
+- Sem esse bug, o pós-root do instalador instala o gerenciador completo e o
+  gate do superroot funciona de primeira.
+
 ## v0.4.4 — 2026-11-19
 
 ### Corrigido
