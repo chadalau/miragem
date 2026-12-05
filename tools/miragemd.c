@@ -24,6 +24,7 @@
 #include <dirent.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <netinet/in.h>
@@ -101,6 +102,19 @@ static int tcp_open(int port){
 
 static int run(const char *cmd){
     int st = system(cmd);
+    if(st == -1) return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+static int run_wait(const char *cmd){
+    struct sigaction sa, old;
+    int st;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = SIG_DFL;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGCHLD, &sa, &old);
+    st = system(cmd);
+    sigaction(SIGCHLD, &old, NULL);
     if(st == -1) return -1;
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
@@ -852,6 +866,927 @@ static void send_file(int c, const char *path){
     free(buf);
 }
 
+/* --- tweaks (loja de tweaks) ------------------------------------------- */
+
+#define TWEAKS_DIR  "/nvram/miragem/tweaks"
+#define TWEAKS_RUN  "/tmp/miragem/tweaks"
+#define TWEAKS_CONF TWEAKS_DIR "/repos.conf"
+#define TWEAK_DEF_NAME "Miragem Tweaks"
+#define TWEAK_DEF_URL  "https://raw.githubusercontent.com/teogabrielofc/miragem-tweaks/main/index.json"
+
+static int tw_valid_id(const char *s){
+    if(!s || !*s || strlen(s) > 63) return 0;
+    for(; *s; s++){
+        char c = *s;
+        if(!(isalnum((unsigned char)c) || c == '.' || c == '_' || c == '-')) return 0;
+    }
+    return 1;
+}
+
+static void tw_url_decode(const char *in, char *out, size_t n){
+    size_t o = 0;
+    while(*in && o + 1 < n){
+        if(*in == '%' && isxdigit((unsigned char)in[1]) && isxdigit((unsigned char)in[2])){
+            char h[3]; h[0] = in[1]; h[1] = in[2]; h[2] = 0;
+            out[o++] = (char)strtol(h, NULL, 16);
+            in += 3;
+        } else if(*in == '+'){
+            out[o++] = ' '; in++;
+        } else {
+            out[o++] = *in++;
+        }
+    }
+    out[o] = 0;
+}
+
+static int tw_form_get(const char *body, const char *key, char *out, size_t n){
+    size_t kl = strlen(key);
+    const char *p = body;
+    out[0] = 0;
+    if(!body) return 0;
+    while(p && *p){
+        const char *amp = strchr(p, '&');
+        size_t len = amp ? (size_t)(amp - p) : strlen(p);
+        const char *eq = memchr(p, '=', len);
+        if(eq && (size_t)(eq - p) == kl && !strncmp(p, key, kl)){
+            const char *v = eq + 1;
+            size_t vl = amp ? (size_t)(amp - v) : strlen(v);
+            char *tmp = malloc(vl + 1);
+            if(!tmp) return 0;
+            memcpy(tmp, v, vl); tmp[vl] = 0;
+            tw_url_decode(tmp, out, n);
+            free(tmp);
+            return 1;
+        }
+        if(!amp) break;
+        p = amp + 1;
+    }
+    return 0;
+}
+
+static int tw_write(const char *path, const char *data, size_t len, int mode){
+    int fd = open(path, O_WRONLY|O_CREAT|O_TRUNC, mode);
+    if(fd < 0) return -1;
+    size_t o = 0;
+    while(o < len){
+        ssize_t w = write(fd, data + o, len - o);
+        if(w <= 0) break;
+        o += (size_t)w;
+    }
+    close(fd);
+    chmod(path, (mode_t)mode);
+    return (o == len) ? 0 : -1;
+}
+
+static int tw_b64_to_file(const char *b64, const char *path){
+    char tmp[256], cmd[512];
+    snprintf(tmp, sizeof tmp, "/tmp/miragem/tweaks/.b64.%ld", (long)getpid());
+    if(tw_write(tmp, b64 ? b64 : "", b64 ? strlen(b64) : 0, 0600) != 0) return -1;
+    snprintf(cmd, sizeof cmd, "/bin/busybox base64 -d '%s' > '%s' 2>/dev/null", tmp, path);
+    int rc = run_wait(cmd);
+    unlink(tmp);
+    return rc;
+}
+
+static int tw_run_script(const char *path, char *out, size_t n){
+    char log[256], cmd[512];
+    snprintf(log, sizeof log, "/tmp/miragem/tweaks/.run.%ld", (long)getpid());
+    snprintf(cmd, sizeof cmd,
+        "/bin/sh -c '/bin/sh \"$1\" > \"$2\" 2>&1 & p=$!; (/bin/sleep 30; kill -9 $p 2>/dev/null) & w=$!; wait $p; r=$?; kill $w 2>/dev/null; exit $r' /bin/sh '%s' '%s'",
+        path, log);
+    int rc = run_wait(cmd);
+    int fd = open(log, O_RDONLY);
+    size_t o = 0;
+    if(fd >= 0){
+        ssize_t r;
+        while(o + 1 < n && (r = read(fd, out + o, n - o - 1)) > 0) o += (size_t)r;
+        close(fd);
+    }
+    out[o] = 0;
+    unlink(log);
+    return rc;
+}
+
+static int tw_find_youtube(void){
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    int pid = 0;
+    if(!d) return 0;
+    while((e = readdir(d))){
+        char p[64], c[32];
+        int fd;
+        ssize_t r;
+        if(e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        snprintf(p, sizeof p, "/proc/%s/comm", e->d_name);
+        fd = open(p, O_RDONLY);
+        if(fd < 0) continue;
+        r = read(fd, c, sizeof c - 1);
+        close(fd);
+        if(r <= 0) continue;
+        c[r] = 0;
+        if(strstr(c, "loader_app")){ pid = atoi(e->d_name); break; }
+    }
+    closedir(d);
+    return pid;
+}
+
+static void tw_repos_json(int c){
+    char *buf = NULL;
+    long len = 0;
+    char body[8192];
+    size_t o = 0;
+    int first = 1;
+    o += (size_t)snprintf(body+o, sizeof body-o, "{\"repos\":[");
+    if(readfile(TWEAKS_CONF, &buf, &len) == 0 && len > 0){
+        char *copy = strdup(buf), *save = NULL, *line;
+        for(line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+            char *p1 = strchr(line, '|');
+            char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+            char nm[256], ur[1024];
+            if(!p1 || !p2) continue;
+            *p1 = 0; *p2 = 0;
+            jstr(nm, sizeof nm, p1 + 1);
+            jstr(ur, sizeof ur, p2 + 1);
+            o += (size_t)snprintf(body+o, sizeof body-o,
+                "%s{\"enabled\":%s,\"name\":\"%s\",\"url\":\"%s\"}",
+                first ? "" : ",", atoi(line) ? "true" : "false", nm, ur);
+            first = 0;
+            if(o > sizeof body - 256) break;
+        }
+        free(copy);
+    } else {
+        char nm[128], ur[1024];
+        jstr(nm, sizeof nm, TWEAK_DEF_NAME);
+        jstr(ur, sizeof ur, TWEAK_DEF_URL);
+        o += (size_t)snprintf(body+o, sizeof body-o,
+            "{\"enabled\":true,\"name\":\"%s\",\"url\":\"%s\"}", nm, ur);
+    }
+    free(buf);
+    o += (size_t)snprintf(body+o, sizeof body-o, "]}");
+    send_json(c, body);
+}
+
+static void api_tweaks_repos(int c, const char *method, const char *body){
+    char action[32] = "", name[256] = "", url[1024] = "";
+    char *buf = NULL;
+    long len = 0;
+    char out[16384];
+    size_t o = 0;
+    int found = 0, first = 1;
+    if(!strcmp(method, "GET")){ tw_repos_json(c); return; }
+    tw_form_get(body, "action", action, sizeof action);
+    tw_form_get(body, "name", name, sizeof name);
+    tw_form_get(body, "url", url, sizeof url);
+    if(strncmp(url, "http://", 7) && strncmp(url, "https://", 8)){
+        send_json(c, "{\"ok\":false,\"msg\":\"url invalida\"}");
+        return;
+    }
+    (void)run("/bin/mkdir -p " TWEAKS_DIR);
+    if(readfile(TWEAKS_CONF, &buf, &len) != 0 || len == 0){
+        char def[1600];
+        int dl = snprintf(def, sizeof def, "1|%s|%s\n", TWEAK_DEF_NAME, TWEAK_DEF_URL);
+        (void)tw_write(TWEAKS_CONF, def, (size_t)dl, 0644);
+        free(buf); buf = NULL; len = 0;
+    }
+    if(readfile(TWEAKS_CONF, &buf, &len) == 0 && len > 0){
+        char *copy = strdup(buf), *save = NULL, *line;
+        for(line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+            char *p1 = strchr(line, '|');
+            char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+            char *u;
+            if(!p1 || !p2) continue;
+            u = p2 + 1;
+            if(!strcmp(action, "remove") && !strcmp(u, url)){ found = 1; continue; }
+            if(!strcmp(action, "toggle") && !strcmp(u, url)){ line[0] = (line[0] == '1') ? '0' : '1'; found = 1; }
+            o += (size_t)snprintf(out+o, sizeof out-o, "%s%s", first ? "" : "\n", line);
+            first = 0;
+        }
+        free(copy);
+    }
+    if(!strcmp(action, "add")){
+        if(!name[0]) snprintf(name, sizeof name, "Repo");
+        o += (size_t)snprintf(out+o, sizeof out-o, "%s1|%s|%s", first ? "" : "\n", name, url);
+        first = 0;
+        found = 1;
+    }
+    if(o > sizeof out - 1) o = sizeof out - 1;
+    out[o] = 0;
+    if(found) (void)tw_write(TWEAKS_CONF, out, o, 0644);
+    free(buf);
+    tw_repos_json(c);
+}
+
+static void api_tweaks_status(int c){
+    char body[4096];
+    size_t o = 0;
+    int first = 1;
+    DIR *d;
+    struct dirent *e;
+    int yt = tw_find_youtube();
+    o += (size_t)snprintf(body+o, sizeof body-o, "{\"installed\":[");
+    d = opendir(TWEAKS_RUN);
+    if(d){
+        while((e = readdir(d))){
+            char p[512], id[128];
+            if(e->d_name[0] == '.') continue;
+            snprintf(p, sizeof p, "%s/%s/.installed", TWEAKS_RUN, e->d_name);
+            if(access(p, R_OK) != 0) continue;
+            jstr(id, sizeof id, e->d_name);
+            o += (size_t)snprintf(body+o, sizeof body-o, "%s{\"id\":\"%s\"}", first ? "" : ",", id);
+            first = 0;
+        }
+        closedir(d);
+    }
+    o += (size_t)snprintf(body+o, sizeof body-o,
+        "],\"engine\":%s,\"youtube\":%d}",
+        access("/tmp/miragem/tweakd", X_OK) == 0 ? "true" : "false", yt);
+    send_json(c, body);
+}
+
+static void api_tweaks_run(int c, const char *body){
+    char id[64] = "", kind[32] = "";
+    char *script;
+    char dir[256], path[300], cmd[512], installed[300];
+    char eo[16384], resp[20000];
+    char out[8192];
+    int rc, n;
+    script = malloc(2 * 1024 * 1024);
+    if(!script){ send_json(c, "{\"ok\":false,\"msg\":\"sem memoria\"}"); return; }
+    (void)run("/bin/mkdir -p " TWEAKS_RUN);
+    tw_form_get(body, "id", id, sizeof id);
+    tw_form_get(body, "kind", kind, sizeof kind);
+    tw_form_get(body, "script", script, 2 * 1024 * 1024);
+    if(!tw_valid_id(id) || (strcmp(kind, "install") && strcmp(kind, "restore"))){
+        free(script);
+        send_json(c, "{\"ok\":false,\"msg\":\"id/kind invalido\"}");
+        return;
+    }
+    snprintf(dir, sizeof dir, TWEAKS_RUN "/%s", id);
+    snprintf(path, sizeof path, "%s/%s.sh", dir, kind);
+    snprintf(cmd, sizeof cmd, "/bin/mkdir -p '%s'", dir);
+    (void)run(cmd);
+    if(tw_b64_to_file(script, path) != 0){
+        free(script);
+        send_json(c, "{\"ok\":false,\"msg\":\"script invalido\"}");
+        return;
+    }
+    free(script);
+    chmod(path, 0755);
+    rc = tw_run_script(path, out, sizeof out);
+    jstr(eo, sizeof eo, out);
+    snprintf(installed, sizeof installed, "%s/.installed", dir);
+    if(rc == 0){
+        if(!strcmp(kind, "install")) (void)tw_write(installed, "1\n", 2, 0644);
+        else unlink(installed);
+    }
+    n = snprintf(resp, sizeof resp,
+        "{\"ok\":%s,\"id\":\"%s\",\"kind\":\"%s\",\"rc\":%d,\"output\":\"%s\"}",
+        rc == 0 ? "true" : "false", id, kind, rc, eo);
+    (void)n;
+    send_json(c, resp);
+}
+
+/* --- sysinfo / diag / logs / remote ------------------------------------ */
+
+static void trim_end(char *s){
+    size_t n = strlen(s);
+    while(n > 0){
+        unsigned char c = (unsigned char)s[n-1];
+        if(c == '\n' || c == '\r' || c == '\t' || c == ' ' || c == 0) s[--n] = 0;
+        else break;
+    }
+}
+
+/* Le arquivo pequeno (inclusive /proc, onde st_size e' 0). */
+static int read_text(const char *path, char *buf, size_t n){
+    int fd;
+    size_t o = 0;
+    if(n == 0) return -1;
+    buf[0] = 0;
+    fd = open(path, O_RDONLY);
+    if(fd < 0) return -1;
+    while(o + 1 < n){
+        ssize_t r = read(fd, buf + o, n - o - 1);
+        if(r <= 0) break;
+        o += (size_t)r;
+    }
+    close(fd);
+    buf[o] = 0;
+    trim_end(buf);
+    return 0;
+}
+
+/* Le os ultimos n-1 bytes de um arquivo regular (logs). */
+static int read_tail(const char *path, char *buf, size_t n){
+    int fd, ok = 0;
+    off_t sz, start;
+    size_t o = 0;
+    if(n == 0) return -1;
+    buf[0] = 0;
+    fd = open(path, O_RDONLY);
+    if(fd < 0) return -1;
+    sz = lseek(fd, 0, SEEK_END);
+    if(sz < 0) sz = 0;
+    start = sz > (off_t)(n - 1) ? sz - (off_t)(n - 1) : 0;
+    if(lseek(fd, start, SEEK_SET) >= 0){
+        while(o + 1 < n){
+            ssize_t r = read(fd, buf + o, n - o - 1);
+            if(r <= 0) break;
+            o += (size_t)r;
+        }
+        ok = 1;
+    }
+    close(fd);
+    buf[o] = 0;
+    return ok ? 0 : -1;
+}
+
+/* Variante de jstr que preserva quebras de linha (logs/XML do ECP). */
+static void jtext(char *dst, size_t n, const char *src, size_t len){
+    size_t o = 0, i;
+    for(i = 0; i < len && src[i] && o + 6 < n; i++){
+        unsigned char ch = (unsigned char)src[i];
+        if(ch == '"' || ch == '\\'){ dst[o++] = '\\'; dst[o++] = (char)ch; }
+        else if(ch == '\n'){ dst[o++] = '\\'; dst[o++] = 'n'; }
+        else if(ch == '\r'){ dst[o++] = '\\'; dst[o++] = 'r'; }
+        else if(ch == '\t'){ dst[o++] = '\\'; dst[o++] = 't'; }
+        else if(ch < 0x20) dst[o++] = ' ';
+        else dst[o++] = (char)ch;
+    }
+    dst[o] = 0;
+}
+
+static void meminfo_kb(int *total, int *free_kb){
+    char buf[4096], *p;
+    *total = *free_kb = 0;
+    if(read_text("/proc/meminfo", buf, sizeof buf) != 0) return;
+    p = strstr(buf, "MemTotal:");
+    if(p) *total = atoi(p + 9);
+    p = strstr(buf, "MemFree:");
+    if(p) *free_kb = atoi(p + 8);
+}
+
+static void disk_kb(const char *path, int *total, int *free_kb){
+    struct statvfs v;
+    *total = *free_kb = 0;
+    if(statvfs(path, &v) != 0) return;
+    *total = (int)((unsigned long long)v.f_blocks *
+                   (unsigned long long)v.f_frsize / 1024ULL);
+    *free_kb = (int)((unsigned long long)v.f_bavail *
+                     (unsigned long long)v.f_frsize / 1024ULL);
+}
+
+static int read_temp_c(double *out){
+    char buf[64];
+    if(read_text("/sys/class/thermal/thermal_zone0/temp", buf, sizeof buf) != 0 ||
+       !buf[0]) return 0;
+    *out = (double)atoi(buf) / 1000.0;
+    return 1;
+}
+
+static int find_app_pid(void){
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    int pid = 0;
+    if(!d) return 0;
+    while((e = readdir(d))){
+        char p[64], c[64];
+        int fd;
+        ssize_t r;
+        if(e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        snprintf(p, sizeof p, "/proc/%s/comm", e->d_name);
+        fd = open(p, O_RDONLY);
+        if(fd < 0) continue;
+        r = read(fd, c, sizeof c - 1);
+        close(fd);
+        if(r <= 0) continue;
+        c[r] = 0;
+        if(strstr(c, "Application")){ pid = atoi(e->d_name); break; }
+    }
+    closedir(d);
+    return pid;
+}
+
+static int collect_dns(char dns[][64], int max){
+    const char *files[] = { "/etc/resolv.conf", "/tmp/resolv.conf", NULL };
+    int i, n = 0;
+    for(i = 0; files[i] && n < max; i++){
+        char buf[2048], *save = NULL, *line;
+        if(read_text(files[i], buf, sizeof buf) != 0) continue;
+        for(line = strtok_r(buf, "\n", &save); line && n < max;
+            line = strtok_r(NULL, "\n", &save)){
+            char *p = line, *q;
+            size_t l;
+            while(*p == ' ' || *p == '\t') p++;
+            if(strncmp(p, "nameserver", 10)) continue;
+            p += 10;
+            while(*p == ' ' || *p == '\t') p++;
+            for(q = p; *q && !isspace((unsigned char)*q); q++) ;
+            *q = 0;
+            l = strlen(p);
+            if(l == 0 || l > 63) continue;
+            for(q = p; *q; q++)
+                if(!(isalnum((unsigned char)*q) || *q == '.' ||
+                     *q == ':' || *q == '-')) break;
+            if(*q) continue;
+            snprintf(dns[n], 64, "%s", p);
+            n++;
+        }
+    }
+    return n;
+}
+
+/* Sem consulta de rede: so' /etc/hosts (a resolucao local e' o proprio hosts). */
+static int update_blocked(void){
+    char buf[8192], *save = NULL, *line;
+    if(read_text("/etc/hosts", buf, sizeof buf) != 0) return 0;
+    for(line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+        char *p = line;
+        while(*p == ' ' || *p == '\t') p++;
+        if(*p == '#') continue;
+        if(strstr(p, "update.roku.com")) return 1;
+    }
+    return 0;
+}
+
+static int tweaks_count(void){
+    DIR *d = opendir(TWEAKS_RUN);
+    struct dirent *e;
+    int n = 0;
+    if(!d) return 0;
+    while((e = readdir(d))){
+        char p[512];
+        if(e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "%s/%s/.installed", TWEAKS_RUN, e->d_name);
+        if(access(p, R_OK) == 0) n++;
+    }
+    closedir(d);
+    return n;
+}
+
+static void os_release_pretty(char *out, size_t n){
+    char buf[2048], *p, *e;
+    out[0] = 0;
+    if(read_text("/etc/os-release", buf, sizeof buf) != 0) return;
+    p = strstr(buf, "PRETTY_NAME=");
+    if(!p) p = strstr(buf, "VERSION=");
+    if(!p) return;
+    p = strchr(p, '=');
+    if(!p) return;
+    p++;
+    e = strchr(p, '\n');
+    if(e) *e = 0;
+    while(*p == '"' || *p == '\'') p++;
+    e = p + strlen(p);
+    while(e > p && (e[-1] == '"' || e[-1] == '\'' || e[-1] == '\r')) *--e = 0;
+    snprintf(out, n, "%s", p);
+}
+
+static void sys_firmware(char *fw, size_t fn, char *model, size_t mn){
+    char b[512];
+    fw[0] = 0; model[0] = 0;
+    if(read_text("/etc/BUILD_PLID", b, sizeof b) == 0 && b[0])
+        snprintf(fw, fn, "%s", b);
+    if(!fw[0]){
+        char rel[256] = "";
+        os_release_pretty(rel, sizeof rel);
+        if(rel[0]) snprintf(fw, fn, "%s", rel);
+    }
+    if(!fw[0] && read_text("/etc/build-info", b, sizeof b) == 0 && b[0])
+        snprintf(fw, fn, "%s", b);
+    if(read_text("/proc/device-tree/model", b, sizeof b) == 0 && b[0])
+        snprintf(model, mn, "%s", b);
+    if(!model[0] && read_text("/sys/firmware/devicetree/base/model", b, sizeof b) == 0 && b[0])
+        snprintf(model, mn, "%s", b);
+}
+
+/* LISTEN (st=0A) em /proc/net/tcp. */
+static int port_listening(int port){
+    char buf[16384], *save = NULL, *line;
+    if(read_text("/proc/net/tcp", buf, sizeof buf) != 0) return 0;
+    for(line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+        int sl, lp, rp, st;
+        char laddr[64], raddr[64];
+        if(sscanf(line, "%d: %63[0-9A-Fa-f]:%X %63[0-9A-Fa-f]:%X %X",
+                  &sl, laddr, &lp, raddr, &rp, &st) != 6) continue;
+        if(st == 0x0A && lp == port) return 1;
+    }
+    return 0;
+}
+
+static int home_lite_path(char *out, size_t n){
+    DIR *d;
+    struct dirent *e;
+    if(access("/tmp/miragem/tweaks/home-lite/.installed", R_OK) == 0){
+        snprintf(out, n, "/tmp/miragem/tweaks/home-lite/.installed");
+        return 1;
+    }
+    d = opendir("/tmp/tpe");
+    if(!d){ out[0] = 0; return 0; }
+    while((e = readdir(d))){
+        if(strncmp(e->d_name, "home-lite", 9)) continue;
+        snprintf(out, n, "/tmp/tpe/%s", e->d_name);
+        closedir(d);
+        return 1;
+    }
+    closedir(d);
+    out[0] = 0;
+    return 0;
+}
+
+static size_t diag_item(char *out, size_t cap, size_t o, int *first,
+                        const char *id, const char *name, const char *level,
+                        const char *detail, int *n_ok, int *n_warn, int *n_fail){
+    char en[128], ed[768];
+    jstr(en, sizeof en, name);
+    jstr(ed, sizeof ed, detail);
+    if(!*first && o < cap)
+        o += (size_t)snprintf(out + o, cap - o, ",");
+    if(o < cap)
+        o += (size_t)snprintf(out + o, cap - o,
+            "{\"id\":\"%s\",\"name\":\"%s\",\"ok\":%s,\"level\":\"%s\",\"detail\":\"%s\"}",
+            id, en, !strcmp(level, "ok") ? "true" : "false", level, ed);
+    if(o > cap) o = cap;
+    if(!strcmp(level, "ok")) (*n_ok)++;
+    else if(!strcmp(level, "warn")) (*n_warn)++;
+    else (*n_fail)++;
+    *first = 0;
+    return o;
+}
+
+static void api_sysinfo(int c){
+    char fw[256], model[256], body[6144], temp[32], dnsjson[640];
+    char efw[520], emd[520];
+    char dns[4][64];
+    char up[64] = "0";
+    char ft[32] = "", lk[32] = "";
+    int ndns, i, mt, mf, tt, tf, nt, nf, has_temp, findtask, lockv, superroot;
+    double temp_c = 0.0;
+    size_t d = 0;
+
+    sys_firmware(fw, sizeof fw, model, sizeof model);
+    meminfo_kb(&mt, &mf);
+    disk_kb("/tmp", &tt, &tf);
+    disk_kb("/nvram", &nt, &nf);
+    ndns = collect_dns(dns, 4);
+    (void)read_text("/proc/uptime", up, sizeof up);
+    has_temp = read_temp_c(&temp_c);
+    (void)sr_get("chroot_findtask", ft, sizeof ft);
+    (void)sr_get("grsec_lock", lk, sizeof lk);
+    findtask = ft[0] ? atoi(ft) : -1;
+    lockv = lk[0] ? atoi(lk) : -1;
+    superroot = ft[0] && lk[0] && !strcmp(ft, "0") && !strcmp(lk, "0");
+
+    dnsjson[0] = 0;
+    for(i = 0; i < ndns; i++){
+        char ed[128];
+        size_t r;
+        jstr(ed, sizeof ed, dns[i]);
+        r = (size_t)snprintf(dnsjson + d, sizeof dnsjson - d, "%s\"%s\"",
+                             i ? "," : "", ed);
+        if(d + r >= sizeof dnsjson) break;
+        d += r;
+    }
+    if(has_temp) snprintf(temp, sizeof temp, "%.1f", temp_c);
+    else snprintf(temp, sizeof temp, "null");
+    jstr(efw, sizeof efw, fw);
+    jstr(emd, sizeof emd, model);
+
+    snprintf(body, sizeof body,
+        "{\"ok\":true,\"ts\":%ld,\"uptime\":%ld,\"firmware\":\"%s\",\"model\":\"%s\","
+        "\"app_pid\":%d,\"mem_total_kb\":%d,\"mem_free_kb\":%d,"
+        "\"tmp_total_kb\":%d,\"tmp_free_kb\":%d,\"nvram_total_kb\":%d,\"nvram_free_kb\":%d,"
+        "\"temp_c\":%s,\"root\":%s,\"superroot\":%s,\"findtask\":%d,\"lock\":%d,"
+        "\"dns\":[%s],\"update_blocked\":%s,\"tweaks_installed\":%d}",
+        (long)time(NULL), atol(up), efw, emd,
+        find_app_pid(), mt, mf, tt, tf, nt, nf,
+        temp, getuid() == 0 ? "true" : "false", superroot ? "true" : "false",
+        findtask, lockv, dnsjson,
+        update_blocked() ? "true" : "false", tweaks_count());
+    send_json(c, body);
+}
+
+static void api_diag(int c){
+    char body[16384], detail[512], hlpath[256];
+    char dns[4][64], ft[32] = "", lk[32] = "";
+    size_t o = 0;
+    int first = 1, nok = 0, nwarn = 0, nfail = 0;
+    int is_root = getuid() == 0;
+    int apid, p2222, p2323, ndns, blocked, tt, tf, has_temp, has_hl, tw;
+    int hft, hlk, sr_ok;
+    double temp_c = 0.0;
+
+    apid = find_app_pid();
+    p2222 = port_listening(2222);
+    p2323 = port_listening(2323);
+    ndns = collect_dns(dns, 4);
+    blocked = update_blocked();
+    disk_kb("/tmp", &tt, &tf);
+    has_temp = read_temp_c(&temp_c);
+    has_hl = home_lite_path(hlpath, sizeof hlpath);
+    tw = tweaks_count();
+    hft = sr_get("chroot_findtask", ft, sizeof ft) == 0 && ft[0] != 0;
+    hlk = sr_get("grsec_lock", lk, sizeof lk) == 0 && lk[0] != 0;
+    sr_ok = hft && hlk && !strcmp(ft, "0") && !strcmp(lk, "0");
+
+    o += (size_t)snprintf(body + o, sizeof body - o,
+        "{\"ok\":true,\"ts\":%ld,\"checks\":[", (long)time(NULL));
+
+    snprintf(detail, sizeof detail, "uid %d", (int)getuid());
+    o = diag_item(body, sizeof body, o, &first, "root", "Root",
+                  is_root ? "ok" : "fail", detail, &nok, &nwarn, &nfail);
+
+    if(!hft || !hlk)
+        snprintf(detail, sizeof detail, "indisponivel (findtask=%s lock=%s)",
+                 hft ? ft : "?", hlk ? lk : "?");
+    else
+        snprintf(detail, sizeof detail, "findtask=%s lock=%s", ft, lk);
+    o = diag_item(body, sizeof body, o, &first, "superroot", "Superroot",
+                  sr_ok ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
+
+    if(apid) snprintf(detail, sizeof detail, "pid %d", apid);
+    else snprintf(detail, sizeof detail, "processo Application ausente");
+    o = diag_item(body, sizeof body, o, &first, "app", "Application",
+                  apid ? "ok" : "fail", detail, &nok, &nwarn, &nfail);
+
+    snprintf(detail, sizeof detail, "miragemd pid %d em %s:%d",
+             (int)getpid(), g_bind, g_port);
+    o = diag_item(body, sizeof body, o, &first, "manager", "Manager",
+                  "ok", detail, &nok, &nwarn, &nfail);
+
+    o = diag_item(body, sizeof body, o, &first, "shell2222", "Shell 2222",
+                  p2222 ? "ok" : "warn", p2222 ? "LISTEN" : "sem LISTEN na porta",
+                  &nok, &nwarn, &nfail);
+    o = diag_item(body, sizeof body, o, &first, "shell2323", "Shell 2323",
+                  p2323 ? "ok" : "warn", p2323 ? "LISTEN" : "sem LISTEN na porta",
+                  &nok, &nwarn, &nfail);
+
+    if(ndns) snprintf(detail, sizeof detail, "nameserver %s", dns[0]);
+    else snprintf(detail, sizeof detail, "nenhum nameserver");
+    o = diag_item(body, sizeof body, o, &first, "dns", "DNS",
+                  ndns ? "ok" : "fail", detail, &nok, &nwarn, &nfail);
+
+    o = diag_item(body, sizeof body, o, &first, "update_blocked", "Update bloqueado",
+                  blocked ? "ok" : "warn",
+                  blocked ? "update.roku.com bloqueado em /etc/hosts"
+                          : "update.roku.com nao bloqueado",
+                  &nok, &nwarn, &nfail);
+
+    snprintf(detail, sizeof detail, "%d MB livres de %d MB em /tmp", tf / 1024, tt / 1024);
+    o = diag_item(body, sizeof body, o, &first, "disk", "Disco /tmp",
+                  tf > 10240 ? "ok" : (tf > 2048 ? "warn" : "fail"),
+                  detail, &nok, &nwarn, &nfail);
+
+    if(has_temp) snprintf(detail, sizeof detail, "%.1f C", temp_c);
+    else snprintf(detail, sizeof detail, "sensor ausente");
+    o = diag_item(body, sizeof body, o, &first, "temp", "Temperatura",
+                  !has_temp ? "ok" : (temp_c < 80.0 ? "ok" : "warn"),
+                  detail, &nok, &nwarn, &nfail);
+
+    if(has_hl) snprintf(detail, sizeof detail, "instalado: %s", hlpath);
+    else snprintf(detail, sizeof detail, "home-lite nao instalado");
+    o = diag_item(body, sizeof body, o, &first, "home_lite", "Home Lite",
+                  has_hl ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
+
+    snprintf(detail, sizeof detail, "%d tweak(s) instalado(s)", tw);
+    o = diag_item(body, sizeof body, o, &first, "tweaks", "Tweaks",
+                  tw > 0 ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
+
+    if(o >= sizeof body) o = sizeof body - 1;
+    o += (size_t)snprintf(body + o, sizeof body - o,
+        "],\"summary\":{\"ok\":%d,\"warn\":%d,\"fail\":%d}}", nok, nwarn, nfail);
+    if(o >= sizeof body) o = sizeof body - 1;
+    body[o] = 0;
+    send_json(c, body);
+}
+
+static void api_logs(int c){
+    const char *paths[2] = { "/tmp/miragem/miragemd.log", "/tmp/home-lite.log" };
+    const char *ids[2] = { "miragemd", "home-lite" };
+    const char *names[2] = { "Miragemd", "Home Lite" };
+    size_t tmax = 16384;
+    size_t cap = 3 * (tmax * 2 + 512) + 2048;
+    char *body = malloc(cap);
+    char *raw = malloc(tmax + 1);
+    char *esc = malloc(tmax * 2 + 1);
+    char dbuf[16385];
+    size_t o = 0;
+    int i, rc;
+
+    if(!body || !raw || !esc){
+        free(body); free(raw); free(esc);
+        send_json(c, "{\"ok\":false,\"msg\":\"sem memoria\"}");
+        return;
+    }
+    o += (size_t)snprintf(body + o, cap - o,
+        "{\"ok\":true,\"ts\":%ld,\"logs\":[", (long)time(NULL));
+    for(i = 0; i < 2; i++){
+        if(read_tail(paths[i], raw, tmax + 1) != 0) raw[0] = 0;
+        jtext(esc, tmax * 2 + 1, raw, strlen(raw));
+        if(o < cap)
+            o += (size_t)snprintf(body + o, cap - o,
+                "%s{\"id\":\"%s\",\"name\":\"%s\",\"text\":\"%s\"}",
+                i ? "," : "", ids[i], names[i], esc);
+        if(o >= cap) o = cap - 1;
+    }
+    rc = run_capture("/bin/dmesg 2>/dev/null | tail -n 60", dbuf, sizeof dbuf);
+    if(rc != 0) dbuf[0] = 0;
+    jtext(esc, tmax * 2 + 1, dbuf, strlen(dbuf));
+    if(o < cap)
+        o += (size_t)snprintf(body + o, cap - o,
+            ",{\"id\":\"dmesg\",\"name\":\"Kernel (dmesg)\",\"text\":\"%s\"}", esc);
+    if(o >= cap) o = cap - 1;
+    if(o < cap - 2) o += (size_t)snprintf(body + o, cap - o, "]}");
+    if(o >= cap) o = cap - 1;
+    body[o] = 0;
+    send_json(c, body);
+    free(body); free(raw); free(esc);
+}
+
+static int ecp_token_ok(const char *s){
+    return tw_valid_id(s);
+}
+
+static int ecp_path_ok(const char *s){
+    size_t i;
+    if(!s || !*s || strlen(s) > 200) return 0;
+    if(*s == '/' || strstr(s, "..")) return 0;
+    for(i = 0; s[i]; i++){
+        unsigned char ch = (unsigned char)s[i];
+        if(!(isalnum(ch) || ch == '/' || ch == '.' || ch == '_' || ch == '-'))
+            return 0;
+    }
+    return 1;
+}
+
+static void relay_addr(char *out, size_t n){
+    const char *files[] = { "/tmp/miragem/ecp_relay",
+                            "/tmp/miragem/ecp_relay.addr", NULL };
+    int i;
+    out[0] = 0;
+    for(i = 0; files[i]; i++){
+        if(read_text(files[i], out, n) == 0 && out[0]) break;
+    }
+    if(out[0]){
+        char *p = out;
+        size_t l, k;
+        while(*p == ' ' || *p == '\t') p++;
+        if(p != out) memmove(out, p, strlen(p) + 1);
+        l = strlen(out);
+        for(k = 0; k < l; k++){
+            unsigned char ch = (unsigned char)out[k];
+            if(!(isalnum(ch) || ch == '.' || ch == ':' || ch == '-' || ch == '_')){
+                out[0] = 0; break;
+            }
+        }
+        if(!strchr(out, ':')) out[0] = 0;
+    }
+    if(!out[0]) snprintf(out, n, "127.0.0.1:8060");
+}
+
+/* Separa host:porta (formato de /tmp/miragem/ecp_relay). */
+static int relay_split(const char *addr, char *host, size_t hn, int *port){
+    const char *c = strrchr(addr, ':');
+    const char *p;
+    size_t hl;
+    int v;
+    if(!c) return -1;
+    hl = (size_t)(c - addr);
+    if(hl == 0 || hl >= hn) return -1;
+    p = c + 1;
+    if(!*p) return -1;
+    for(; *p; p++) if(!isdigit((unsigned char)*p)) return -1;
+    v = atoi(c + 1);
+    if(v < 1 || v > 65535) return -1;
+    memcpy(host, addr, hl);
+    host[hl] = 0;
+    *port = v;
+    return 0;
+}
+
+static void api_remote(int c, const char *method, const char *body){
+    char action[32] = "", key[64] = "", id[64] = "", path[256] = "";
+    char relay[128], host[128], ep[300], url[512], cmd[1024];
+    char out[8192], err[2048], esc[8300], resp[12288];
+    char eact[80], eurl[1100], outf[64], errf[64];
+    int rc = -1, ok = 0, bad = 0, port = 8060;
+    const char *msg = "acao invalida";
+    const char *hbin = "/tmp/miragem/ecp";
+
+    if(strcmp(method, "POST")){
+        send_json(c, "{\"ok\":false,\"action\":\"\",\"target\":\"\",\"rc\":-1,"
+                     "\"output\":\"use POST\"}");
+        return;
+    }
+    if(access(hbin, X_OK) != 0){
+        send_json(c, "{\"ok\":false,\"action\":\"\",\"target\":\"\",\"rc\":-1,"
+                     "\"output\":\"helper /tmp/miragem/ecp ausente ou sem +x (rode install_manager)\"}");
+        return;
+    }
+    out[0] = 0;
+    url[0] = 0;
+    ep[0] = 0;
+    host[0] = 0;
+    tw_form_get(body, "action", action, sizeof action);
+    tw_form_get(body, "key", key, sizeof key);
+    tw_form_get(body, "id", id, sizeof id);
+    tw_form_get(body, "path", path, sizeof path);
+    relay_addr(relay, sizeof relay);
+    if(relay_split(relay, host, sizeof host, &port) != 0){
+        snprintf(host, sizeof host, "127.0.0.1");
+        port = 8060;
+    }
+
+    if(!strcmp(action, "key")){
+        if(!ecp_token_ok(key)){ bad = 1; msg = "key invalida"; }
+        else snprintf(ep, sizeof ep, "/keypress/%s", key);
+    } else if(!strcmp(action, "launch")){
+        if(!ecp_token_ok(id)){ bad = 1; msg = "id invalido"; }
+        else snprintf(ep, sizeof ep, "/launch/%s", id);
+    } else if(!strcmp(action, "reload")){
+        snprintf(ep, sizeof ep, "/launch/562859");
+    } else if(!strcmp(action, "query")){
+        if(!path[0]) snprintf(path, sizeof path, "active-app");
+        if(!ecp_path_ok(path)){ bad = 1; msg = "path invalido"; }
+        else snprintf(ep, sizeof ep, "/query/%s", path);
+    } else {
+        bad = 1;
+    }
+
+    jstr(eact, sizeof eact, action);
+    if(bad){
+        jstr(esc, sizeof esc, msg);
+        snprintf(resp, sizeof resp,
+            "{\"ok\":false,\"action\":\"%s\",\"target\":\"\",\"rc\":-1,\"output\":\"%s\"}",
+            eact, esc);
+        send_json(c, resp);
+        return;
+    }
+
+    snprintf(url, sizeof url, "http://%s:%d%s", host, port, ep);
+    snprintf(outf, sizeof outf, "/tmp/.miragem-ecp.%ld.out", (long)getpid());
+    snprintf(errf, sizeof errf, "/tmp/.miragem-ecp.%ld.err", (long)getpid());
+    snprintf(cmd, sizeof cmd, "'%s' %s '%s' %d '%s' > '%s' 2> '%s'",
+             hbin, !strcmp(action, "query") ? "GET" : "POST", ep, port, host,
+             outf, errf);
+    rc = run_wait(cmd);
+
+    out[0] = 0;
+    (void)read_tail(outf, out, sizeof out);
+    if(rc != 0){
+        err[0] = 0;
+        if(read_tail(errf, err, sizeof err) == 0 && err[0]){
+            size_t l = strlen(out);
+            if(l && l + 1 < sizeof out) out[l++] = '\n';
+            if(l < sizeof out - 1) snprintf(out + l, sizeof out - l, "%s", err);
+        }
+    }
+    unlink(outf);
+    unlink(errf);
+
+    ok = rc == 0;
+    if(strlen(out) > 4096) out[4096] = 0;
+    jstr(eurl, sizeof eurl, url);
+    jtext(esc, sizeof esc, out, strlen(out));
+    snprintf(resp, sizeof resp,
+        "{\"ok\":%s,\"action\":\"%s\",\"target\":\"%s\",\"rc\":%d,\"output\":\"%s\"}",
+        ok ? "true" : "false", eact, eurl, rc, esc);
+    send_json(c, resp);
+}
+
+static long tw_content_length(const char *req){
+    const char *p = req;
+    while((p = strchr(p, '\n'))){
+        p++;
+        if(!strncasecmp(p, "Content-Length:", 15)) return atol(p + 15);
+    }
+    return -1;
+}
+
+static char *read_http_body(int c, const char *req, ssize_t n, size_t *out_len){
+    const char *sep = strstr(req, "\r\n\r\n");
+    size_t hdr, have;
+    long clen;
+    char *body;
+    if(!sep) return NULL;
+    hdr = (size_t)(sep + 4 - req);
+    clen = tw_content_length(req);
+    if(clen <= 0 || clen > 2 * 1024 * 1024) return NULL;
+    body = malloc((size_t)clen + 1);
+    if(!body) return NULL;
+    have = (n > (ssize_t)hdr) ? (size_t)(n - hdr) : 0;
+    if(have > (size_t)clen) have = (size_t)clen;
+    memcpy(body, req + hdr, have);
+    while(have < (size_t)clen){
+        ssize_t r = recv(c, body + have, (size_t)clen - have, 0);
+        if(r <= 0) break;
+        have += (size_t)r;
+    }
+    body[have] = 0;
+    *out_len = have;
+    return body;
+}
+
 static void handle(int c){
     char req[4096];
     ssize_t n = recv(c, req, sizeof req - 1, 0);
@@ -864,6 +1799,28 @@ static void handle(int c){
     /* API */
     if(!strncmp(target, "/api/", 5)){
         const char *a = target + 5;
+        if(!strcmp(a, "sysinfo")) { api_sysinfo(c); close(c); return; }
+        if(!strcmp(a, "diag"))    { api_diag(c); close(c); return; }
+        if(!strcmp(a, "logs"))    { api_logs(c); close(c); return; }
+        if(!strcmp(a, "remote")) {
+            size_t blen = 0;
+            char *body = read_http_body(c, req, n, &blen);
+            api_remote(c, method, body);
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
+        if(!strncmp(a, "tweaks/", 7)){
+            size_t blen = 0;
+            char *body = read_http_body(c, req, n, &blen);
+            if(!strcmp(a, "tweaks/repos")) api_tweaks_repos(c, method, body);
+            else if(!strcmp(a, "tweaks/status")) api_tweaks_status(c);
+            else if(!strcmp(a, "tweaks/run")) api_tweaks_run(c, body);
+            else send_json(c, "{\"ok\":false,\"msg\":\"rota tweaks\"}");
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
         if(!strcmp(a, "status"))  { api_status(c); close(c); return; }
         if(!strcmp(a, "targets")) { send_file(c, KERNELS_JSON); close(c); return; }
         if(!strcmp(a, "plugins")) { api_plugins(c); close(c); return; }

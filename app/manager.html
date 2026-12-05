@@ -77,6 +77,7 @@ h1{margin:0;font-size:clamp(22px,2.4vw,34px);font-weight:500;letter-spacing:-.02
   font-size:clamp(11px,1.05vw,13px);font-weight:550;cursor:pointer}
 .btn[disabled]{opacity:.45;cursor:default}
 .btn.warn{color:#7d3545;border-color:rgba(163,80,95,.4);background:rgba(255,235,238,.75)}
+.btn.focus{border-color:#fff;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.55),0 8px 20px -10px rgba(60,40,70,.5)}
 
 .empty{padding:18px;border-radius:14px;border:1px dashed rgba(255,255,255,.45);color:var(--faint);font-size:clamp(12px,1.1vw,14px)}
 .kv{display:grid;grid-template-columns:minmax(110px,180px) 1fr;gap:10px 18px;font-size:clamp(12px,1.1vw,14px)}
@@ -91,6 +92,21 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .hint{margin-top:auto;padding-top:6px;font-size:clamp(10px,.95vw,12px);color:var(--faint)}
 @media (prefers-reduced-motion:reduce){.blob,.dot{animation:none}}
+.inp{background:rgba(10,14,20,.72);border:1px solid rgba(255,255,255,.18);color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;min-width:0}
+
+.sys-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.sys-tab{border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.24);color:var(--soft);
+  border-radius:999px;padding:6px 14px;font:inherit;font-size:clamp(11px,1vw,13px);cursor:pointer}
+.sys-tab.on{background:rgba(255,255,255,.8);color:var(--ink);border-color:#fff;font-weight:600}
+.sys-tab.focus{border-color:#fff;background:rgba(255,255,255,.9);color:var(--ink);
+  box-shadow:0 0 0 4px rgba(255,255,255,.55),0 8px 20px -10px rgba(60,40,70,.5)}
+.sys-view{display:none;flex-direction:column;gap:clamp(10px,1.4vw,18px)}
+.sys-view.on{display:flex}
+.sys-pad{display:flex;flex-wrap:wrap;gap:8px}
+pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,.82);color:#f2ecf5;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.45;
+  white-space:pre-wrap;word-break:break-word;max-height:38vh;overflow:auto}
+.dot.warn{background:#c9a227;box-shadow:0 0 0 3px rgba(201,162,39,.16)}
 </style>
 </head>
 <body>
@@ -117,6 +133,8 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       <div class="nav active" data-view="home"><span class="ic">◇</span> <span data-i18n="nav_home">Início</span></div>
       <div class="nav" data-view="services"><span class="ic">⚙</span> <span data-i18n="nav_services">Serviços</span></div>
       <div class="nav" data-view="apps"><span class="ic">▤</span> <span data-i18n="nav_apps">Aplicativos</span></div>
+      <div class="nav" data-view="tweaks"><span class="ic">✦</span> <span data-i18n="nav_tweaks">Tweaks</span></div>
+      <div class="nav" data-view="system"><span class="ic">▣</span> <span data-i18n="nav_system">Sistema</span></div>
       <div class="nav" data-view="about"><span class="ic">○</span> <span data-i18n="nav_about">Ajustes</span></div>
     </nav>
 
@@ -152,6 +170,80 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
         <div class="rows" id="apps"></div>
       </section>
 
+      <section class="view" data-view="tweaks">
+        <p class="eyebrow" data-i18n="tw_eyebrow">Tweaks</p>
+        <h1 data-i18n="tw_title">Tweaks</h1>
+        <p class="sub" data-i18n="tw_sub">Repositórios de tweaks. Instale por sua conta e risco.</p>
+        <div class="rows" id="tw-repos-bar"></div>
+        <div class="rows" id="tw-list"></div>
+        <p class="hint" id="tw-state">—</p>
+      </section>
+
+      <section class="view" data-view="system">
+        <p class="eyebrow" data-i18n="nav_system">Sistema</p>
+        <h1 data-i18n="sys_title">Sistema</h1>
+        <p class="sub" data-i18n="sys_sub">Monitoramento, controle remoto, diagnóstico e logs do serviço local.</p>
+
+        <div class="sys-tabs" id="sys-tabs">
+          <button class="sys-tab on" data-sys="dash" data-i18n="sys_dash">Dashboard</button>
+          <button class="sys-tab" data-sys="ctrl" data-i18n="sys_ctrl">Controle</button>
+          <button class="sys-tab" data-sys="diag" data-i18n="sys_diag">Diagnóstico</button>
+          <button class="sys-tab" data-sys="logs" data-i18n="sys_logs">Logs</button>
+        </div>
+
+        <div class="sys-view on" data-sys="dash">
+          <div class="rows">
+            <div class="row"><div class="rc"><div class="rt" data-i18n="sys_dash">Dashboard</div><div class="rs" id="sys-note">—</div></div>
+              <button class="btn" id="b-sys-refresh" data-i18n="sys_refresh">Atualizar</button></div>
+          </div>
+          <div class="tiles" id="sys-tiles"></div>
+          <div class="rows" id="sys-rows"></div>
+        </div>
+
+        <div class="sys-view" data-sys="ctrl">
+          <div class="sys-pad" id="sys-remote">
+            <button class="btn" data-key="Home" data-i18n="ctrl_home">Home</button>
+            <button class="btn" data-key="Back" data-i18n="ctrl_back">Voltar</button>
+            <button class="btn" data-key="Up" data-i18n="ctrl_up">Cima</button>
+            <button class="btn" data-key="Down" data-i18n="ctrl_down">Baixo</button>
+            <button class="btn" data-key="Left" data-i18n="ctrl_left">Esquerda</button>
+            <button class="btn" data-key="Right" data-i18n="ctrl_right">Direita</button>
+            <button class="btn" data-key="Select" data-i18n="ctrl_ok">OK</button>
+            <button class="btn" data-key="Play" data-i18n="ctrl_play">Play/Pause</button>
+            <button class="btn" data-key="Power" data-i18n="ctrl_power">Power</button>
+            <button class="btn" data-key="VolumeUp" data-i18n="ctrl_volup">Vol+</button>
+            <button class="btn" data-key="VolumeDown" data-i18n="ctrl_voldown">Vol-</button>
+            <button class="btn" data-key="Mute" data-i18n="ctrl_mute">Mudo</button>
+          </div>
+          <div class="rows">
+            <div class="row"><div class="rc"><div class="rt" data-i18n="sys_ctrl">Controle</div><div class="rs">key · reload · query</div></div>
+              <button class="btn" id="b-ctrl-reload" data-i18n="ctrl_reload">Recarregar Home</button>
+              <button class="btn" id="b-ctrl-query" data-i18n="ctrl_query">Consultar app ativo</button></div>
+            <div class="row"><div class="rc"><div class="rt" data-i18n="ctrl_appid">ID do app</div><div class="rs">ex.: 562859</div></div>
+              <input class="inp" id="ctrl-appid" placeholder="562859" style="max-width:140px">
+              <button class="btn" id="b-ctrl-launch" data-i18n="ctrl_launch">Abrir app</button></div>
+          </div>
+          <pre class="logs" id="ctrl-out">—</pre>
+        </div>
+
+        <div class="sys-view" data-sys="diag">
+          <div class="rows">
+            <div class="row"><div class="rc"><div class="rt" data-i18n="sys_diag">Diagnóstico</div><div class="rs" id="diag-summary">—</div></div>
+              <button class="btn" id="b-diag-run" data-i18n="diag_run">Rodar diagnóstico</button></div>
+          </div>
+          <div class="rows" id="diag-list"></div>
+        </div>
+
+        <div class="sys-view" data-sys="logs">
+          <div class="rows">
+            <div class="row"><div class="rc"><div class="rt" data-i18n="sys_logs">Logs</div><div class="rs" id="logs-note">Escolha um log</div></div>
+              <select class="inp" id="logs-sel"></select>
+              <button class="btn" id="b-logs-refresh" data-i18n="logs_refresh">Atualizar</button></div>
+          </div>
+          <pre class="logs" id="logs-pre">—</pre>
+        </div>
+      </section>
+
       <section class="view" data-view="about">
         <p class="eyebrow" data-i18n="about_eyebrow">Ajustes</p>
         <h1 data-i18n="about_title">Esta TV</h1>
@@ -178,6 +270,16 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
         </div>
         <p class="hint" data-i18n="sc_hint">No PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 para metade da banda.</p>
         <p class="hint" data-i18n="za_hint">Só slots ZIP/FUSE já lançáveis (ex.: 2213). Precisa de root/superroot; o kill é seletivo (um SdkLauncher) e o cache volta no restore.</p>
+        <p class="eyebrow" style="margin-top:18px" data-i18n="tw_repos_eyebrow">Repositórios de tweaks</p>
+        <div class="rows" id="tw-repos"></div>
+        <div class="rows">
+          <div class="row"><div class="rc"><div class="rt" data-i18n="tw_add_title">Adicionar repositório</div><div class="rs" data-i18n="tw_add_sub">URL do index.json (https ou http local)</div></div>
+            <input class="inp" id="tw-name" placeholder="nome" style="max-width:120px">
+            <input class="inp" id="tw-url" placeholder="https://.../index.json" style="min-width:240px">
+            <button class="btn" id="b-tw-add" data-i18n="tw_add_btn">Adicionar</button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="tw_warn">Tweaks rodam como root. Só adicione repositórios confiáveis.</p>
         <p class="hint" data-i18n="about_hint">Miragem v1 · pesquisa no próprio aparelho</p>
       </section>
     </main>
@@ -192,14 +294,38 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   "use strict";
   var $ = function(s){ return document.querySelector(s); };
   var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  var API = 'http://127.0.0.1:8090';
-  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null };
+  var API = '';
+  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null, tweaksRepos:[], tweaks:[], tweakInstalled:{}, tweaksLoaded:false,
+             sysTab:'dash', sysinfo:null, diag:null, logs:null, logId:null, tweakCats:{} };
   var lang = 'pt';
   try{ lang = localStorage.getItem('miragem.lang') || 'pt'; }catch(e){}
 
   var STR = {
     pt: {
-      nav_home:"Início", nav_services:"Serviços", nav_apps:"Aplicativos", nav_about:"Ajustes",
+      nav_home:"Início", nav_services:"Serviços", nav_apps:"Aplicativos", nav_tweaks:"Tweaks", nav_about:"Ajustes",
+      nav_system:"Sistema", sys_title:"Sistema",
+      sys_sub:"Monitoramento, controle remoto, diagnóstico e logs do serviço local.",
+      sys_dash:"Dashboard", sys_ctrl:"Controle", sys_diag:"Diagnóstico", sys_logs:"Logs",
+      sys_refresh:"Atualizar", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Modelo",
+      sys_app:"App (pid)", sys_mem:"Memória", sys_disk_tmp:"/tmp livre", sys_disk_nvram:"/nvram livre",
+      sys_temp:"Temperatura", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
+      sys_update:"Update bloqueado", sys_tweaks:"Tweaks instalados", sys_yes:"SIM", sys_no:"NÃO",
+      ctrl_home:"Home", ctrl_back:"Voltar", ctrl_up:"Cima", ctrl_down:"Baixo", ctrl_left:"Esquerda",
+      ctrl_right:"Direita", ctrl_ok:"OK", ctrl_play:"Play/Pause", ctrl_power:"Power",
+      ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Mudo", ctrl_reload:"Recarregar Home",
+      ctrl_query:"Consultar app ativo", ctrl_appid:"ID do app", ctrl_launch:"Abrir app",
+      diag_run:"Rodar diagnóstico", diag_summary:"Resumo", logs_pick:"Escolha um log",
+      logs_refresh:"Atualizar", tw_cat_general:"Geral",
+      tw_eyebrow:"Tweaks", tw_title:"Tweaks", tw_sub:"Repositórios de tweaks. Instale por sua conta e risco.",
+      tw_repos_eyebrow:"Repositórios de tweaks", tw_add_title:"Adicionar repositório",
+      tw_add_sub:"URL do index.json (https ou http local)", tw_add_btn:"Adicionar",
+      tw_warn:"Tweaks rodam como root. Só adicione repositórios confiáveis.",
+      tw_empty:"Nenhum tweak encontrado.", tw_loading:"carregando repositórios…",
+      tw_install:"Instalar", tw_remove:"Remover", tw_installed:"instalado",
+      tw_experimental:"experimental", tw_fail:"falhou", tw_done:"concluído",
+      tw_repo_fail:"repositório indisponível", tw_need_url:"informe a URL do index.json",
+      tw_added:"repositório adicionado", tw_removed:"repositório removido",
+      tw_confirm:"Executar este tweak como root?", tw_refresh:"Atualizar",
       home_eyebrow:"Miragem · gerenciador", home_title:"Sua TV, outras possibilidades.",
       home_sub:"Root, shell e modo desenvolvedor em um só lugar. Use as setas e OK no controle.",
       k_root:"Root", k_shell:"Shell", k_dev:"Modo dev", dev_channels:"instalador de canais",
@@ -255,6 +381,19 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     },
     en: {
       nav_home:"Home", nav_services:"Services", nav_apps:"Apps", nav_about:"Settings",
+      nav_system:"System", sys_title:"System",
+      sys_sub:"Monitoring, remote control, diagnostics and logs for the local service.",
+      sys_dash:"Dashboard", sys_ctrl:"Control", sys_diag:"Diagnostics", sys_logs:"Logs",
+      sys_refresh:"Refresh", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Model",
+      sys_app:"App (pid)", sys_mem:"Memory", sys_disk_tmp:"/tmp free", sys_disk_nvram:"/nvram free",
+      sys_temp:"Temperature", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
+      sys_update:"Update blocked", sys_tweaks:"Tweaks installed", sys_yes:"YES", sys_no:"NO",
+      ctrl_home:"Home", ctrl_back:"Back", ctrl_up:"Up", ctrl_down:"Down", ctrl_left:"Left",
+      ctrl_right:"Right", ctrl_ok:"OK", ctrl_play:"Play/Pause", ctrl_power:"Power",
+      ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Mute", ctrl_reload:"Reload Home",
+      ctrl_query:"Query active app", ctrl_appid:"App ID", ctrl_launch:"Launch app",
+      diag_run:"Run diagnostics", diag_summary:"Summary", logs_pick:"Pick a log",
+      logs_refresh:"Refresh", tw_cat_general:"General",
       home_eyebrow:"Miragem · manager", home_title:"Your TV, other possibilities.",
       home_sub:"Root, shell and developer mode in one place. Use the arrows and OK on the remote.",
       k_root:"Root", k_shell:"Shell", k_dev:"Dev mode", dev_channels:"channel installer",
@@ -308,6 +447,19 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     },
     es: {
       nav_home:"Inicio", nav_services:"Servicios", nav_apps:"Aplicaciones", nav_about:"Ajustes",
+      nav_system:"Sistema", sys_title:"Sistema",
+      sys_sub:"Monitoreo, control remoto, diagnóstico y logs del servicio local.",
+      sys_dash:"Dashboard", sys_ctrl:"Control", sys_diag:"Diagnóstico", sys_logs:"Logs",
+      sys_refresh:"Actualizar", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Modelo",
+      sys_app:"App (pid)", sys_mem:"Memoria", sys_disk_tmp:"/tmp libre", sys_disk_nvram:"/nvram libre",
+      sys_temp:"Temperatura", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
+      sys_update:"Update bloqueado", sys_tweaks:"Tweaks instalados", sys_yes:"SÍ", sys_no:"NO",
+      ctrl_home:"Home", ctrl_back:"Volver", ctrl_up:"Arriba", ctrl_down:"Abajo", ctrl_left:"Izquierda",
+      ctrl_right:"Derecha", ctrl_ok:"OK", ctrl_play:"Play/Pausa", ctrl_power:"Power",
+      ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Silencio", ctrl_reload:"Recargar Home",
+      ctrl_query:"Consultar app activa", ctrl_appid:"ID de la app", ctrl_launch:"Abrir app",
+      diag_run:"Ejecutar diagnóstico", diag_summary:"Resumen", logs_pick:"Elige un log",
+      logs_refresh:"Actualizar", tw_cat_general:"General",
       home_eyebrow:"Miragem · gestor", home_title:"Tu TV, otras posibilidades.",
       home_sub:"Root, shell y modo desarrollador en un solo lugar. Usa las flechas y OK en el control.",
       k_root:"Root", k_shell:"Shell", k_dev:"Modo dev", dev_channels:"instalador de canales",
@@ -372,6 +524,9 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     if (st.zipapp) renderZipapp(st.zipapp);
     if (st.dlna) renderDlna(st.dlna);
     if (st.screen) renderScreen(st.screen);
+    if (st.sysinfo) renderSysinfo(st.sysinfo);
+    if (st.diag) renderDiag(st.diag);
+    if (st.tweaks && st.tweaks.length) renderTweaks();
   }
   function setLang(l){
     if (!STR[l]) return;
@@ -561,6 +716,162 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   function loadScreen(){
     api('/api/screen').then(renderScreen).catch(function(){});
   }
+
+  /* Sistema: dashboard, controle, diagnóstico e logs */
+  function fmtHM(s){
+    s = Number(s || 0);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h + 'h ' + (m < 10 ? '0' : '') + m + 'm';
+  }
+  function fmtKB(kb){
+    kb = Number(kb || 0);
+    var mb = kb / 1024;
+    if(mb >= 1024) return (mb / 1024).toFixed(1) + ' GB';
+    return (mb >= 10 ? Math.round(mb) : mb.toFixed(1)) + ' MB';
+  }
+  function sysTile(k, v, s){
+    return '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v + '</div>' +
+           (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
+  }
+  function sysDotCls(on){ return on ? 'ok' : 'off'; }
+  function renderSysinfo(d){
+    if(!d) return;
+    st.sysinfo = d;
+    var note = $('#sys-note');
+    if(note){
+      var ts = Number(d.ts) || 0;
+      if(ts && ts < 1e12) ts *= 1000;
+      note.textContent = ts ? new Date(ts).toLocaleString(
+        lang === 'en' ? 'en-US' : (lang === 'es' ? 'es-ES' : 'pt-BR')) : '—';
+    }
+    var memUsed = Number(d.mem_total_kb || 0) - Number(d.mem_free_kb || 0);
+    var memTotal = Number(d.mem_total_kb || 0);
+    var html = '';
+    html += sysTile(T('sys_uptime'), fmtHM(d.uptime));
+    html += sysTile(T('sys_firmware'), twEsc(d.firmware || '—'),
+                    T('sys_model') + ': ' + twEsc(d.model || '—'));
+    html += sysTile(T('sys_app'), twEsc(String(d.app_pid != null ? d.app_pid : '—')));
+    html += sysTile(T('sys_mem'), memTotal ? (fmtKB(memUsed) + ' / ' + fmtKB(memTotal)) : '—',
+                    fmtKB(d.mem_free_kb));
+    html += sysTile(T('sys_disk_tmp'), fmtKB(d.tmp_free_kb), fmtKB(d.tmp_total_kb));
+    html += sysTile(T('sys_disk_nvram'), fmtKB(d.nvram_free_kb), fmtKB(d.nvram_total_kb));
+    html += sysTile(T('sys_temp'), d.temp_c == null ? '—' : (Number(d.temp_c).toFixed(1) + ' °C'));
+    html += sysTile(T('sys_root'), '<i class="dot ' + sysDotCls(d.root) + '"></i>' +
+                    (d.root ? T('sys_yes') : T('sys_no')));
+    html += sysTile(T('sys_superroot'), '<i class="dot ' + sysDotCls(d.superroot) + '"></i>' +
+                    (d.superroot ? T('sys_yes') : T('sys_no')));
+    html += sysTile(T('sys_update'), '<i class="dot ' + sysDotCls(d.update_blocked) + '"></i>' +
+                    (d.update_blocked ? T('sys_yes') : T('sys_no')));
+    html += sysTile(T('sys_tweaks'), twEsc(String(d.tweaks_installed != null ? d.tweaks_installed : 0)));
+    var tiles = $('#sys-tiles'); if(tiles) tiles.innerHTML = html;
+
+    var dns = (d.dns || []).join(', ');
+    var rows = $('#sys-rows');
+    if(rows){
+      rows.innerHTML = '<div class="row"><i class="dot ' + sysDotCls(d.dns && d.dns.length) + '"></i>' +
+        '<div class="rc"><div class="rt">' + T('sys_dns') + '</div><div class="rs">' +
+        (dns ? twEsc(dns) : '—') + '</div></div></div>';
+    }
+  }
+  function loadSysinfo(){
+    return api('/api/sysinfo').then(renderSysinfo).catch(function(){
+      var note = $('#sys-note'); if(note) note.textContent = T('toast_offline');
+    });
+  }
+
+  function remoteAction(action, key, id, path){
+    var form = new URLSearchParams();
+    form.set('action', action);
+    if(key) form.set('key', key);
+    if(id) form.set('id', id);
+    if(path) form.set('path', path);
+    api('/api/remote', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                        body: form.toString()})
+      .then(function(r){
+        var out = (r && typeof r.output === 'string' && r.output) ? r.output :
+          ('action=' + action + (key ? ' key=' + key : '') + ' rc=' + ((r && r.rc != null) ? r.rc : '?'));
+        var pre = $('#ctrl-out'); if(pre) pre.textContent = out;
+        toast(r && r.ok ? ('✓ ' + action + (key ? ' ' + key : '')) : (T('tw_fail') + ': ' + out));
+        return r;
+      }).catch(function(){ toast(T('toast_offline')); });
+  }
+
+  function levelDot(l){ return l === 'ok' ? 'ok' : (l === 'warn' ? 'warn' : 'off'); }
+  function renderDiag(j){
+    if(!j) return;
+    st.diag = j;
+    var checks = j.checks || [];
+    var box = $('#diag-list');
+    if(box){
+      box.innerHTML = '';
+      checks.forEach(function(c){
+        var d = document.createElement('div'); d.className = 'row';
+        d.innerHTML = '<i class="dot ' + levelDot(c.level) + '"></i>' +
+          '<div class="rc"><div class="rt">' + twEsc(c.name || c.id || '') + '</div>' +
+          '<div class="rs">' + twEsc(c.detail || '') + '</div></div>';
+        box.appendChild(d);
+      });
+      if(!checks.length) box.innerHTML = '<div class="empty">' + T('diag_summary') + ': —</div>';
+    }
+    var s = j.summary || {};
+    var sum = $('#diag-summary');
+    if(sum) sum.textContent = T('diag_summary') + ': ok ' + (s.ok || 0) +
+      ' · warn ' + (s.warn || 0) + ' · fail ' + (s.fail || 0);
+  }
+  function loadDiag(){
+    return api('/api/diag').then(renderDiag).catch(function(){
+      var sum = $('#diag-summary'); if(sum) sum.textContent = T('toast_offline');
+    });
+  }
+
+  function showLog(id){
+    st.logId = id;
+    var x = null;
+    (st.logs || []).forEach(function(l){ if(l && l.id === id) x = l; });
+    var pre = $('#logs-pre'); if(pre) pre.textContent = x ? (x.text || '') : '—';
+  }
+  function loadLogs(){
+    return api('/api/logs').then(function(j){
+      st.logs = (j && j.logs) || [];
+      var sel = $('#logs-sel');
+      if(!sel) return;
+      sel.innerHTML = '';
+      st.logs.forEach(function(x){
+        var o = document.createElement('option');
+        o.value = x.id; o.textContent = x.name || x.id || '';
+        sel.appendChild(o);
+      });
+      var note = $('#logs-note');
+      if(st.logs.length){
+        var keep = null;
+        for(var i = 0; i < st.logs.length; i++) if(st.logs[i].id === st.logId) keep = st.logId;
+        if(!keep) keep = st.logs[0].id;
+        try{ sel.value = keep; }catch(e){}
+        showLog(keep);
+        if(note) note.textContent = st.logs.length + ' log(s)';
+      } else {
+        if(note) note.textContent = T('logs_pick');
+        showLog(null);
+      }
+    }).catch(function(){
+      var note = $('#logs-note'); if(note) note.textContent = T('toast_offline');
+    });
+  }
+
+  function sysShow(name, force){
+    st.sysTab = name;
+    $$('#sys-tabs .sys-tab').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-sys') === name);
+    });
+    $$('.sys-view').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-sys') === name);
+    });
+    if(name === 'dash' && (force || !st.sysinfo)) loadSysinfo();
+    else if(name === 'diag' && (force || !st.diag)) loadDiag();
+    else if(name === 'logs' && (force || !st.logs)) loadLogs();
+    ci = 0; paint();
+  }
+
   function scAction(){
     var on = st.screen && truthy(st.screen.running);
     toast(T(on ? 'sc_stopping' : 'sc_starting'));
@@ -606,6 +917,139 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       setTimeout(loadSuperroot, 600);
     }).catch(function(){ toast(T('toast_offline')); });
   }
+  function twEsc(s){ return String(s||'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function twBase(url){
+    var u = String(url||'').split('#')[0].split('?')[0];
+    var i = u.lastIndexOf('/');
+    return i >= 0 ? u.slice(0, i + 1) : u;
+  }
+  function twB64(s){ return btoa(unescape(encodeURIComponent(s))); }
+  function loadTweakStatus(){
+    return api('/api/tweaks/status').then(function(j){
+      st.tweakInstalled = {};
+      ((j && j.installed) || []).forEach(function(x){ st.tweakInstalled[x.id] = true; });
+    }).catch(function(){});
+  }
+  function renderTweakRepos(){
+    var box = $('#tw-repos');
+    if(box){
+      box.innerHTML = '';
+      (st.tweaksRepos || []).forEach(function(r){
+        var d = document.createElement('div'); d.className = 'row';
+        d.innerHTML = '<div class="rc"><div class="rt">' + twEsc(r.name) + '</div><div class="rs">' + twEsc(r.url) + '</div></div>';
+        var t = document.createElement('button'); t.className = 'btn' + (r.enabled ? '' : ' warn');
+        t.textContent = r.enabled ? T('btn_off') : T('btn_on');
+        t.addEventListener('click', function(){ twRepoAction('toggle', r.url); });
+        var x = document.createElement('button'); x.className = 'btn warn'; x.textContent = T('tw_remove');
+        x.addEventListener('click', function(){ twRepoAction('remove', r.url); });
+        d.appendChild(t); d.appendChild(x); box.appendChild(d);
+      });
+    }
+    var bar = $('#tw-repos-bar');
+    if(bar){
+      bar.innerHTML = '';
+      var row = document.createElement('div'); row.className = 'row';
+      var n = (st.tweaksRepos || []).filter(function(r){ return r.enabled; }).length;
+      row.innerHTML = '<div class="rc"><div class="rt">' + T('tw_repos_eyebrow') + '</div><div class="rs">' + n + ' repo(s) · ' + (st.tweaks || []).length + ' tweak(s)</div></div>';
+      var b = document.createElement('button'); b.className = 'btn'; b.id = 'b-tw-refresh'; b.textContent = T('tw_refresh');
+      b.addEventListener('click', loadTweaks);
+      row.appendChild(b); bar.appendChild(row);
+    }
+  }
+  function renderTweaks(){
+    var box = $('#tw-list');
+    if(!box) return;
+    box.innerHTML = '';
+    if(!(st.tweaks || []).length){ box.innerHTML = '<div class="empty">' + T('tw_empty') + '</div>'; return; }
+    var groups = {}, order = [];
+    st.tweaks.forEach(function(tw){
+      var key = tw._category || 'general';
+      if(!groups[key]){ groups[key] = { name: tw._categoryName || '', items: [] }; order.push(key); }
+      groups[key].items.push(tw);
+    });
+    function rank(k){ return k === 'home-system' ? 0 : (k === 'general' ? 2 : 1); }
+    var ord = order.map(function(k, i){ return { k: k, i: i }; });
+    ord.sort(function(a, b){ return (rank(a.k) - rank(b.k)) || (a.i - b.i); });
+    ord.forEach(function(o){
+      var key = o.k, g = groups[key];
+      var head = document.createElement('div');
+      head.className = 'eyebrow'; head.style.marginTop = '14px';
+      head.textContent = g.name || (key === 'general' ? T('tw_cat_general') : key);
+      box.appendChild(head);
+      g.items.forEach(function(tw){
+        var d = document.createElement('div'); d.className = 'row';
+        var tags = tw.experimental ? ' <span class="pill">' + T('tw_experimental') + '</span>' : '';
+        d.innerHTML = '<div class="rc"><div class="rt">' + twEsc(tw.name || tw.id) + ' <span class="pill">' + twEsc(tw.version || '') + '</span>' + tags + '</div>' +
+                      '<div class="rs">' + twEsc(tw.description || '') + ' · ' + twEsc(tw.type || 'script') + '</div></div>';
+        var b = document.createElement('button'); b.className = 'btn' + (st.tweakInstalled[tw.id] ? ' warn' : '');
+        b.textContent = st.tweakInstalled[tw.id] ? T('tw_remove') : T('tw_install');
+        b.addEventListener('click', function(){ twRun(tw, st.tweakInstalled[tw.id] ? 'restore' : 'install'); });
+        d.appendChild(b); box.appendChild(d);
+      });
+    });
+  }
+  function loadTweaks(){
+    var state = $('#tw-state');
+    if(state) state.textContent = T('tw_loading');
+    st.tweaks = [];
+    loadTweakStatus().then(function(){
+      return api('/api/tweaks/repos');
+    }).then(function(j){
+      st.tweaksRepos = (j && j.repos) || [];
+      var jobs = st.tweaksRepos.filter(function(r){ return r.enabled; }).map(function(r){
+        return fetch(r.url, {cache:'no-store'}).then(function(resp){
+          if(!resp.ok) throw new Error('HTTP ' + resp.status);
+          return resp.json();
+        }).then(function(idx){
+          var base = twBase(r.url);
+          var cats = {};
+          st.tweakCats = st.tweakCats || {};
+          (idx.categories || []).forEach(function(c){
+            if(!c || !c.id) return;
+            cats[c.id] = c.name || c.id;
+            st.tweakCats[c.id] = cats[c.id];
+          });
+          (idx.tweaks || []).forEach(function(tw){
+            tw._repo = base; tw._repoName = r.name;
+            tw._category = tw.category || 'general';
+            tw._categoryName = cats[tw._category] ||
+              (tw._category === 'general' ? '' : tw._category);
+            st.tweaks.push(tw);
+          });
+        }).catch(function(){ r.error = true; });
+      });
+      return Promise.all(jobs);
+    }).then(function(){
+      renderTweakRepos(); renderTweaks();
+      if(state){
+        var bad = (st.tweaksRepos || []).filter(function(r){ return r.error; }).length;
+        state.textContent = bad ? (T('tw_repo_fail') + ' (' + bad + ')') : (st.tweaks.length + ' tweak(s)');
+      }
+    }).catch(function(){ if(state) state.textContent = T('tw_fail'); });
+  }
+  function twRun(tw, kind){
+    if(!confirm(T('tw_confirm'))) return;
+    var rel = kind === 'install' ? tw.install : tw.restore;
+    if(!rel){ toast(T('tw_fail')); return; }
+    fetch(tw._repo + rel, {cache:'no-store'}).then(function(r){
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function(script){
+      var form = new URLSearchParams();
+      form.set('id', tw.id); form.set('kind', kind); form.set('script', twB64(script));
+      return api('/api/tweaks/run', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()});
+    }).then(function(r){
+      toast(r && r.ok ? (T('tw_done') + ': ' + tw.id) : (T('tw_fail') + ': ' + ((r && r.output) || '')));
+      return loadTweaks();
+    }).catch(function(e){ toast(T('tw_fail') + ': ' + e.message); });
+  }
+  function twRepoAction(action, url){
+    var form = new URLSearchParams(); form.set('action', action); form.set('url', url);
+    api('/api/tweaks/repos', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()})
+      .then(function(){ toast(action === 'remove' ? T('tw_removed') : T('tw_added')); loadTweaks(); })
+      .catch(function(){ toast(T('tw_fail')); });
+  }
+
   function load(){
     api('/api/status').then(function(s){ st.api = true; renderStatus(s); paint(); })
       .catch(function(){ st.api = false; offline(); });
@@ -614,6 +1058,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
     loadZipapp();
     loadDlna();
     loadScreen();
+    if(!st.tweaksLoaded){ st.tweaksLoaded = true; loadTweaks(); }
   }
   function offline(){
     $('#api-state').textContent = T('api_offline');
@@ -629,7 +1074,7 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   function contentEls(){
     var v = document.querySelector('.view.on');
     if(!v) return [];
-    return $$('.row', v).filter(function(e){ return e.offsetParent !== null; });
+    return $$('.row, .sys-tab, .sys-pad .btn', v).filter(function(e){ return e.offsetParent !== null; });
   }
   function paint(){
     $$('.focus').forEach(function(e){ e.classList.remove('focus'); });
@@ -657,12 +1102,16 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
       if(idx >= 0) ni = idx;
     }
     paint();
+    if(v === 'tweaks') loadTweaks();
+    else if(v === 'system') sysShow('dash', true);
   }
   function enterContent(){
     if(!contentEls().length) return;
     zone = 'content'; ci = 0; paint();
   }
   function activateRow(el){
+    if(!el) return;
+    if(el.classList.contains('btn') || el.classList.contains('sys-tab')){ el.click(); return; }
     var b = el.querySelector('.btn');
     if(b) b.click();
   }
@@ -721,6 +1170,44 @@ footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:16px;padding
   $('#b-sc-toggle').addEventListener('click', scAction);
   $('#b-dl-apply').addEventListener('click', function(){ dlAction('apply'); });
   $('#b-dl-restore').addEventListener('click', function(){ dlAction('restore'); });
+
+  var bTwAdd = $('#b-tw-add');
+  if(bTwAdd) bTwAdd.addEventListener('click', function(){
+    var name = ($('#tw-name') || {}).value || 'Repo';
+    var url = ($('#tw-url') || {}).value || '';
+    if(!url){ toast(T('tw_need_url')); return; }
+    var form = new URLSearchParams(); form.set('action','add'); form.set('name',name); form.set('url',url);
+    api('/api/tweaks/repos', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()})
+      .then(function(){ toast(T('tw_added')); loadTweaks(); })
+      .catch(function(){ toast(T('tw_fail')); });
+  });
+
+  /* Sistema: sub-abas e ações */
+  $$('#sys-tabs .sys-tab').forEach(function(b){
+    b.addEventListener('click', function(){ sysShow(b.getAttribute('data-sys')); });
+  });
+  $$('#sys-remote [data-key]').forEach(function(b){
+    b.addEventListener('click', function(){ remoteAction('key', b.getAttribute('data-key')); });
+  });
+  var bSysRefresh = $('#b-sys-refresh');
+  if(bSysRefresh) bSysRefresh.addEventListener('click', function(){ loadSysinfo(); toast(T('toast_updated')); });
+  var bCtrlReload = $('#b-ctrl-reload');
+  if(bCtrlReload) bCtrlReload.addEventListener('click', function(){ remoteAction('reload'); });
+  var bCtrlQuery = $('#b-ctrl-query');
+  if(bCtrlQuery) bCtrlQuery.addEventListener('click', function(){ remoteAction('query', null, null, 'active-app'); });
+  var bCtrlLaunch = $('#b-ctrl-launch');
+  if(bCtrlLaunch) bCtrlLaunch.addEventListener('click', function(){
+    var id = ($('#ctrl-appid') || {}).value || '';
+    id = String(id).replace(/^\s+|\s+$/g, '');
+    if(!id){ toast(T('ctrl_appid')); return; }
+    remoteAction('launch', null, id);
+  });
+  var bDiagRun = $('#b-diag-run');
+  if(bDiagRun) bDiagRun.addEventListener('click', function(){ loadDiag(); toast(T('toast_updated')); });
+  var bLogsRefresh = $('#b-logs-refresh');
+  if(bLogsRefresh) bLogsRefresh.addEventListener('click', function(){ loadLogs(); toast(T('toast_updated')); });
+  var logsSel = $('#logs-sel');
+  if(logsSel) logsSel.addEventListener('change', function(){ showLog(this.value); });
 
   applyLang();
   setView('home'); paint(); load();
