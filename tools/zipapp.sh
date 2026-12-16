@@ -118,11 +118,11 @@ remote_yes() { tv "$1 && echo ZIPAPP_YES || echo ZIPAPP_NO" | grep -qx 'ZIPAPP_Y
 
 slot_dir_remote() { # $1 = slot
     local slot="$1" out f
-    out="$(tv "awk -F'\"' -v id='$slot' '\$2==id{print \$4; exit}' /tmp/ipc/plugins/repository.data 2>/dev/null" | tail -1)"
+    out="$(tv "awk -F'\"' -v id='$slot' '\$2==id{print \$4; exit}' /tmp/ipc/plugins/repository.data 2>/dev/null" | grep -v '^[[:space:]]*$' | tail -1)"
     if [ -z "$out" ]; then
-        f="$(tv "grep -l '\"_id\":\"$slot\"' /tmp/ipc/plugins/*.attr 2>/dev/null | head -1" | tail -1)"
+        f="$(tv "grep -l '\"_id\":\"$slot\"' /tmp/ipc/plugins/*.attr 2>/dev/null | head -1" | grep -v '^[[:space:]]*$' | tail -1)"
         if [ -n "$f" ]; then
-            out="$(tv "sed -n 's/.*\"_install_path\":\"\\([^\"]*\\)\".*/\\1/p' '$f' | head -1" | tail -1)"
+            out="$(tv "sed -n 's/.*\"_install_path\":\"\\([^\"]*\\)\".*/\\1/p' '$f' | head -1" | grep -v '^[[:space:]]*$' | tail -1)"
         fi
     fi
     printf '%s' "$out"

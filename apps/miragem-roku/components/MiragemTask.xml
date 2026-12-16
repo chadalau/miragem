@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MiragemTask" extends="Task">
+    <interface>
+        <field id="reqId" type="string" />
+        <field id="url" type="string" />
+        <field id="method" type="string" value="GET" />
+        <field id="body" type="string" />
+        <field id="payload" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="MiragemTask.brs" />
+</component>

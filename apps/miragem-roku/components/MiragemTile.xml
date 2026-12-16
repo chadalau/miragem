@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MiragemTile" extends="Group">
+    <interface>
+        <field id="label" type="string" onChange="update" />
+        <field id="value" type="string" onChange="update" />
+        <field id="sub" type="string" onChange="update" />
+        <field id="dotColor" type="string" onChange="update" />
+    </interface>
+    <script type="text/brightscript" uri="MiragemTile.brs" />
+    <children>
+        <Rectangle width="338" height="140" color="0xFFFFFF38" />
+        <Label id="k" translation="[22,14]" width="294" height="28"
+               font="font:SmallSystemFont" color="0x9A8FA3FF" maxLines="1" />
+        <Rectangle id="dot" translation="[22,60]" width="16" height="16" color="0x9A8FA3FF" />
+        <Label id="v" translation="[48,46]" width="272" height="48"
+               font="font:MediumSystemFont" color="0x372A40FF" maxLines="1" />
+        <Label id="s" translation="[22,102]" width="294" height="30"
+               font="font:SmallSystemFont" color="0x8A7C93FF" maxLines="1" />
+    </children>
+</component>

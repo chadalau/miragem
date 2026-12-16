@@ -15,7 +15,7 @@ while time.time()-t0<25:
         d=s.recv(65536)
         if not d: break
         out+=d
-        if out.count(mark.encode()) >= 2: break
+        if (b'\n' + mark.encode()) in out or out.startswith(mark.encode()): break
     except socket.timeout: continue
     except Exception: break
 s.close()

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MiragemRow" extends="Group">
+    <interface>
+        <field id="title" type="string" onChange="update" />
+        <field id="subtitle" type="string" onChange="update" />
+        <field id="action" type="string" onChange="update" />
+        <field id="accent" type="string" onChange="update" />
+        <field id="focused" type="boolean" onChange="update" />
+    </interface>
+    <script type="text/brightscript" uri="MiragemRow.brs" />
+    <children>
+        <Rectangle id="halo" translation="[-7,-5]" width="1414" height="92" color="0xFFFFFF66" visible="false" />
+        <Rectangle id="bg" width="1400" height="82" color="0xFFFFFF30" />
+        <Rectangle id="accentBar" width="7" height="82" color="0x4B3A55FF" />
+        <Label id="title" translation="[28,9]" width="1050" height="42"
+               font="font:MediumSystemFont" color="0x372A40FF" />
+        <Label id="subtitle" translation="[28,49]" width="1050" height="30"
+               font="font:SmallSystemFont" color="0x8A7C93FF" maxLines="1" />
+        <Rectangle id="actionBg" translation="[1128,19]" width="244" height="44" color="0xFFFFFFB3" />
+        <Label id="actionLabel" translation="[1128,19]" width="244" height="44"
+               horizAlign="center" vertAlign="center"
+               font="font:SmallSystemFont" color="0x372A40FF" maxLines="1" />
+    </children>
+</component>

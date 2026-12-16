@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="MiragemScene" extends="Scene">
+    <interface>
+        <field id="launch_args" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="MiragemScene.brs" />
+
+    <children>
+        <!-- Palco 1920x1080 escalado para a resolução de design (HD = 1280x720). -->
+        <Group id="root">
+            <Poster id="bg" width="1920" height="1080" uri="pkg:/images/bg_fhd.png" />
+            <Poster id="logo" translation="[64,28]" width="292" height="90" uri="pkg:/images/logo.png" />
+            <Label id="langBadge" translation="[372,60]" width="120" height="30"
+                   font="font:SmallSystemFont" color="0x9A8FA3FF" />
+
+            <Rectangle id="pillBg" translation="[1230,42]" width="630" height="52" color="0xFFFFFF30" />
+            <Label id="pill" translation="[1246,48]" width="600" height="40" horizAlign="right" vertAlign="center"
+                   font="font:SmallSystemFont" color="0x6F5F78FF" maxLines="1" />
+            <Label id="clock" translation="[1230,102]" width="630" height="30" horizAlign="right"
+                   font="font:SmallSystemFont" color="0x9A8FA3FF" />
+
+            <Rectangle id="navBg" translation="[64,160]" width="292" height="832" color="0xFFFFFF30" />
+            <Group id="navGroup" translation="[80,180]">
+                <Rectangle id="navHalo" translation="[-6,-5]" width="264" height="78" color="0xFFFFFF66" />
+                <Rectangle id="navActive" translation="[0,0]" width="252" height="68" color="0xFFFFFFE6" />
+                <Label id="nav0" translation="[24,20]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+                <Label id="nav1" translation="[24,106]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+                <Label id="nav2" translation="[24,192]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+                <Label id="nav3" translation="[24,278]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+                <Label id="nav4" translation="[24,364]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+                <Label id="nav5" translation="[24,450]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
+            </Group>
+            <Label id="navFoot" translation="[82,760]" width="264" height="200" wrap="true"
+                   font="font:SmallSystemFont" color="0x9A8FA3FF" />
+
+            <Rectangle id="panelBg" translation="[380,160]" width="1476" height="832" color="0xFFFFFF30" />
+            <Label id="eyebrow" translation="[416,180]" width="1300" height="28"
+                   font="font:SmallSystemFont" color="0x9A8FA3FF" />
+            <Label id="viewTitle" translation="[416,206]" width="1380" height="58"
+                   font="font:LargeSystemFont" color="0x372A40FF" />
+            <Label id="viewSub" translation="[416,268]" width="1390" height="30"
+                   font="font:SmallSystemFont" color="0x6F5F78FF" maxLines="1" />
+
+            <Group id="tiles" translation="[416,314]" />
+            <Group id="rows" translation="[416,312]" />
+            <Label id="panelEmpty" translation="[416,360]" width="1380" height="60"
+                   font="font:MediumSystemFont" color="0x9A8FA3FF" visible="false" />
+
+            <Label id="footer" translation="[416,930]" width="1000" height="30"
+                   font="font:SmallSystemFont" color="0x9A8FA3FF" maxLines="1" />
+            <Label id="hints" translation="[416,1002]" width="1400" height="32" horizAlign="right"
+                   font="font:SmallSystemFont" color="0x8A7C93FF" maxLines="1" />
+
+            <Rectangle id="toastBg" translation="[470,878]" width="1060" height="64" color="0x372A40E6" visible="false" />
+            <Label id="toast" translation="[490,878]" width="1020" height="64" horizAlign="center" vertAlign="center"
+                   font="font:SmallSystemFont" color="0xFFF7FBFF" wrap="true" visible="false" />
+
+            <Group id="modal" visible="false">
+                <Rectangle width="1920" height="1080" color="0x00000099" />
+                <Rectangle translation="[360,190]" width="1200" height="700" color="0xF6F0F4FF" />
+                <Rectangle translation="[360,190]" width="1200" height="7" color="0x4B3A55FF" />
+                <Label id="modalTitle" translation="[410,228]" width="1100" height="60"
+                       font="font:LargeSystemFont" color="0x372A40FF" maxLines="1" />
+                <Label id="modalBody" translation="[410,300]" width="1100" height="470" wrap="true"
+                       font="font:SmallSystemFont" color="0x4B3A55FF" />
+                <Label id="modalHint" translation="[410,810]" width="1100" height="40"
+                       font="font:SmallSystemFont" color="0x8A7C93FF" />
+            </Group>
+        </Group>
+        <MiragemTask id="task" functionName="doRequest" />
+    </children>
+</component>

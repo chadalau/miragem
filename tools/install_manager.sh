@@ -82,7 +82,7 @@ chmod 644 /tmp/miragem/target.env /tmp/miragem/kernels.json 2>/dev/null
 chmod 755 /tmp/miragem/mqfd /tmp/miragem/ecp /tmp/miragem/zipapp_apply.sh /tmp/miragem/dlna_apply.sh /tmp/miragem/fbserve
 for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); [ "$c" = "miragemd" ] && kill ${p#/proc/} 2>/dev/null; done
 sleep 1
-nohup /tmp/miragem/miragemd -p 8090 -d /tmp/miragem/www >/tmp/miragem/miragemd.log 2>&1 &
+nohup /tmp/miragem/miragemd -a 0.0.0.0 -p 8090 -d /tmp/miragem/www >/tmp/miragem/miragemd.log 2>&1 &
 sleep 1
 echo "-- instalado:"
 ls -l /tmp/miragem/miragemd /tmp/srpatch /tmp/miragem/target.env /tmp/miragem/kernels.json /tmp/miragem/mqfd /tmp/miragem/ecp /tmp/miragem/fbserve
