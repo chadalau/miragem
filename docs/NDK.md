@@ -1,5 +1,13 @@
 # Guia NDK / apps nativos no canal dev (Roku OS 15.0.4.5537, H536X)
 
+> **App da Loja Miragem (validado 2026-12-17):** o fluxo `apps.sh install
+> miragem` usa retag em slot oculto + patch do AuthToken local (vtable fake,
+> slot `hasPerm`) + watcher root de overlay exec (o FUSE `pkg:` é `noexec` e
+> o diretório do plugin nasce `777`). O patch GOT descrito abaixo continua
+> sendo o fallback de laboratório para o slot `dev`; detalhes em
+> `docs/NDK-APPS.md`.
+
+
 Este guia explica como o **Doom NDK** e o canal dev do Miragem foram feitos e
 como montar outros apps nativos seguindo o mesmo caminho. O bloqueio não é o
 root: é o **plugin manager/dev mode** (um único slot dev, classes P/K/R e

@@ -114,6 +114,18 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
         awk -v m="$1" '$5==m{found=1} END{exit !found}' /proc/self/mountinfo 2>/dev/null
     }
 
+    unjam_mount() { # $1=mountpoint: umount normal, fallback lazy (Roku pode segurar /nvram/plugins)
+        _mp="$1"
+        mounted_at "$_mp" || return 0
+        umount "$_mp" 2>/dev/null && return 0
+        sleep 1
+        mounted_at "$_mp" || return 0
+        umount -l "$_mp" 2>/dev/null || true
+        sleep 1
+        mounted_at "$_mp" && return 1
+        return 0
+    }
+
     app_pid() {
         for p in /proc/[0-9]*; do
             [ -d "$p" ] || continue
@@ -190,10 +202,8 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
     }
 
     plugin_ids_sorted() {
-        for _f in /tmp/ipc/plugins/*.attr; do
-            [ -r "$_f" ] || continue
-            awk '{ i=index($0,"\"_id\":\""); if(i){ s=substr($0,i+7); j=index(s,"\""); if(j){ print substr(s,1,j-1); exit } } }' "$_f" 2>/dev/null
-        done | LC_ALL=C sort -u
+        # usa a lista viva do PluginManager (attr files em /tmp/ipc podem ficar defasados apos retag/restore)
+        live_plugins 2>/dev/null | awk '{print $2}' | LC_ALL=C sort -u
     }
 
     str_lt() { # a < b lexicografico
@@ -276,7 +286,10 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
 
     ensure_db_overlay() {
         mkdir -p "$SESS" 2>/dev/null || return 1
-        if mounted_at "$DB_REAL"; then return 0; fi
+        if mounted_at "$DB_REAL"; then
+            [ -f "$DB_SESS" ] && return 0
+            unjam_mount "$DB_REAL" >/dev/null 2>&1 || true
+        fi
         _mode="$(cat "$DB_MODE_FILE" 2>/dev/null || echo '')"
         if [ "$_mode" = "direct" ]; then return 0; fi
         if cp -p "$DB_REAL" "$DB_SESS" 2>/dev/null; then
@@ -293,12 +306,158 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
         return 0
     }
 
-    ensure_plugin_overlay() {
-        mkdir -p "$SESS" "$PLUG_REAL" "$PLUG_VIEW" 2>/dev/null || return 1
-        if mounted_at /nvram/plugins; then return 0; fi
-        if ! mounted_at "$PLUG_REAL"; then
-            mount --bind /nvram/plugins "$PLUG_REAL" 2>/dev/null || return 1
+    ndk_watch_start() {
+        mkdir -p "$SESS" /tmp/miragem 2>/dev/null || true
+        cat > "$SESS/ndk_overlay_watch.sh" <<'NDKWATCH'
+#!/bin/sh
+# Sessao: FUSE pkg: e noexec e o diretorio do plugin nasce 777 (grsec nega
+# exec). Extrai o pacote NDK para uma arvore 755 em tmpfs, monta bind sobre
+# pkg: e mantem o diretorio do plugin 775 durante o boot/lancamento.
+APPS_ROOT=/nvram/miragem/apps
+PKG_DIR=$APPS_ROOT/packages
+EXEC_ROOT=/tmp/miragem/ndk_exec
+LOG=/tmp/miragem/apps/ndk_overlay_watch.log
+mkdir -p "$EXEC_ROOT" 2>/dev/null
+chmod 755 /tmp/miragem "$EXEC_ROOT" 2>/dev/null || true
+wlog() { printf '[%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null)" "$*" >> "$LOG" 2>/dev/null; }
+fix_mode() {
+    [ -d "$1" ] || return 0
+    _m=$(ls -ld "$1" 2>/dev/null | awk '{print $1}')
+    case "$_m" in ????????w*) chmod 775 "$1" 2>/dev/null || true;; esac
+}
+bind_overlay() {
+    _src="$1"; _mp="$2"
+    [ -d "$_mp" ] || return 0
+    if mount --bind "$_src" "$_mp" 2>/dev/null; then
+        wlog "bind $_mp -> $_src"
+        return 0
+    fi
+    _r=$(awk -v m="$_mp" '$5==m {r=$4} END{print r}' /proc/self/mountinfo 2>/dev/null)
+    case "$_r" in
+        *deleted*)
+            umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || true
+            if mount --bind "$_src" "$_mp" 2>/dev/null; then
+                wlog "rebind $_mp -> $_src"
+                return 0
+            fi
+            ;;
+    esac
+    wlog "aviso: bind falhou $_mp"
+    return 0
+}
+while :; do
+    any_ndk=0
+    for mf in "$APPS_ROOT"/*.meta; do
+        [ -f "$mf" ] || continue
+        kind=$(sed -n 's/^kind=//p' "$mf" 2>/dev/null | sed -n '1p')
+        [ "$kind" = "ndk" ] || continue
+        any_ndk=1
+        id=$(sed -n 's/^id=//p' "$mf" 2>/dev/null | sed -n '1p')
+        rt=$(sed -n 's/^runtime_id=//p' "$mf" 2>/dev/null | sed -n '1p')
+        [ -n "$id" ] && [ -n "$rt" ] || continue
+        zip="$PKG_DIR/$id.zip"
+        tgt="$EXEC_ROOT/$id"
+        if [ ! -f "$tgt/.miragem_exec" ]; then
+            [ -f "$zip" ] || continue
+            rm -rf "$tgt" 2>/dev/null
+            mkdir -p "$tgt" 2>/dev/null || continue
+            if unzip -q -o "$zip" -d "$tgt" >/dev/null 2>&1; then
+                find "$tgt" -type d -exec chmod 755 {} \; 2>/dev/null
+                [ -d "$tgt/bin" ] && chmod 755 "$tgt"/bin/* 2>/dev/null
+                : > "$tgt/.miragem_exec"
+                chmod 644 "$tgt/.miragem_exec" 2>/dev/null || true
+                wlog "extraido $id -> $tgt"
+            else
+                rm -rf "$tgt" 2>/dev/null
+                wlog "aviso: unzip falhou $zip"
+                continue
+            fi
         fi
+        ip=""
+        for af in /tmp/ipc/plugins/*.attr; do
+            [ -f "$af" ] || continue
+            if grep -q "\"_id\":\"$rt\"" "$af" 2>/dev/null; then
+                ip=$(sed -n 's/.*"_install_path":"\([^"]*\)".*/\1/p' "$af" 2>/dev/null)
+                [ -n "$ip" ] && break
+            fi
+        done
+        [ -n "$ip" ] && [ -d "$ip" ] || continue
+        base=${ip##*/}
+        fix_mode "$ip"
+        if [ -d "$ip/pkg:" ] && [ ! -f "$ip/pkg:/.miragem_exec" ]; then
+            bind_overlay "$tgt" "$ip/pkg:"
+        fi
+        for nd in /tmp/plugin/*/tmp/plugin/"$base" /tmp/plugin/*/tmp/plugin/*/tmp/plugin/"$base"; do
+            [ -d "$nd" ] || continue
+            fix_mode "$nd"
+            if [ -d "$nd/pkg:" ] && [ ! -f "$nd/pkg:/.miragem_exec" ]; then
+                bind_overlay "$tgt" "$nd/pkg:"
+            fi
+        done
+    done
+    [ "$any_ndk" = "1" ] || exit 0
+    sleep 0.4
+done
+NDKWATCH
+        chmod 755 "$SESS/ndk_overlay_watch.sh" 2>/dev/null || true
+        _un=0
+        while [ "$_un" -lt 12 ]; do
+            _mp="$(awk '$4 ~ /\/miragem\/ndk_exec\/.*deleted/ {print $5; exit}' /proc/self/mountinfo 2>/dev/null || true)"
+            [ -n "$_mp" ] || break
+            umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || break
+            _un=$((_un + 1))
+        done
+        _running=""
+        for _p in /proc/[0-9]*; do
+            [ -d "$_p" ] || continue
+            _cmd="$(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null || true)"
+            case "$_cmd" in *"$SESS/ndk_overlay_watch.sh"*) _running="1"; break;; esac
+        done
+        if [ -z "$_running" ]; then
+            nohup sh "$SESS/ndk_overlay_watch.sh" >"$SESS/ndk_overlay_watch.stderr" 2>&1 </dev/null &
+            printf '%s\n' "$!" > "$SESS/ndk_watch.pid" 2>/dev/null || true
+            log "ndk: watcher de overlay exec iniciado"
+        fi
+        return 0
+    }
+
+    ndk_watch_stop() {
+        _pf="$SESS/ndk_watch.pid"
+        if [ -f "$_pf" ]; then
+            _wp="$(cat "$_pf" 2>/dev/null || true)"
+            [ -n "$_wp" ] && kill "$_wp" 2>/dev/null || true
+            rm -f "$_pf" 2>/dev/null || true
+        fi
+        for _p in /proc/[0-9]*; do
+            [ -d "$_p" ] || continue
+            _cmd="$(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null || true)"
+            case "$_cmd" in *"ndk_overlay_watch.sh"*) kill "${_p#/proc/}" 2>/dev/null || true;; esac
+        done
+        _un=0
+        while [ "$_un" -lt 12 ]; do
+            _mp="$(awk '$4 ~ /\/miragem\/ndk_exec\// {print $5; exit}' /proc/self/mountinfo 2>/dev/null || true)"
+            [ -n "$_mp" ] || break
+            umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || break
+            _un=$((_un + 1))
+        done
+        rm -f "$SESS/ndk_watch.need" 2>/dev/null || true
+        rm -rf /tmp/miragem/ndk_exec 2>/dev/null || true
+    }
+
+    ensure_plugin_overlay() {
+        mkdir -p "$SESS" 2>/dev/null || return 1
+        # nosso overlay valido: view marcada e real_plugins montado
+        if mounted_at /nvram/plugins && [ -f /nvram/plugins/.miragem_view ] && mounted_at "$PLUG_REAL" && [ -d "$PLUG_VIEW" ]; then
+            chmod 777 "$PLUG_VIEW" /nvram/plugins 2>/dev/null || true
+            return 0
+        fi
+        # limpa overlay antigo/parcial (inclusive leftover que deixou /nvram/plugins vazio/tmpfs)
+        unjam_mount /nvram/plugins >/dev/null 2>&1 || true
+        unjam_mount "$PLUG_REAL" >/dev/null 2>&1 || true
+        rm -rf "$PLUG_VIEW" "$PLUG_REAL" 2>/dev/null || true
+        mkdir -p "$PLUG_VIEW" "$PLUG_REAL" 2>/dev/null || return 1
+        chmod 777 "$PLUG_VIEW" 2>/dev/null || true
+        mount --bind /nvram/plugins "$PLUG_REAL" 2>/dev/null || return 1
         # floresta de symlinks: nao copia pacotes originais; escrita vai p/ view
         for _e in "$PLUG_REAL"/* "$PLUG_REAL"/.[!.]* "$PLUG_REAL"/..?*; do
             [ -e "$_e" ] || [ -L "$_e" ] || continue
@@ -307,8 +466,10 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
                 ln -s "$_e" "$PLUG_VIEW/$_b" 2>/dev/null || true
             fi
         done
+        : > "$PLUG_VIEW/.miragem_view" 2>/dev/null || true
         mount --bind "$PLUG_VIEW" /nvram/plugins 2>/dev/null || return 1
         mounted_at /nvram/plugins || return 1
+        [ -f /nvram/plugins/.miragem_view ] || return 1
         return 0
     }
 
@@ -324,14 +485,25 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
         if [ "$_left" = "1" ]; then return 0; fi
         _dm="$(overlay_mode_db)"
         if mounted_at "$DB_REAL"; then
-            umount "$DB_REAL" 2>/dev/null || true
+            unjam_mount "$DB_REAL" >/dev/null 2>&1 || true
+            if mounted_at "$DB_REAL"; then log "aviso: nao consegui desmontar $DB_REAL"; fi
         elif [ "$_dm" = "direct" ] && [ -f "$DB_BASE_PERSIST" ]; then
             cp -p "$DB_BASE_PERSIST" "$DB_REAL" 2>/dev/null || true
         fi
-        if mounted_at /nvram/plugins; then umount /nvram/plugins 2>/dev/null || true; fi
-        if mounted_at "$PLUG_REAL"; then umount "$PLUG_REAL" 2>/dev/null || true; fi
+        if mounted_at /nvram/plugins; then unjam_mount /nvram/plugins >/dev/null 2>&1 || true; fi
+        if mounted_at "$PLUG_REAL"; then unjam_mount "$PLUG_REAL" >/dev/null 2>&1 || true; fi
+        # remove copias propagadas do overlay no namespace do SdkLauncher (senao ficam //deleted)
+        _un=0
+        while [ "$_un" -lt 12 ]; do
+            _mp="$(awk '$4 ~ /\/miragem\/apps\/(plugin_view|system.conf.db)/ {print $5; exit}' /proc/self/mountinfo 2>/dev/null || true)"
+            [ -n "$_mp" ] || break
+            umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || break
+            _un=$((_un + 1))
+        done
         rm -rf "$PLUG_VIEW" "$PLUG_REAL" 2>/dev/null || true
         rm -f "$DB_MODE_FILE" "$DB_SESS" "$DB_BASE" 2>/dev/null || true
+        if mounted_at /nvram/plugins; then log "aviso: /nvram/plugins continua montado como overlay apos cleanup"; fi
+        if mounted_at "$DB_REAL"; then log "aviso: $DB_REAL continua montado como overlay apos cleanup"; fi
     }
 
     reg_write() {
@@ -627,33 +799,6 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
             _set usingBytecodeURL "0"
             _set bytecodeURL ""
             _set bytecodeVersion "0"
-            if _has "SDKLauncherSupported"; then
-                _sdknode="$(awk 'index($0,"key='"'"'SDKLauncherSupported'"'"'"){print $1; exit}' "$_dump" 2>/dev/null)"
-                [ -n "$_sdknode" ] && printf 'p rawstr 0x%s 0 || warn "sdklauncher_supported"\n' "$(printf '%x' $((0x$_sdknode + 40)) 2>/dev/null || echo 0)"
-            fi
-            if [ -n "$_ndk" ]; then
-                if _has "ndk_app_path"; then
-                    # string SSO/Heap limit: patchtool setstr_obj pode recusar >15 bytes em SSO
-                    _nlen=${#_ndk}
-                    _nnode="$(awk 'index($0,"key='"'"'ndk_app_path'"'"'"){print $1; exit}' "$_dump" 2>/dev/null)"
-                    if [ "$_nlen" -le 15 ] && [ -n "$_nnode" ]; then
-                        printf 'p attrset "$A" ndk_app_path %s || warn "ndk_app_path"\n' "$(shq "$_ndk")"
-                    else
-                        printf 'warn "ndk_app_path_len_%s_nao_cabe_em_SSO"\n' "$_nlen"
-                    fi
-                elif _has "paymentSchedule"; then
-                    _nlen=${#_ndk}
-                    _node="$(awk 'index($0,"key='"'"'paymentSchedule'"'"'"){print $1; exit}' "$_dump" 2>/dev/null)"
-                    if [ "$_nlen" -le 15 ] && [ -n "$_node" ]; then
-                        printf 'p rawstr 0x%s ndk_app_path || warn "ndk_key"\n' "$(printf '%x' $((0x$_node + 16)) 2>/dev/null)"
-                        printf 'p rawstr 0x%s %s || warn "ndk_val"\n' "$(printf '%x' $((0x$_node + 40)) 2>/dev/null)" "$(shq "$_ndk")"
-                    else
-                        printf 'warn "ndk_app_path_len_%s_sem_chave_livre_SSO"\n' "$_nlen"
-                    fi
-                else
-                    printf 'warn "sem_chave_ndk_app_path"\n'
-                fi
-            fi
             if [ "$_rt" != "$_src" ]; then
                 printf 'p attrsetid "$A" %s || { echo "APPS_FAIL attrsetid"; exit 1; }\n' "$(shq "$_rt")"
                 printf 'p repokey %s %s %s || { echo "APPS_FAIL repokey"; exit 1; }\n' "$REPO_OBJ" "$(shq "$_src")" "$(shq "$_rt")"
@@ -724,9 +869,12 @@ GOTEOF
                 [ -d "$_p" ] || continue
                 [ "$(cat "$_p/comm" 2>/dev/null)" = "SdkLauncher" ] || continue
                 _pid="${_p#/proc/}"
+                [ -f "/tmp/got_orig_w_$_pid" ] || [ -f "/tmp/got_orig_v_$_pid" ] || continue
                 _ow="0x00041698"; _ov="0x00041698"
-                [ -f "/tmp/got_orig_w_$_pid" ] && _ow="$(cat "/tmp/got_orig_w_$_pid" 2>/dev/null)"
-                [ -f "/tmp/got_orig_v_$_pid" ] && _ov="$(cat "/tmp/got_orig_v_$_pid" 2>/dev/null)"
+                _raw="$(cat "/tmp/got_orig_w_$_pid" 2>/dev/null | tr -d ' \r\n')"
+                case "$_raw" in ????????) _ow="$(tv_revword "$_raw")";; esac
+                _raw="$(cat "/tmp/got_orig_v_$_pid" 2>/dev/null | tr -d ' \r\n')"
+                case "$_raw" in ????????) _ov="$(tv_revword "$_raw")";; esac
                 case "$_ow" in 0x????????) ;; *) _ow="0x00041698";; esac
                 case "$_ov" in 0x????????) ;; *) _ov="0x00041698";; esac
                 "$PTRACEPUT" "$_pid" 0x1f3820 "$_ow" >/dev/null 2>&1 || true
@@ -933,6 +1081,75 @@ GOTEOF
         rm -f "$_apps_tmp" 2>/dev/null || true
     }
 
+    tv_read_hex() { # pid addr nbytes -> hex string (mem order)
+        /tmp/procwrite "$1" r "$2" "$3" 2>/dev/null | tr -d '\r\n '
+    }
+
+    tv_revword() { # 8 hex chars in mem order -> 0xXXXXXXXX word
+        printf '%s' "$1" | sed -n 's/^\(..\)\(..\)\(..\)\(..\)$/0x\4\3\2\1/p'
+    }
+
+    tv_write_vtable() { # pid fake_addr vt_hex_96 gadget_word
+        _pid="$1"; _fake="$2"; _hex="$3"; _gw="$4"
+        _vi=0
+        while [ "$_vi" -lt 12 ]; do
+            _cstart=$((_vi * 8 + 1))
+            _cend=$((_vi * 8 + 8))
+            _chunk="$(printf '%s' "$_hex" | cut -c"$_cstart-$_cend")"
+            _word="$(tv_revword "$_chunk")"
+            [ "$_vi" = "2" ] && _word="$_gw"
+            _addr="$(printf '0x%x' $((_fake + _vi * 4)))"
+            /tmp/ptraceput "$_pid" "$_addr" "$_word" >/dev/null 2>&1 || true
+            _vi=$((_vi + 1))
+        done
+    }
+
+    ndk_allow_patch() { # meta bkdir pid attr_hex dumpfile
+        _meta="$1"; _bk="$2"; _pid="$3"; _attr="$4"; _dump="$5"
+        _envf="$_bk/ndk.env"
+        : > "$_envf" 2>/dev/null || true
+        # auth token local: fake vtable no buffer antigo de bytecodeURL (leak), slot hasPerm -> true
+        _bl="$(grep "key='bytecodeURL'" "$_dump" 2>/dev/null | head -1)"
+        _trip="$(printf '%s\n' "$_bl" | sed -n 's/.* vptr=\([0-9a-fA-F]*\) vlen=\([0-9]*\).*/\1 \2/p')"
+        set -- $_trip
+        _vptr="${1:-}"; _vlen="${2:-0}"
+        if [ -z "$_vptr" ] || [ "$_vlen" -lt 48 ] 2>/dev/null; then
+            log "aviso: bypass whitelist NDK nao aplicado (bytecodeURL sem buffer >=48)"
+            return 0
+        fi
+        _fake=$((0x$_vptr))
+        _obj_hex="$(tv_read_hex "$_pid" "$(printf '0x%x' $((0x$_attr + 0x38)))" 4)"
+        _obj_word="$(tv_revword "$_obj_hex")"
+        _obj_dec=$(( _obj_word ))
+        if ! [ "$_obj_dec" -gt 4096 ] 2>/dev/null; then
+            log "aviso: bypass whitelist NDK nao aplicado (AuthToken invalido)"
+            return 0
+        fi
+        _orig_vptr_hex="$(tv_read_hex "$_pid" "$(printf '0x%x' "$_obj_dec")" 4)"
+        _orig_vptr="$(tv_revword "$_orig_vptr_hex")"
+        _orig_hex="$(tv_read_hex "$_pid" "$(printf '0x%x' "$_fake")" 48)"
+        _vt_hex="$(tv_read_hex "$_pid" "0x41cac734" 48)"
+        if [ "${#_orig_hex}" != "96" ] || [ "${#_vt_hex}" != "96" ] || [ -z "$_orig_vptr" ]; then
+            log "aviso: bypass whitelist NDK nao aplicado (leitura vtable falhou)"
+            return 0
+        fi
+        tv_write_vtable "$_pid" "$_fake" "$_vt_hex" "0x4113c7b3"
+        /tmp/ptraceput "$_pid" "$(printf '0x%x' "$_obj_dec")" "$(printf '0x%x' "$_fake")" >/dev/null 2>&1 || true
+        _after="$(tv_revword "$(tv_read_hex "$_pid" "$(printf '0x%x' "$_obj_dec")" 4)")"
+        if [ "$_after" != "$(printf '0x%x' "$_fake")" ]; then
+            log "aviso: bypass whitelist NDK nao aplicado (escrita token falhou)"
+            return 0
+        fi
+        {
+            printf 'token_obj=0x%x\n' "$_obj_dec"
+            printf 'token_vptr=%s\n' "$_orig_vptr"
+            printf 'fake_vptr=0x%x\n' "$_fake"
+            printf 'fake_orig_hex=%s\n' "$_orig_hex"
+        } >> "$_envf"
+        log "ndk: auth token local liberado (obj 0x$(printf '%x' "$_obj_dec") vptr->0x$(printf '%x' "$_fake"))"
+        return 0
+    }
+
     cmd_install() {
         _id="${1:-}"; _slot_arg="${2:-}"; _hidden_req="0"
         valid_id "$_id" || tv_die "id invalido"
@@ -984,7 +1201,9 @@ GOTEOF
             if [ ! -f "$_view_zip" ]; then
                 ensure_plugin_overlay || tv_die "overlay de plugins indisponivel"
             fi
+            _pkg_changed=0
             if [ "$_old_md5" != "$_md5" ] || [ "$(file_md5 "$_view_zip")" != "$_md5" ]; then
+                _pkg_changed=1
                 if [ -L "$_view_zip" ]; then rm -f "$_view_zip"; fi
                 cp -f "$_pkg" "$_view_zip.tmp.$$" && chmod 644 "$_view_zip.tmp.$$" && mv -f "$_view_zip.tmp.$$" "$_view_zip" || tv_die "falha ao atualizar zip da sessao"
                 if [ -d "/nvram/plugins/${_old_rt}.unloaded" ] && [ ! -L "/nvram/plugins/${_old_rt}.unloaded" ]; then rm -rf "/nvram/plugins/${_old_rt}.unloaded"; fi
@@ -1004,13 +1223,17 @@ GOTEOF
             meta_set "$_meta" linkdb_po_added "$_po_added"
             meta_set "$_meta" linkdb_ho_added "$_ho_added"
             if [ -n "$_ndk_path" ]; then
-                got_patch_start
-                meta_set "$_meta" got_patch "1"
+                if [ "$_pkg_changed" = "1" ]; then
+                    ndk_watch_stop
+                    rm -rf "/tmp/miragem/ndk_exec/$_id" 2>/dev/null || true
+                fi
+                ndk_watch_start
             fi
+            _pr_id="$_id"; _pr_pkg="$_pkg"; _pr_md5="$_md5"; _pr_title="$_title"
             reg_write
-            _et="$(printf '%s' "$_title" | json_esc)"
+            _et="$(printf '%s' "$_pr_title" | json_esc)"
             printf '{"ok":true,"already":true,"id":"%s","slot":"%s","runtime_id":"%s","package":"%s","md5":"%s","title":"%s"}\n' \
-                "$_id" "$_old_slot" "$_old_rt" "$_pkg" "$_md5" "$_et"
+                "$_pr_id" "$_old_slot" "$_old_rt" "$_pr_pkg" "$_pr_md5" "$_et"
             return 0
         fi
 
@@ -1053,6 +1276,7 @@ GOTEOF
         # metadados do slot original a partir do attr file
         _afile="$(attr_file_of "$_src" 2>/dev/null || true)"
         _orig_pkg=""
+        _orig_title=""
         if [ -n "$_afile" ]; then
             _orig_pkg="$(attr_file_field "$_afile" _pkg_path)"
             _orig_title="$(attr_file_field "$_afile" m.title)"
@@ -1071,6 +1295,8 @@ GOTEOF
         if ! attr_dump_to "$_pid" "$_attr_hex" "$_bk/attr.dump"; then
             tv_die "falha ao ler PluginAttributes de $_src (attr 0x$_attr_hex)"
         fi
+        _dt="$(attr_dump_val "$_bk/attr.dump" title 2>/dev/null || true)"
+        [ -n "$_dt" ] && _orig_title="$_dt"
         [ -n "$_afile" ] && cp -f "$_afile" "$_bk/original.attr.json" 2>/dev/null || true
         if [ -f "$_orig_pkg" ]; then
             _osz="$(wc -c < "$_orig_pkg" 2>/dev/null | tr -d ' ')"
@@ -1123,6 +1349,9 @@ GOTEOF
             tv_die "depois do patch, $_rt nao apareceu no Plugins"
         fi
         log "install $_id: retag $_src -> $_rt ok (attr 0x$_attr_hex, pkg $_rt_remote)"
+        if [ -n "$_ndk_path" ]; then
+            ndk_allow_patch "$_meta" "$_bk" "$_pid" "$_attr_hex" "$_bk/attr.dump"
+        fi
 
         # LinkDB orders
         _po_added="$_old_po_added"; _ho_added="$_old_ho_added"
@@ -1147,19 +1376,19 @@ GOTEOF
             printf 'installed_at=%s\n' "$_now"
             printf 'linkdb_po_added=%s\n' "$_po_added"
             printf 'linkdb_ho_added=%s\n' "$_ho_added"
-            printf 'got_patch=%s\n' "$( [ -n "$_ndk_path" ] && [ "${_src}" != "dev" ] && echo 1 || echo 0 )"
+            printf 'got_patch=0\n' 
         } > "$_meta.tmp.$$" 2>/dev/null && mv -f "$_meta.tmp.$$" "$_meta" 2>/dev/null || { rm -f "$_meta.tmp.$$"; tv_die "falha ao gravar registro $_id"; }
         if [ -n "$_ndk_path" ]; then
-            # se o slot ja e NDK nativo (tem ndk_app_path e classe NDK), ainda usamos o daemon
-            # como fallback seguro para roNDK/Whitelist; custo baixo e RAM-only.
-            got_patch_start
-            meta_set "$_meta" got_patch "1"
+            ndk_watch_stop
+            rm -rf "/tmp/miragem/ndk_exec/$_id" 2>/dev/null || true
+            ndk_watch_start
         fi
+        _pr_id="$_id"; _pr_src="$_src"; _pr_rt="$_rt"; _pr_pkg="$_pkg"; _pr_md5="$_md5"; _pr_title="$_title"; _pr_kind="$_kind"; _pr_hidden="$_hidden_req"
         reg_write
-        _et="$(printf '%s' "$_title" | json_esc)"
+        _et="$(printf '%s' "$_pr_title" | json_esc)"
         printf '{"ok":true,"id":"%s","slot":"%s","runtime_id":"%s","package":"%s","md5":"%s","title":"%s","kind":"%s","hidden":%s}\n' \
-            "$_id" "$_src" "$_rt" "$_pkg" "$_md5" "$_et" "$_kind" \
-            "$( [ "$_hidden_req" = "1" ] && echo true || echo false )"
+            "$_pr_id" "$_pr_src" "$_pr_rt" "$_pr_pkg" "$_pr_md5" "$_et" "$_pr_kind" \
+            "$( [ "$_pr_hidden" = "1" ] && echo true || echo false )"
     }
 
     restore_memory_attr() { # $1=meta $2=bkdir
@@ -1169,49 +1398,114 @@ GOTEOF
         _pid="$(app_pid 2>/dev/null || true)"
         [ -n "$_pid" ] || return 0
         [ -x "$PATCHTOOL" ] || return 0
+        ensure_tools_optional
         _cur_attr="$(live_attr_of "$_rt" 2>/dev/null || true)"
-        [ -n "$_cur_attr" ] || { log "remove: $_rt nao esta em memoria (boot limpo); pulando restauracao de attr"; return 0; }
+        if [ -z "$_cur_attr" ]; then
+            log "remove: $_rt nao esta em memoria (boot limpo); pulando restauracao de attr"
+            return 0
+        fi
         _orig_pkg="$(sed -n 's/^original_pkg=//p' "$_bk/meta.env" 2>/dev/null | head -1)"
         _dump="$_bk/attr.dump"
-        _rs="$SESS/restore-${_rt}.$$.sh"
-        {
-            printf '#!/bin/sh\nset +e\nPT=%s\nPID=%s\np(){ "$PT" "$PID" "$@"; }\nA=0x%s\n' "$(shq "$PATCHTOOL")" "$_pid" "$_cur_attr"
-            for _k in title classification hidden _c.has_theme _c.has_ui _c.has_screensaver has_ui major_version minor_version build_version theme theme_resolutions theme_thumb_fhd theme_thumb_hd ui_resolutions description usingBytecodeURL bytecodeURL bytecodeVersion ndk_app_path SDKLauncherSupported; do
-                _ov="$(attr_dump_val "$_dump" "$_k" 2>/dev/null || true)"
-                if [ "$_k" = "SDKLauncherSupported" ]; then
-                    _node="$(awk -v k="$_k" 'index($0,"key='"'"'" k "'"'"'"){print $1; exit}' "$_dump" 2>/dev/null)"
-                    if [ -n "$_node" ] && [ -n "$_ov" ]; then
-                        printf 'p rawstr 0x%s %s >/dev/null 2>&1\n' "$(printf '%x' $((0x$_node + 40)) 2>/dev/null)" "$(shq "$_ov")"
-                    fi
-                    continue
-                fi
-                if grep -q "key='$_k'" "$_dump" 2>/dev/null; then
-                    _trip="$(sed -n "s/^[0-9a-fA-F]* key='$_k' .* vstr=\([0-9a-fA-F]*\) vptr=\([0-9a-fA-F]*\) vlen=\([0-9]*\).*/\1 \2 \3/p" "$_dump" 2>/dev/null | head -1)"
-                    _vstr=""; _vptr=""; _vlen=0
-                    if [ -n "$_trip" ]; then
-                        set -- $_trip
-                        _vstr="${1:-}"; _vptr="${2:-}"; _vlen="${3:-0}"
-                    fi
-                    if [ "$_k" != "description" ] && [ -n "$_vstr" ] && [ -n "$_vptr" ] && [ "$_vlen" -gt 15 ] 2>/dev/null; then
-                        printf 'p strref 0x%s 0x%s %s >/dev/null 2>&1 || p attrset "$A" %s %s >/dev/null 2>&1\n' "$_vstr" "$_vptr" "$_vlen" "$_k" "$(shq "$_ov")"
-                    elif [ "$_k" = "ndk_app_path" ] && [ -n "$_vstr" ] && [ -n "$_vptr" ] && [ "$_vlen" -gt 15 ] 2>/dev/null; then
-                        printf 'p strref 0x%s 0x%s %s >/dev/null 2>&1 || p rawstr 0x%s %s >/dev/null 2>&1\n' "$_vstr" "$_vptr" "$_vlen" "$_vstr" "$(shq "$_ov")"
-                    elif [ "$_k" = "ndk_app_path" ] && [ -n "$_vstr" ]; then
-                        printf 'p rawstr 0x%s %s >/dev/null 2>&1\n' "$_vstr" "$(shq "$_ov")"
-                    else
-                        printf 'p attrset "$A" %s %s >/dev/null 2>&1\n' "$_k" "$(shq "$_ov")"
-                    fi
-                fi
+        _ldump="$SESS/live-$_rt.$$.dump"
+        rm -f "$_ldump" 2>/dev/null || true
+        if ! attr_dump_to "$_pid" "$_cur_attr" "$_ldump"; then
+            log "remove: nao consegui ler attr vivo de $_rt"
+            return 0
+        fi
+        _tok_obj=""; _tok_vptr=""; _fake=""; _fake_hex=""
+        _envf="$_bk/ndk.env"
+        if [ -f "$_envf" ]; then
+            _tok_obj="$(meta_get "$_envf" token_obj)"
+            _tok_vptr="$(meta_get "$_envf" token_vptr)"
+            _fake="$(meta_get "$_envf" fake_vptr)"
+            _fake_hex="$(meta_get "$_envf" fake_orig_hex)"
+        fi
+        # restaura os 48 bytes originais do buffer usado como fake vtable
+        if [ -n "$_fake" ] && [ -n "$_fake_hex" ] && [ "${#_fake_hex}" = "96" ]; then
+            _fi=0
+            while [ "$_fi" -lt 12 ]; do
+                _cs=$((_fi * 8 + 1)); _ce=$((_fi * 8 + 8))
+                _ch="$(printf '%s' "$_fake_hex" | cut -c"$_cs-$_ce")"
+                _w="$(tv_revword "$_ch")"
+                case "$_w" in 0x*) /tmp/ptraceput "$_pid" "$(printf '0x%x' $((_fake + _fi * 4)))" "$_w" >/dev/null 2>&1 || true;; esac
+                _fi=$((_fi + 1))
             done
-            if [ "$_rt" != "$_src" ]; then
-                printf 'p attrsetid "$A" %s >/dev/null 2>&1\n' "$(shq "$_src")"
-                printf 'p repokey %s %s %s >/dev/null 2>&1\n' "$REPO_OBJ" "$(shq "$_rt")" "$(shq "$_src")"
+        fi
+        # versoes antigas renomeavam ndk_libs_required -> ndk_app_path; volta a chave original
+        if grep -q "key='ndk_libs_required'" "$_dump" 2>/dev/null \
+           && ! grep -q "key='ndk_libs_required'" "$_ldump" 2>/dev/null \
+           && grep -q "key='ndk_app_path'" "$_ldump" 2>/dev/null; then
+            _lan="$(grep "key='ndk_app_path'" "$_ldump" 2>/dev/null | head -1 | awk '{print $1}')"
+            if [ -n "$_lan" ] && "$PATCHTOOL" "$_pid" nodekey "0x$_lan" ndk_libs_required >/dev/null 2>&1; then
+                "$PATCHTOOL" "$_pid" attrset "0x$_cur_attr" ndk_libs_required "" >/dev/null 2>&1 || true
+                log "remove: chave ndk_app_path -> ndk_libs_required restaurada"
+            else
+                log "remove: aviso falha ao renomear ndk_app_path -> ndk_libs_required"
             fi
-            [ -n "$_orig_pkg" ] && printf 'p rawstr 0x%s %s >/dev/null 2>&1\n' "$(printf '%x' $((0x$_cur_attr + 172)))" "$(shq "$_orig_pkg")"
-            printf 'echo APPS_RESTORE_DONE\n'
-        } > "$_rs"
-        sh "$_rs" > "$SESS/restore-${_rt}.out" 2>&1 || true
-        log "remove: restore attr $_rt -> $_src ($(tr '\n' ' ' < "$SESS/restore-${_rt}.out" 2>/dev/null | cut -c1-160))"
+        fi
+        _keys="title classification hidden _c.has_theme _c.has_ui _c.has_screensaver has_ui major_version minor_version build_version theme theme_resolutions theme_thumb_fhd theme_thumb_hd ui_resolutions description usingBytecodeURL bytecodeURL bytecodeVersion ndk_libs_required SDKLauncherSupported"
+        _bad=0
+        for _k in $_keys; do
+            grep -q "key='$_k'" "$_dump" 2>/dev/null || continue
+            _ov="$(attr_dump_val "$_dump" "$_k" 2>/dev/null || true)"
+            _lline="$(grep "key='$_k'" "$_ldump" 2>/dev/null | head -1)"
+            if [ -z "$_lline" ]; then
+                log "remove: chave $_k ausente no attr vivo"
+                _bad=$((_bad + 1)); continue
+            fi
+            _cur="$(printf '%s\n' "$_lline" | sed -n "s/^.* val='\(.*\)' vstr=.*/\\1/p")"
+            [ "$_cur" = "$_ov" ] && continue
+            _trip="$(sed -n "s/^[0-9a-fA-F]* key='$_k' .* vstr=\([0-9a-fA-F]*\) vptr=\([0-9a-fA-F]*\) vlen=\([0-9]*\).*/\1 \2 \3/p" "$_dump" 2>/dev/null | head -1)"
+            set -- $_trip
+            _ovptr="${2:-}"; _ovlen="${3:-0}"
+            _ok=0
+            if "$PATCHTOOL" "$_pid" attrset "0x$_cur_attr" "$_k" "$_ov" >/dev/null 2>&1; then
+                _ok=1
+            fi
+            if [ "$_ok" != "1" ] && [ "$_ovlen" -gt 15 ] 2>/dev/null && [ -n "$_ovptr" ] && [ "$_ovptr" != "0" ]; then
+                _exp_hex="$(printf '%s' "$_ov" | od -An -tx1 2>/dev/null | tr -d ' \r\n')"
+                _act_hex="$(tv_read_hex "$_pid" "0x$_ovptr" "$_ovlen")"
+                if [ -n "$_exp_hex" ] && [ "$_act_hex" = "$_exp_hex" ]; then
+                    _lvstr="$(printf '%s\n' "$_lline" | sed -n 's/^.* vstr=\([0-9a-fA-F]*\) vptr=.*/\1/p')"
+                    if [ -n "$_lvstr" ] && "$PATCHTOOL" "$_pid" strref "0x$_lvstr" "0x$_ovptr" "$_ovlen" >/dev/null 2>&1; then
+                        _ok=1
+                    fi
+                else
+                    log "remove: buffer original de $_k difere; strref nao aplicado"
+                fi
+            fi
+            if [ "$_ok" != "1" ]; then
+                log "remove: nao consegui restaurar $_k (len=$_ovlen)"
+                _bad=$((_bad + 1))
+            fi
+        done
+        # restaura auth token (vptr) apenas se ainda apontar para o fake vtable
+        if [ -n "$_tok_obj" ] && [ -n "$_tok_vptr" ] && [ -n "$_fake" ]; then
+            _cur_tok="$(tv_revword "$(tv_read_hex "$_pid" "$_tok_obj" 4)")"
+            if [ "$_cur_tok" = "$_fake" ]; then
+                /tmp/ptraceput "$_pid" "$_tok_obj" "$_tok_vptr" >/dev/null 2>&1 || true
+                _chk_tok="$(tv_revword "$(tv_read_hex "$_pid" "$_tok_obj" 4)")"
+                [ "$_chk_tok" = "$_tok_vptr" ] || { log "remove: aviso restore token vptr falhou"; _bad=$((_bad + 1)); }
+            else
+                log "remove: token vptr atual $_cur_tok != fake $_fake; nao alterado"
+            fi
+        fi
+        # id, repository e pkg path originais
+        if [ "$_rt" != "$_src" ]; then
+            if ! "$PATCHTOOL" "$_pid" attrsetid "0x$_cur_attr" "$_src" >/dev/null 2>&1; then
+                log "remove: aviso falha attrsetid -> $_src"; _bad=$((_bad + 1))
+            fi
+            if ! "$PATCHTOOL" "$_pid" repokey "$REPO_OBJ" "$_rt" "$_src" >/dev/null 2>&1; then
+                log "remove: aviso falha repokey $_rt -> $_src"; _bad=$((_bad + 1))
+            fi
+        fi
+        if [ -n "$_orig_pkg" ]; then
+            if ! "$PATCHTOOL" "$_pid" rawstr "$(printf '0x%x' $((0x$_cur_attr + 172)))" "$_orig_pkg" >/dev/null 2>&1; then
+                log "remove: aviso falha restaurar pkg_path"; _bad=$((_bad + 1))
+            fi
+        fi
+        log "remove: restore attr $_rt -> $_src (avisos=$_bad)"
+        rm -f "$_ldump" 2>/dev/null || true
         return 0
     }
 
@@ -1227,6 +1521,8 @@ GOTEOF
         fi
         _src="$(meta_get "$_meta" slot)"
         _rt="$(meta_get "$_meta" runtime_id)"
+        _kind="$(meta_get "$_meta" kind)"
+        _pu_id="$_id"; _pu_src="$_src"; _pu_rt="$_rt"
         _po_added="$(meta_get "$_meta" linkdb_po_added)"
         _ho_added="$(meta_get "$_meta" linkdb_ho_added)"
         _bk="$BK_DIR/$_id"
@@ -1262,6 +1558,14 @@ GOTEOF
         fi
         rm -f "$_meta" 2>/dev/null || true
         rm -f "$PKG_DIR/$_id.zip" 2>/dev/null || true
+        if [ "$_kind" = "ndk" ]; then
+            _ndk_left=0
+            for _mf in "$APPS_ROOT"/*.meta; do
+                [ -f "$_mf" ] || continue
+                [ "$(meta_get "$_mf" kind)" = "ndk" ] && _ndk_left=1
+            done
+            [ "$_ndk_left" = "1" ] || ndk_watch_stop
+        fi
         reg_write
         # se nao restam apps: para daemon GOT e desmonta overlays
         _left=0
@@ -1272,9 +1576,9 @@ GOTEOF
         else
             got_patch_stop
         fi
-        _eid="$(printf '%s' "$_id" | json_esc)"
+        _eid="$(printf '%s' "$_pu_id" | json_esc)"
         printf '{"ok":true,"id":"%s","removed":true,"slot":"%s","runtime_id":"%s","remaining":%s}\n' \
-            "$_eid" "$_src" "$_rt" "$_left"
+            "$_eid" "$_pu_src" "$_pu_rt" "$_left"
     }
 
     case "${1:-}" in

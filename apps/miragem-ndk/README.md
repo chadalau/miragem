@@ -55,63 +55,78 @@ O `store/index.json` referencia `packages/miragem-ndk.zip`; copie/publique
 
 ## Instalação pela Loja/Apps e multi-plugin
 
-O slot do Roku é escolhido pelo gerenciador/`tools/apps.sh` (contrato da
-loja: `tools/apps.sh install <id> [slot]`). O pacote tem `manifest` próprio
-(`id=miragem`, `title=Miragem`) e `ndk_app_path=/bin/miragem_ndk`.
+O slot é escolhido pelo gerenciador/`tools/apps.sh`. O ZIP tem `manifest`
+próprio (`id=miragem`, `title=Miragem`) e `ndk_app_path=/bin/miragem_ndk`.
 
 ```sh
-# fluxo padrão da Loja/Apps (PC com root+superroot ativos na TV):
 ROKU_HOST=192.168.18.76 bash tools/apps.sh install miragem [slot]
-# ex.: slot=dev (sobrescreve o canal dev por sessão), ou outro slot/alvo
-# escolhido no gerenciador (ex.: 696778mir do PoC multi-plugin, ou um app
-# de fábrica que se aceita substituir). Faça backup do slot antes.
-
-# fallback de laboratório (overlay de sessão + patch GOT RAM-only, sem /nvram):
-ROKU_HOST=192.168.18.76 bash apps/miragem-ndk/apply.sh apply dev
-ROKU_HOST=192.168.18.76 bash apps/miragem-ndk/apply.sh restore dev
-ROKU_HOST=192.168.18.76 bash apps/miragem-ndk/apply.sh status dev
+ROKU_HOST=192.168.18.76 bash tools/apps.sh remove miragem
 ```
 
-- **Por que existe o patch GOT:** o `roNDK` exige `Whitelist::allow(Feature::NDK)`
-  e `m.ndk_app_path` no `PluginAttributes` em memória. Slot `dev` side-loaded
-  não tem isso; o `apply.sh` (e o fluxo do gerenciador) usa o patch RAM-only
-  do `SdkLauncher` (GOT `0x1f3820`→`0x0004808f`, `0x1f3bac`→`0x418b96b1`) por
-  sessão e o `main.brs` espera 8 s. Em slot NDK real (ex.: `282116`) o attr
-  já tem `m.ndk_app_path`; ainda assim o path explícito em `main.brs` aponta
-  para `/bin/miragem_ndk` do pacote.
-- **Se o app não aparecer no Home/lista:** o gerenciador precisa selecionar
-  um **slot/alvo** existente (ou substituir um app escolhido) para o pacote
-  `miragem`. Use a tela de Loja/Apps do gerenciador (ou
-  `apps.sh install miragem <slot>`) — o ID numérico/atributos do plugin são
-  reatribuídos pelo manager; o LinkDB/PluginOrder só é recarregado no boot
-  ou pelo fluxo de sessão do manager. O PoC multi-plugin
-  (`roku/analysis/plugin-poc/`, `docs/MULTI-PLUGIN-POC.md`) usa `696778mir`
-  como exemplo de slot custom; para `dev`, use overlay de sessão e restore.
-- **Multi-plugin sem substituir apps existentes:** o app NDK entra como
-  plugin adicional (novo slot/ID) quando possível; não é necessário substituir
-  o YouTube/Playlet. A substituição de slot só ocorre se escolhida no seletor.
-- **Persistência:** `apps.sh`/gerenciador cuida do pacote/DB; o patch GOT é
-  sempre de sessão (após reboot, com root+superroot, reaplique/abra pelo
-  gerenciador). O `apply.sh` não altera `/nvram/incoming/dev.zip` nem
-  `/nvram/plugins`.
+- **Whitelist NDK (RAM, sessão):** para o plugin retagado o AuthToken não tem
+  a permissão `ndk`. O `apps.sh` patcheia apenas o `vptr` do AuthToken local
+  do plugin (`attr+0x38`) para uma cópia da vtable real no buffer antigo de
+  `bytecodeURL` (heap já alocado), trocando o slot 2 (`hasPerm`) por
+  `0x4113c7b3` (`movs r0,#1; bx lr` em `libUILib`). Não usa GOT global nem
+  substitui app de sistema. O `remove` restaura o `vptr` e os primeiros 48
+  bytes do buffer originais (salvos em `backups/<id>/ndk.env`).
+- **`ndk_app_path`:** entra no `PluginAttributes` em memória pelo merge do
+  `manifest` no launch; não é mais necessário renomear chaves do mapa
+  (`ndk_libs_required` fica intacta) nem escrever `SDKLauncherSupported`
+  (permanece `0`, como no tema original).
+- **Overlay de execução (necessário):** o `pkg:` do plugin é um FUSE montado
+  `noexec` e o diretório `/tmp/plugin/<dir>` nasce `777` (o grsec nega exec
+  "untrusted" a partir de diretório world-writable). O `apps.sh install`
+  inicia um watcher root de sessão
+  (`/tmp/miragem/apps/ndk_overlay_watch.sh`): extrai o pacote para
+  `/tmp/miragem/ndk_exec/<id>` com diretórios `755`, monta bind dessa árvore
+  sobre `/tmp/plugin/<dir>/pkg:` (o mount propaga para o namespace do
+  `SdkLauncher`) e mantém `/tmp/plugin/<dir>` em `775` durante boot/launch.
+  O `main.brs` espera 8 s antes de `CreateObject("roNDK")`/`ndk.Start` para
+  dar janela ao watcher. O `remove` para o watcher, desmonta os binds e apaga
+  `/tmp/miragem/ndk_exec`.
+- **Multi-plugin:** sem `slot`, o `miragem` usa alvo `auto` (slot seguro
+  oculto, ex. `696778`→`696778mir`); na validação ao vivo foi usado
+  `696684`→`696684mir` (tema oculto "Hora mágica: Outono") por estar livre e
+  íntegro na sessão, sem substituir apps existentes. `/nvram/plugins` e
+  `/nvram/system.conf.db` reais não recebem o pacote/DB: overrides e o bind
+  de execução são de tmpfs/sessão (`/tmp/miragem/apps/...`), então um boot
+  sem Miragem fica limpo.
+- **Persistência:** root/superroot/retag/patch/watcher são de sessão; os
+  estados persistentes são pacotes/registro/backups em `/nvram/miragem/apps/`
+  e o `srpatch`. Após reboot o `miragem_bootstrap.sh` reaplica e chama
+  `apps.sh install miragem` (que recria watcher e alvo de execução).
 
-## Teste seguro (quando o dono autorizar)
+## Teste ao vivo (2026-12-17, Roku OS 15.0.4.5537)
 
-1. Rodar `bash native/build_native.sh` e `python3 package.py`; conferir o zip.
-2. Em sessão de laboratório: `apply.sh apply dev` (root+superroot ativos),
-   aguardar ~8 s + UI; confirmar processo `miragem_ndk` com uid do app
-   (`501` no dev), `exe=/pkg_/bin/miragem_ndk`, UI na TV via `screen.sh`, D-pad
-   navegando, OK atualizando a barra, **Back** saindo e Home limpa.
-3. `apply.sh restore dev` remove overlay/patch e relança `tvinput.hdmi1`.
-4. Só depois testar registro persistente/loja (`apps.sh install miragem ...`).
+- H536X `192.168.18.76`, root+superroot (`F=0 L=0 M=0`), sem reboot/flash.
+- Instalado em `696684`→`696684mir` (`md5 a78272445920bc305f8c10c0a80aea11`);
+  com AuthToken original a tela `MiragemErrorScene` aparece; com o patch de
+  vtable `roNDK` fica válido e `ndk.Start` sobe `miragem_ndk` (uid 500, ppid
+  `Application`) + `miragem_display` + `roku_input_helper`.
+- UI nativa 1280x720 em `/dev/fb1` confirmada por `tools/screen.sh shot`;
+  D-pad mudou a seleção para "Loja / Gerenciador", OK atualizou o toast e o
+  contador, Back encerrou (`MIRAGEM_NDK_EXIT_OK`/`EXIT_USER_NAV`) e voltou à
+  Home limpa; Home do sistema matou os helpers sem resíduo de tela.
+- `apps.sh remove miragem` restaurou id/atributos/token/`pkg_path` originais
+  em memória e limpou overlays/watcher; novo `install` + launch automático
+  passou de novo (com o watcher, sem preparo manual).
+- Logs: `/tmp/plugin/PDAAAAP0ySZ8/tmp/plugin_console_logs/696684mir`,
+  `/tmp/miragem/apps.log`, `/tmp/miragem/apps/ndk_overlay_watch.log`.
 
 ## Limitações
 
-- Sem validação ao vivo deste app ainda (o PoC nativo/Doom validou o caminho
-  `roNDK`+DirectFB+input; o código do Miragem foi compilado localmente).
-- Fonte embutida 5x7 (sem PNG/logo do Miragem na tela nativa; ícones/splash do
-  canal vêm de `apps/miragem-roku/images`); sem áudio; UI estática de 3 itens.
-- O `apply.sh` depende de `tools/tvcmd.py`/`tvput.py`, do agente `2323`
-  (`/tmp/ra6`) e do `NATIVE_POC` (`/home/teogabriel/roku-2/roku/analysis/native-poc`).
+- O watcher depende de root de sessão (já obrigatório para superroot/retag);
+  após reboot o bootstrap precisa iniciar antes do primeiro launch (é o fluxo
+  normal do Miragem). O launch normal espera ~8 s até a UI nativa.
+- Fonte 5x7 embutida (sem PNG/logo do Miragem na UI nativa; ícones/splash do
+  canal vêm de `apps/miragem-roku/images`); sem áudio.
+- O `apply.sh` antigo de laboratório (`dev`, GOT RAM-only) continua no repo
+  como fallback, mas não é usado pelo fluxo da Loja.
+- O `remove` restaura os valores do `attr.dump` original mas não tem operação
+  para apagar chaves extras criadas pelo merge do `manifest`
+  (`ndk_app_path`, `subtitle` etc.); são inócuas e somem no reboot. A
+  `description` longa do tema pode não voltar em sessão se o buffer original
+  tiver sido reutilizado (aviso cosmético; some no reboot).
 - Não substitui o app BrightScript `apps/miragem-roku` (funcionalidades de
   Tweaks/Logs/ECP); é o app nativo/loja desta etapa.

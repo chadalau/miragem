@@ -31,7 +31,8 @@ quando o Miragem não foi iniciado.
      **instala automaticamente o Miragem NDK** (`apps.sh install miragem`, slot
      seguro/auto `696778` → `696778mir`, sem substituir apps) se ainda não
      estiver no registro, e reabilita **todos os apps do registro** com
-     `apps.sh install <id> [slot]` (Miragem primeiro);
+     `apps.sh install <id> [slot]` (Miragem primeiro). O `apps.sh install` de
+     app NDK também inicia o watcher root de overlay exec da sessão;
    - **d.** sobe o `miragemd` (8090) se não estiver de pé e imprime um resumo.
 3. **`tools/install_manager.sh`** e **`tools/start_servers.sh`** aceitam
    `--bootstrap` ou `MIRAGEM_BOOTSTRAP=1` para disparar o bootstrap quando o
@@ -67,9 +68,9 @@ quando o Miragem não foi iniciado.
 | Caminho | Conteúdo |
 |---|---|
 | `/nvram/miragem/apps/registry.json` | índice JSON dos apps instalados (gerado) |
-| `/nvram/miragem/apps/<id>.meta` | registro por app (slot original, runtime id, pacote, md5, flags de LinkDB, GOT patch) |
+| `/nvram/miragem/apps/<id>.meta` | registro por app (slot original, runtime id, pacote, md5, flags de LinkDB) |
 | `/nvram/miragem/apps/packages/<id>.zip` | pacote persistente do app (não é lido pelo boot da Roku) |
-| `/nvram/miragem/apps/backups/<id>/` | backup do slot antes do retag (`attr.dump`, `original.attr.json`, pacote original pequeno, `system.conf.db.pre`, `meta.env`) |
+| `/nvram/miragem/apps/backups/<id>/` | backup do slot antes do retag (`attr.dump`, `original.attr.json`, pacote original pequeno, `system.conf.db.pre`, `meta.env`, `ndk.env` com token/buffer do patch NDK) |
 | `/nvram/miragem/store/index.json` | cópia persistente do catálogo (`store/index.json` do repo) |
 | `/nvram/miragem/store/packages/` | pacotes do catálogo disponíveis offline |
 | `/nvram/miragem/bin/` | helpers ARM persistentes (`patchtool`, `pluglist`, `attrdump`, `procwrite`, `ptraceput`) |
@@ -77,7 +78,8 @@ quando o Miragem não foi iniciado.
 | `/nvram/miragem/apps.sh`, `/nvram/miragem/miragem_bootstrap.sh` | cópias persistidas dos scripts |
 | `/tmp/miragem/apps.sh` | script executado pelo `miragemd` (8090) |
 | `/tmp/miragem/bootstrap.log`, `/tmp/miragem/apps.log` | logs da TV |
-| `/tmp/miragem/apps/` | estado de sessão (overlays, patch de attr/GOT, temporários) |
+| `/tmp/miragem/apps/` | estado de sessão (overlays, `ndk_overlay_watch.sh`/pid/log, temporários) |
+| `/tmp/miragem/ndk_exec/<id>/` | árvore extraída 755 usada no bind exec sobre o `pkg:` do plugin NDK (removida no remove/reboot) |
 
 ### Semântica multi-plugin (retag em RAM/sessão)
 
@@ -97,12 +99,21 @@ Para `install` o `apps.sh` na TV, com root + superroot:
    `patchtool` (mesmos offsets/operações do plugin-poc: `title`,
    `classification`, `hidden`, `_c.*`, versão, `attrsetid`, `repokey` da
    `repository` em `0x41d1ada0`, `rawstr` de `attr+0xac` para o ZIP). Para
-   apps NDK (`manifest` com `ndk_app_path`), tenta atualizar
-   `ndk_app_path` no `PluginAttributes` (inclusive a chave livre
-   `paymentSchedule`, quando o valor cabe no SSO) e inicia um loop
-   **RAM-only de fallback** no GOT dos `SdkLauncher`
-   (`Whitelist::allow`/`GetValue`, mesmo caminho do Doom dev), parado e
-   restaurado no `remove`;
+   apps NDK (`manifest` com `ndk_app_path`):
+   - `ndk_app_path` entra no `PluginAttributes` pelo merge do próprio
+     `manifest` no launch (não há renome de `ndk_libs_required`/`paymentSchedule`
+     nem escrita em `SDKLauncherSupported`);
+   - o `apps.sh` troca só o `vptr` do AuthToken local do plugin (`attr+0x38`)
+     por uma cópia da vtable real no buffer antigo de `bytecodeURL`, com o
+     slot 2 (`hasPerm`) apontando para o gadget `0x4113c7b3` (`movs r0,#1;
+     bx lr`); `ndk.env` guarda `token_obj/vptr` e os 48 bytes originais para o
+     restore. Sem GOT global/do SdkLauncher;
+   - inicia o watcher root `/tmp/miragem/apps/ndk_overlay_watch.sh`: extrai o
+     pacote em `/tmp/miragem/ndk_exec/<id>` (dirs 755), monta bind sobre
+     `/tmp/plugin/<dir>/pkg:` (o FUSE original é `noexec`; o mount propaga
+     para o namespace do `SdkLauncher`) e mantém `/tmp/plugin/<dir>` em `775`
+     (grsec nega exec untrusted em diretório 777). O `main.brs` espera 8 s
+     antes de `CreateObject("roNDK")`/`ndk.Start` para a janela do watcher;
 5. ajusta `PluginOrder` e `HomeScreenVisibleTileOrder` via `/bin/linkdbedit`
    (o runtime id entra depois do slot original / antes de `dev`; slots
    ocultos escolhidos explicitamente ficam visíveis; `remove` tira o que foi
@@ -118,9 +129,10 @@ Para `install` o `apps.sh` na TV, com root + superroot:
   automaticamente; os pacotes instalados ficam só em
   `/nvram/miragem/apps/packages/`, que o scan da Roku **não** lê. Assim, um
   boot sem Miragem não mostra apps custom, mesmo com apps no registro.
-- Não há hook de boot persistente: root, superroot, retag e patch GOT são de
-  sessão (RAM); o único estado persistente são pacotes/registro/backups e o
-  `srpatch` (binário), que só é aplicado quando o Miragem inicia.
+- Não há hook de boot persistente: root, superroot, retag, patch NDK e
+  watcher de overlay são de sessão (RAM); os únicos estados persistentes são
+  pacotes/registro/backups e o `srpatch` (binário), que só é aplicado quando o
+  Miragem inicia.
 - Quando o Miragem inicia de novo, o bootstrap reaplica superroot e chama
   `apps.sh install` para cada app do registro, recriando a sessão.
 
@@ -131,11 +143,15 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - `apps.sh install`: se o app já está `live` e o md5 é o mesmo, só garante
   LinkDB/overlays e retorna `already`; se o pacote mudou, atualiza o zip e
   limpa caches; após reboot, refaz o retag usando o slot salvo no `.meta`.
-- `apps.sh remove`: restaura o `PluginAttributes` original do backup (título,
-  classe, flags, `id`, chave da `repository`, `_pkg_path`), fecha o app,
-  remove o ZIP/cache da sessão, limpa `PluginOrder`/`HomeScreenVisibleTileOrder`
-  e o registro; com o último app removido desmonta os overlays e restaura o
-  LinkDB base (ou o backup persistente no modo direto).
+- `apps.sh remove`: restaura o `PluginAttributes` original do backup usando o
+  mapa **vivo** de nós (não endereços salvos), restaura strings longas via
+  `attrset` ou `strref` com verificação do buffer antigo, devolve `id`,
+  chave da `repository`, `_pkg_path` e vptr do AuthToken/buffer do `ndk.env`;
+  fecha o app, remove ZIP/cache da sessão, para o watcher NDK e desmonta seus
+  binds, limpa `PluginOrder`/`HomeScreenVisibleTileOrder` e o registro; com o
+  último app removido desmonta os overlays (inclusive cópias propagadas no
+  namespace do `SdkLauncher`) e restaura o LinkDB base (ou o backup
+  persistente no modo direto).
 - O `store/index.json` atual só referencia os pacotes; ele é copiado se
   existir, e pacotes encontrados em `store/packages/` ou `apps/*/dist/` são
   sincronizados para a TV. Sem pacote disponível, `install` dá erro claro (não
@@ -155,14 +171,18 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - Retag/overlay dependem de `mount` + `patchtool` (ptrace) e de dev mode
   (`PluginUtils::extract` aceitar ZIP), como no PoC; o `apps.sh` exige root e
   superroot para instalar/remover e recusa slots críticos.
-- Pontos que ainda pedem validação na TV (por instrução, nada foi
-  instalado/retagado nos testes de implementação): bind de
-  `/nvram/plugins` com floresta de symlinks, bind do arquivo
-  `/nvram/system.conf.db` com `linkdbedit` (`-s` pode usar rename em alguns
-  builds, por isso há fallback direto com backup), retag de slots NDK
-  ocultos/troca de `ndk_app_path` (limite SSO de 15 bytes) e o loop GOT
-  RAM-only em `SdkLauncher` fora do fluxo `apply.sh` do Doom.
-- O fluxo de laboratório do Doom/Miragem (`apps/doom-ndk/apply.sh`,
-  `apps/miragem-ndk/apply.sh apply dev`) continua disponível como fallback
-  manual; o bootstrap/`apps.sh` não o executa automaticamente (usa o
-  multi-plugin + loop GOT de sessão).
+- Validado ao vivo em 2026-12-17 (root+superroot, sem reboot/flash): overlay
+  `/nvram/plugins` (view `777` para o plugin manager criar `.unloaded`),
+  LinkDB overlay, retag de tema oculto, patch de AuthToken local, watcher de
+  overlay exec, `roNDK` + `ndk.Start` com `miragem_ndk`/display/input,
+  D-pad/OK/Back/Home limpos, `remove` + `install` de novo + launch automático.
+  Evidência: `docs/NDK-APPS.md`, `apps/miragem-ndk/README.md`, logs da TV
+  (`/tmp/miragem/apps.log`, `.../plugin_console_logs/696684mir`,
+  `/tmp/miragem/apps/ndk_overlay_watch.log`).
+- Limitações de sessão: o watcher/overlay e o patch NDK são RAM-only (após
+  reboot o bootstrap refaz); o `remove` não apaga chaves extras criadas pelo
+  merge do `manifest` e a `description` longa do tema pode ficar alterada até
+  o reboot (cosmético).
+- O fluxo de laboratório do Doom (`apps/doom-ndk/apply.sh`) e o fallback
+  antigo `apps/miragem-ndk/apply.sh apply dev` continuam disponíveis, mas o
+  bootstrap/`apps.sh` não os usa mais (não há loop GOT de sessão).

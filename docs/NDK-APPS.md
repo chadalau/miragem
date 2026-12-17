@@ -1,10 +1,10 @@
 # Apps NDK da Loja Miragem — Miragem NDK (YouTube: usar Playlet)
 
-Status: **Miragem NDK construído e empacotado localmente; sem escrita/
-instalação na TV nesta etapa.** A TV foi apenas inspecionada em modo leitura
-(2026-12-17, root+superroot ativos). Teste ao vivo fica para o dono após
-revisão. Escopo: sem DRM/Widevine, sem assinatura/JWT, sem firmware/flash ou
-reboot.
+Status: **Miragem NDK validado ao vivo na TV** (H536X `192.168.18.76`,
+Roku OS 15.0.4.5537, root+superroot `F=0 L=0 M=0`, 2026-12-17), sem
+DRM/Widevine, assinatura/JWT, firmware/flash ou reboot. Pacote
+`store/packages/miragem-ndk.zip`: 2 294 158 B, 21 arquivos, md5
+`a78272445920bc305f8c10c0a80aea11`; instalado em `696684`→`696684mir`.
 
 ## 1. Miragem NDK (`apps/miragem-ndk/`)
 
@@ -35,18 +35,30 @@ BrightScript mínimo (`source/main.brs`: espera 8 s → `CreateObject("roNDK")`
   `package.py` reusa `apps/doom-ndk/bin/{doom_display_helper,roku_input_helper}`,
   `apps/doom-ndk/libDfb/**` e imagens/config de `apps/miragem-roku`.
 - **Instalação pela Loja/Apps:** `ROKU_HOST=<tv> bash tools/apps.sh install miragem [slot]`
-  (o manager escolhe/atribui o slot e cuida do pacote/DB). Fallback de
-  laboratório por sessão: `bash apps/miragem-ndk/apply.sh apply|restore|status [slot=dev]`
-  (overlay `bind` em `pkg:` + patch GOT RAM-only no `SdkLauncher`
-  `0x1f3820`→`0x0004808f`, `0x1f3bac`→`0x418b96b1`; não grava `/nvram`).
-- **Slot e substituição:** o `roNDK` exige `Whitelist::allow(Feature::NDK)` e
-  `m.ndk_app_path` no attr em memória; no `dev` isso depende do patch de
-  sessão. Como o app NDK é adicionado via **multi-plugin** (sem substituir
-  apps existentes), o slot/alvo pode ser escolhido no gerenciador (Loja/Apps)
-  ou por `apps.sh install miragem <slot>` (substituição explícita só com
-  backup; ex.: slot custom `696778mir` do PoC multi-plugin ou um slot NDK real
-  como `282116`). O LinkDB/PluginOrder só recarrega no boot ou pelo fluxo de
-  sessão do manager; o patch GOT é sempre de sessão (reaplique após reboot).
+  (o manager escolhe/atribui o slot e cuida do pacote/DB; `remove` restaura).
+  O `apps.sh` aplica o patch de **AuthToken local** (vptr → cópia da vtable
+  real no buffer antigo de `bytecodeURL`, slot 2 `hasPerm` → gadget
+  `0x4113c7b3`), sem GOT global nem app de sistema; `ndk_app_path` entra pelo
+  merge do `manifest` no launch (`SDKLauncherSupported=0`). O campo
+  `ndk_app_path` em `attr` não é mais injetado renomeando chaves.
+- **Overlay de execução (sessão):** o `pkg:` FUSE é `noexec` e o diretório do
+  plugin nasce `777` (grsec bloqueia exec untrusted). O `install` inicia o
+  watcher root `/tmp/miragem/apps/ndk_overlay_watch.sh`, que extrai o ZIP em
+  `/tmp/miragem/ndk_exec/<id>` (dirs 755), faz bind sobre `pkg:` (propaga ao
+  SdkLauncher) e mantém o diretório do plugin em `775`; o `main.brs` espera
+  8 s para a janela. `remove` para o watcher/desmonta/limpa. Validado ao vivo:
+  `roNDK` válido, `miragem_ndk` (uid 500, ppid Application) + display/input
+  helpers, UI fb1, D-pad/OK/Back/Home limpos.
+- **Slot e substituição:** o app NDK é adicionado via **multi-plugin** sem
+  substituir apps existentes; o slot/alvo pode ser escolhido no gerenciador
+  (Loja/Apps) ou por `apps.sh install miragem <slot>` (backup/restore em
+  memória). O teste do dono usou `696684`→`696684mir` (tema oculto “Hora
+  mágica: Outono”); no boot seguinte o alvo `auto` continua preferindo
+  `696778`→`696778mir`. `PluginOrder`/`HomeScreenVisibleTileOrder` são de
+  sessão via LinkDB overlay; nada disso persiste no `/nvram` real.
+- **Fallback de laboratório (não usado pela loja):**
+  `bash apps/miragem-ndk/apply.sh apply|restore|status [slot=dev]` mantém o
+  caminho antigo de overlay + GOT RAM-only no `SdkLauncher` para `dev`.
 
 ## 2. YouTube sem anúncios — descartado; usar **Playlet**
 
@@ -80,26 +92,38 @@ de repos fica em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`)
 
 - **`miragem`** (`kind:"ndk"`, `package:"miragem-ndk.zip"`,
   `url:"packages/miragem-ndk.zip"`, `target:"auto"`): o zip fica em
-  `store/packages/miragem-ndk.zip` (cópia de `apps/miragem-ndk/dist/`) e é
-  auto-instalado pelo `miragem_bootstrap.sh` ao iniciar o Miragem
-  (`apps.sh install miragem`, slot seguro `696778`→`696778mir` ou outro
-  disponível, sem substituir apps; `remove` restaura o slot original).
+  `store/packages/miragem-ndk.zip` (cópia de `apps/miragem-ndk/dist/`,
+  md5 `a78272445920bc305f8c10c0a80aea11`) e é auto-instalado pelo
+  `miragem_bootstrap.sh` ao iniciar o Miragem (`apps.sh install miragem`,
+  slot seguro `696778`→`696778mir` ou outro disponível, sem substituir apps;
+  `remove` restaura o slot original). O fluxo validado ao vivo incluiu
+  remove + reinstalação + launch automático pelo watcher.
 - Nenhum pacote proprietário (837/557456) é copiado para o repo/loja.
 
-## 4. Teste seguro recomendado (somente quando o dono autorizar)
+## 4. Revalidação / reprodução
 
 1. PC: `bash apps/miragem-ndk/native/build_native.sh` e `python3 apps/miragem-ndk/package.py`;
-   conferir zip (`manifest`, `bin/miragem_ndk`, helpers, `libDfb`, imagens).
-2. Sessão de laboratório (sem `/nvram`): `apply.sh apply dev`; aguardar ~8 s;
-   conferir `miragem_ndk` (uid do app, `/pkg_/bin/miragem_ndk`), UI na TV
-   (`tools/screen.sh`), navegação/OK/Back e Home limpa; `apply.sh restore dev`.
-3. Persistente/loja (multi-plugin): `tools/apps.sh install miragem <slot>` com
-   backup do slot escolhido; validar Home/lista/launch e restore do manager.
+   conferir zip (`manifest`, `bin/miragem_ndk`, helpers, `libDfb`, imagens) e
+   copiar para `store/packages/miragem-ndk.zip`.
+2. Com root+superroot ativos na TV:
+   `ROKU_HOST=<tv> bash tools/apps.sh install miragem 696684` (ou outro slot
+   oculto livre). Conferir no `/tmp/miragem/apps.log` o retag + patch do
+   AuthToken + `watcher de overlay exec iniciado`.
+3. Launch pela Home/ECP (`POST /launch/696684mir`) e aguardar ~8 s: conferir
+   `/tmp/miragem/apps/ndk_overlay_watch.log`, processos `miragem_ndk` (uid
+   500, ppid Application), `miragem_display`, `roku_input_helper`; UI fb1 via
+   `tools/screen.sh shot`; D-pad muda seleção, OK atualiza toast/contador,
+   Back mostra `MIRAGEM_NDK_EXIT_OK`/`EXIT_USER_NAV` e volta à Home limpa.
+4. `ROKU_HOST=<tv> bash tools/apps.sh remove miragem` restaura slot/watcher e
+   limpa overlays; repetir `install` + launch comprova o ciclo completo.
 
-## 5. Follow-ups
+## 5. Follow-ups / limitações
 
-- Validação ao vivo do Miragem NDK e do `apply.sh` genérico (hoje só há
-  validação do caminho Doom/PoC e build local do binário).
+- O ciclo pós-reboot (bootstrap automático recriando root/superroot, app,
+  watcher e launch) não foi testado com reboot nesta sessão (por segurança);
+  o teste ao vivo cobriu install/remove/install e launch automático com o
+  watcher ativo. O fallback antigo `apply.sh` (dev/GOT) não foi reexecutado
+  nesta validação.
 - Se o dono quiser ad-block real no YouTube futuramente: escopo próprio
   (injeção JS/rebuild Cobalt) — hoje descartado em favor do Playlet.
 - Opcional: logo PNG/ícones na UI nativa (hoje fonte 5x7 embutida) e áudio.
