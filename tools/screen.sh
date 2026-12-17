@@ -3,6 +3,7 @@
 #
 #   ROKU_HOST=192.168.1.100 bash tools/screen.sh            # janela ao vivo
 #   ROKU_HOST=192.168.1.100 bash tools/screen.sh shot tela.png
+#   ROKU_HOST=192.168.1.100 bash tools/screen.sh start --record video.mp4
 #   ROKU_HOST=192.168.1.100 bash tools/screen.sh stop
 #
 # Requer shell root na TV (porta 2222) e o agente de upload (2323); ambos
@@ -15,14 +16,25 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TV="${ROKU_HOST:?defina ROKU_HOST com o IP da TV}"
 PORT="${SCREEN_PORT:-2331}"
-FPS="${SCREEN_FPS:-10}"
-BPP="${SCREEN_BPP:-32}"
-EXTRA=""
-[ "$BPP" = "16" ] && EXTRA="-16"
+FPS="${SCREEN_FPS:-30}"
 BIN="$HERE/fbserve.arm"
 VIEWER="$HERE/tvscreen.py"
 CMD="${1:-start}"
 [ "$#" -gt 0 ] && shift
+if [ "$CMD" = "shot" ]; then
+    : "${SCREEN_BPP:=32}"
+    : "${SCREEN_SCALE:=1}"
+else
+    : "${SCREEN_BPP:=16}"
+    : "${SCREEN_SCALE:=2}"
+fi
+BPP="$SCREEN_BPP"
+SCALE="$SCREEN_SCALE"
+EXTRA=""
+[ "$BPP" = "16" ] && EXTRA="-16"
+LZ4="${SCREEN_LZ4:-1}"
+[ "$LZ4" = "1" ] && EXTRA="$EXTRA -z"
+[ "$SCALE" -gt 1 ] 2>/dev/null && EXTRA="$EXTRA -s $SCALE"
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 
@@ -77,8 +89,8 @@ case "$CMD" in
         echo "fbserve encerrado na TV"
         ;;
     *)
-        echo "uso: ROKU_HOST=IP $0 {start [--control] [--scale N] [--tk] | shot <png> | stop}" >&2
-        echo "  SCREEN_BPP=16 (metade da banda) · SCREEN_FPS=10 · SCREEN_PORT=2331" >&2
+        echo "uso: ROKU_HOST=IP $0 {start [--control] [--scale N] [--tk] [--record out.mp4 [--duration S]] | shot <png> | stop}" >&2
+        echo "  SCREEN_BPP=16 (metade da banda) · SCREEN_SCALE=2 (fast) · SCREEN_FPS=30 · SCREEN_LZ4=1 · SCREEN_PORT=2331" >&2
         exit 2
         ;;
 esac

@@ -13,7 +13,7 @@ controlado pelo controle remoto, com **SFX + música OPL** e ~50–68 fps.
 - `/query/apps`: `<app id="dev" version="1.0.4">Doom</app>`.
 - Estado do dev slot: overlay de sessão (ou pacote base se reiniciado) com
   `/nvram/incoming/dev.zip` = `doom_dev.zip` md5
-  `e53632b61662a91259c8690d0967a87b` (backup original em
+  `80d03bd5fe06c4e71d2f6851023bb434` (backup original em
   `/nvram/miragem/backup/dev-original`).
 
 ## Causa da tela preta e correção do vídeo
@@ -68,6 +68,8 @@ Forward = corre; Info = automap; Back = menu/pausa; Home sai.
   `doom_dev.zip`; atualiza `.metadata.json` (hash md5) e `.info.md5`; vide
   `www-data:33`/644.
 - `revert_dev_channel.sh`: restaura backups em `/nvram/incoming`.
+- `source/main.brs` sem SceneGraph; se `roNDK` vier invalid mostra a cena
+  `components/DoomErrorScene` com aviso de root+patch ausente.
 - Em memória (`Application` pid 2422, `PluginAttributes` do dev): `title=Doom`,
   `subtitle=DOOM on Roku TV via NDK`, `build_version=4`,
   `splash_color=#0A0505` via patchtool (reflete em `/query/apps`); ícones/splash
@@ -79,6 +81,7 @@ Forward = corre; Info = automap; Back = menu/pausa; Home sai.
 ## Scripts
 
 ```bash
+ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/run.sh
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh apply dev
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh restore dev
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
@@ -101,7 +104,7 @@ somente o overlay `tmpfs` se existir, devolve caches e relança a entrada
   com DirectFB; Home limpa; controles por ECP/remoto).
 - `evidence/` mantém capturas/logs da etapa anterior (fb1 cru) e serve de
   histórico; o teste visual atual foi confirmado pelo dono na TV.
-- `/nvram/incoming/dev.zip` md5 `e53632b61662a91259c8690d0967a87b`;
+- `/nvram/incoming/dev.zip` md5 `80d03bd5fe06c4e71d2f6851023bb434`;
   `/query/apps` dev 1.0.4 Doom.
 - WAD shareware 1.9 `f0cefca49926d00903cf57551d901abe` (uso local; não
   redistribuir publicamente). OPL3/MIDI player derivado de Chocolate Doom

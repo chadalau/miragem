@@ -11,6 +11,8 @@ OUT = os.path.join(HERE, "doom_dev.zip")
 FILES = [
     ("manifest", "manifest", 0o644),
     ("source/main.brs", "source/main.brs", 0o644),
+    ("components/DoomErrorScene.xml", "components/DoomErrorScene.xml", 0o644),
+    ("components/DoomErrorScene.brs", "components/DoomErrorScene.brs", 0o644),
     ("bin/doom_ndk", "bin/doom_ndk", 0o755),
     ("bin/roku_input_helper", "bin/roku_input_helper", 0o755),
     ("bin/doom_audio_helper", "bin/doom_audio_helper", 0o755),

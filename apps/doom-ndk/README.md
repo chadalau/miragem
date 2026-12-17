@@ -27,10 +27,19 @@ Doom de verdade (`doomgeneric` + `DOOM1.WAD` shareware 1.9, md5
 
 ```bash
 cd /home/teogabriel/roku-2
+# atalho automatico: checa root (sem root -> erro claro), aplica patch se
+# precisar e lanca; se ja estiver rodando apenas informa:
+ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/run.sh
+
+# equivalente detalhado / reversao do overlay+patch de sessao:
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh apply dev
-# sai com Home; para remover overlay/patch de sessao:
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh restore dev
 ```
+
+Sem root/patch o `roNDK` fica invalid e o app mostra a cena
+`DoomErrorScene` ("root + patch ausentes") em vez de ficar em tela preta.
+`run.sh` também pode ser usado no lugar do `apply.sh` no dia a dia.
+Guia geral de NDK: `docs/NDK.md`.
 
 `apply.sh` funciona nos dois modos: com overlay de sessão (quando o slot dev
 ainda é o original) ou com o Doom já instalado no slot (só reaplica o patch
@@ -82,7 +91,7 @@ python3 build_app.py              # doom_dev.zip
 - Lançar pelo Home exige root ativo + patch GOT RAM-only de sessão
   (`apply.sh apply dev`); não persiste sem root.
 - `/nvram/incoming/dev.zip` já está com o pacote Doom (md5 atual
-  `e53632b61662a91259c8690d0967a87b`); o efeito no slot base vale após reboot
+  `80d03bd5fe06c4e71d2f6851023bb434`); o efeito no slot base vale após reboot
   (não testado com reboot nesta sessão). Na sessão atual o overlay de sessão
   do `apply.sh` mantém o Doom ativo; o título "Doom" foi aplicado também em
   memória no `PluginAttributes`.

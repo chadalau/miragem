@@ -82,7 +82,8 @@ PY
 
 do_apply() {
     [ "$MODE" = "dev" ] || die "apply requer modo dev"
-    tv 'id' | grep -q 'uid=0' || die "sem root na 2222"
+    port_open 2222 || die "SEM ROOT: porta 2222 fechada. Reative o root na TV (Ginga/instalador) e rode de novo."
+    tv 'id' | grep -q 'uid=0' || die "SEM ROOT: a porta 2222 nao respondeu como uid=0."
     ensure_2323
     local dir stage tgz remote
     dir="$(slot_dir dev)"
@@ -106,6 +107,8 @@ do_apply() {
     rm -rf "$stage"; mkdir -p "$stage/bin" "$stage/source" "$stage/components"
     cp "$HERE/manifest" "$stage/manifest"
     cp "$HERE/source/main.brs" "$stage/source/main.brs"
+    mkdir -p "$stage/components"
+    cp "$HERE/components/"*.xml "$HERE/components/"*.brs "$stage/components/"
     mkdir -p "$stage/images"
     cp "$HERE/images/"*.png "$stage/images/"
     cp "$HERE/bin/doom_ndk" "$stage/bin/doom_ndk"

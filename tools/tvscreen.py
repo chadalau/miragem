@@ -4,12 +4,14 @@
 Conecta no `fbserve` que roda na TV (tools/fbserve.arm) e mostra os frames
 numa janela (ffplay ou Tk), ou salva um PNG com --shot. Sem audio.
 
-Protocolo: veja tools/fbserve.c (cabecalho "FBS2"; tiles 64x64 ou frame cru).
+Protocolo: veja tools/fbserve.c (cabecalho "FBS2"; tiles 64x64 ou frame cru; payload LZ4 opcional).
 
 Exemplos:
   python3 tools/tvscreen.py --host 192.168.1.100            # janela
   python3 tools/tvscreen.py --host 192.168.1.100 --shot tela.png
   python3 tools/tvscreen.py --host 192.168.1.100 --tk --scale 2
+  python3 tools/tvscreen.py --host 192.168.1.100 --record video.mp4
+  python3 tools/tvscreen.py --host 192.168.1.100 --record video.mp4 --duration 30
 """
 import argparse
 import os
@@ -69,6 +71,17 @@ def open_stream(host, port, wait=8.0):
 def read_frame(sock):
     plen, seq, flags = FRAME.unpack(recv_exact(sock, FRAME.size))
     payload = recv_exact(sock, plen)
+    if flags & 2:
+        # LZ4 (fbserve -z): u32 tamanho original + bloco LZ4
+        try:
+            import lz4.block
+        except Exception as e:
+            raise RuntimeError("payload LZ4 recebido, mas modulo python lz4 ausente (%s)" % e)
+        if len(payload) < 4:
+            raise ValueError("payload LZ4 curto")
+        orig = struct.unpack_from("<I", payload, 0)[0]
+        payload = lz4.block.decompress(payload[4:], uncompressed_size=orig)
+        flags &= ~2
     return payload, seq, flags
 
 
@@ -306,12 +319,101 @@ def run_shot(host, port, path):
     print("tvscreen: %dx%d salvo em %s" % (w, h, path))
 
 
+def run_record(host, port, path, fps_out=30, duration=None, out_scale=0):
+    """Grava o espelho (fb1) num MP4 via ffmpeg, sem janela.
+
+    A TV so manda tiles que mudaram; aqui mantemos o frame local atualizado
+    numa thread de leitura e escrevemos o frame a uma taxa fixa no ffmpeg,
+    para o video nao "travar" quando a tela fica parada.
+    """
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise FileNotFoundError("ffmpeg")
+    s, w, h, stride, bpp, fps, fmt, tile = open_stream(host, port)
+    pix = "bgra" if bpp == 32 else "rgb565le"
+    if out_scale <= 0:
+        out_scale = 2 if (w == 640 and h == 360) else 1
+    vf = []
+    if out_scale > 1:
+        vf = ["-vf", "scale=iw*%d:ih*%d:flags=neighbor" % (out_scale, out_scale)]
+    cmd = [ff, "-hide_banner", "-loglevel", "error", "-y",
+           "-f", "rawvideo", "-pixel_format", pix,
+           "-video_size", "%dx%d" % (w, h),
+           "-framerate", str(fps_out), "-i", "-"] + vf + [
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+           "-pix_fmt", "yuv420p", "-movflags", "+faststart", path]
+    print("tvscreen: %dx%d %dbpp, tiles %d, fbserve %d fps -> %s (%d fps)%s" %
+          (w, h, bpp, tile, fps, path, fps_out,
+           (", %gs" % duration) if duration else ""))
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    frame = new_frame(w, h, bpp)
+    lock = threading.Lock()
+    stop = {"v": False}
+    recv_n = [0]
+
+    def reader():
+        try:
+            while not stop["v"]:
+                payload, seq, flags = read_frame(s)
+                with lock:
+                    apply_payload(frame, payload, flags, w, h, bpp, tile)
+                recv_n[0] += 1
+        except (ConnectionError, OSError, ValueError, RuntimeError):
+            pass
+        finally:
+            stop["v"] = True
+
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+    interval = 1.0 / fps_out
+    start = time.time()
+    n = 0
+    try:
+        while not stop["v"]:
+            with lock:
+                data = bytes(frame)
+            try:
+                proc.stdin.write(data)
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError):
+                break
+            n += 1
+            if duration and (time.time() - start) >= duration:
+                break
+            delay = start + n * interval - time.time()
+            if delay > 0:
+                time.sleep(delay)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop["v"] = True
+        try:
+            s.close()
+        except Exception:
+            pass
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=15)
+        except Exception:
+            proc.terminate()
+    elapsed = max(time.time() - start, 0.001)
+    print("tvscreen: gravado %s (%.1fs, %d frames, %.1f fps; recebidos %d, %.1f fps)" %
+          (path, elapsed, n, n / elapsed, recv_n[0], recv_n[0] / elapsed))
+
+
 def main():
     ap = argparse.ArgumentParser(description="espelha a tela da TV (fb1)")
     ap.add_argument("--host", default=os.environ.get("ROKU_HOST"),
                     help="IP da TV (ou ROKU_HOST)")
     ap.add_argument("--port", type=int, default=int(os.environ.get("SCREEN_PORT", "2331")))
     ap.add_argument("--shot", metavar="PNG", help="salva um frame e sai")
+    ap.add_argument("--record", metavar="MP4", help="grava o espelho num MP4 (Ctrl-C encerra)")
+    ap.add_argument("--duration", type=float, metavar="SEG", help="tempo da gravacao (padrao: ate Ctrl-C)")
+    ap.add_argument("--fps", type=int, default=30, help="fps da gravacao (padrao 30)")
+    ap.add_argument("--out-scale", type=int, default=0, help="escala da saida da gravacao (0=auto: 2 para 640x360, senao 1)")
     ap.add_argument("--scale", type=int, default=1, help="amplia a janela (1..4)")
     ap.add_argument("--tk", action="store_true", help="forca a janela Tk (sem ffplay)")
     ap.add_argument("--ffplay", action="store_true", help="forca ffplay")
@@ -327,6 +429,12 @@ def main():
     try:
         if args.shot:
             run_shot(args.host, args.port, args.shot)
+        elif args.record:
+            if args.fps < 1 or args.fps > 60:
+                ap.error("--fps deve ser 1..60")
+            if args.duration is not None and args.duration <= 0:
+                ap.error("--duration deve ser > 0")
+            run_record(args.host, args.port, args.record, args.fps, args.duration, args.out_scale)
         elif args.control or args.tk or not shutil.which("ffplay"):
             if args.control and shutil.which("ffplay") and not args.tk:
                 print("tvscreen: --control usa a janela Tk (ffplay nao repassa teclas)")

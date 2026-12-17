@@ -17,6 +17,12 @@ ROKU_HOST=192.168.1.100 bash tools/screen.sh
 # screenshot (PNG) sem abrir janela
 ROKU_HOST=192.168.1.100 bash tools/screen.sh shot tela.png
 
+# gravar vídeo (MP4) da UI — Ctrl-C encerra
+ROKU_HOST=192.168.1.100 bash tools/screen.sh start --record video.mp4
+
+# gravar 30 s e sair (fps padrão 15; use --fps N)
+ROKU_HOST=192.168.1.100 bash tools/screen.sh start --record video.mp4 --duration 30
+
 # forçar Tk (sem ffplay) e ampliar 2x
 ROKU_HOST=192.168.1.100 bash tools/screen.sh start --tk --scale 2
 
@@ -132,3 +138,38 @@ controle remoto; não é vídeo em 30/60 fps nem transmissão de vídeo.
 | `bind: Address in use` | outro `fbserve` vivo: `screen.sh stop` e tente de novo |
 | janela preta | tela realmente preta (HDMI/entrada de vídeo) ou fb0; abra o Home |
 | cores trocadas | fb não é BGRX; confira `fbserve.log` (bpp/stride) |
+
+## Atualização — FPS alto (LZ4 + downsample) e gravação
+
+O `fbserve` agora tem compressão **LZ4** (`-z`), aceleração configurável
+(`-a N`, default 8) e **downsample** opcional (`-s N`, `2` = metade X/Y).
+No modo LZ4 o frame cru inteiro é comprimido e enviado como um bloco só
+(flags=2), evitando o custo de tiles no viewer Python. `tvscreen.py` descomprime
+com o módulo Python `lz4` (instale `python3-lz4`/`pip install lz4`; se faltar,
+use `SCREEN_LZ4=0` para voltar ao modo tiles sem compressão).
+
+Padrões do `tools/screen.sh`:
+- visualização/gravação (**rápido**): `SCREEN_BPP=16`, `SCREEN_SCALE=2`
+  (640x360), `SCREEN_FPS=30`, `SCREEN_LZ4=1`.
+- `shot` (PNG): força `SCREEN_BPP=32`, `SCREEN_SCALE=1` (1280x720).
+- para qualidade máxima ao vivo/gravar: `SCREEN_BPP=32 SCREEN_SCALE=1
+  bash tools/screen.sh start ...` (mais banda/CPU; ~12 fps de jogo em movimento).
+- gravação: `--record out.mp4` usa 30 fps por padrão, x264 `veryfast` CRF 20;
+  quando o stream é 640x360 ele faz upscale nearest 2x para 1280x720
+  (`--out-scale N` para controlar). Exemplo:
+  `ROKU_HOST=192.168.18.76 bash tools/screen.sh start --record jogo.mp4 --duration 60`
+- logs da TV: `/tmp/fbserve.log` (tamanho comprimido, read/comp ms por frame).
+
+Medição na TV com Doom rodando: `-z -16 -s 2` ≈ 25 fps recebidos
+(~80-95 KB/frame LZ4; read ~12-16 ms, comp ~4-12 ms); `-z -32 -s 2` ≈ 21 fps;
+`-z -32` (720p cheio) ≈ 12 fps. `fbserve.arm` é compilado com `lz4.c`:
+
+```sh
+TC=~/tc/arm-linux-musleabihf-cross/bin/arm-linux-musleabihf-gcc
+$TC -O2 -static -no-pie -s -Itools -o tools/fbserve.arm tools/fbserve.c tools/lz4.c
+```
+
+Observação: gravar direto na TV pelo chroot Alpine + ffmpeg é possível em
+tese, mas o `ffmpeg` do chroot não estava validado para capturar o fb1 double
+buffer e a codificação x264 no ARM da TV tende a ser mais lenta; para gravar o
+jogo o caminho recomendado é o espelho LZ4 acima (o PC codifica em x264).
