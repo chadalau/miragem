@@ -33,11 +33,14 @@ não redistribui firmware nem código proprietário da Roku.
 > **H536X / PTV24G5YR2CP (15.0.4.5537, Linux 4.9.118)**; outras TVs com Ginga e
 > 15.0.4 só precisam **portar o GhostLock** para o kernel delas:
 > **[`docs/PORTING.md`](docs/PORTING.md)**, [`kernels.json`](kernels.json) e
-> [`docs/KERNELS.md`](docs/KERNELS.md).
+> [`docs/KERNELS.md`](docs/KERNELS.md). O port exige **root + superroot**
+> (offsets do GhostLock **e** bloco de flags do grsecurity): **superroot é
+> obrigatório** para o Miragem e para o bootstrap multi-app/NDK — o gerenciador
+> bloqueia alvos sem `superroot` (`docs/SUPERROOT.md` §1.1).
 >
 > **EN:** works on Roku TVs with Ginga on OS 15.0.4. Only the kernel offsets are
-> model-specific; other 15.0.4 Ginga models just need the GhostLock ported
-> (`docs/PORTING.md`).
+> model-specific; other 15.0.4 Ginga models need the GhostLock ported **with both
+> root offsets and the mandatory grsecurity/superroot block** (`docs/PORTING.md`).
 
 > **EN (short):** Miragem is a homebrew installer/manager for Roku TVs with
 > Ginga on OS 15.0.4 (verified on the H536X/PTV24G5YR2CP, Linux 4.9.118). A USB
@@ -78,7 +81,9 @@ não redistribui firmware nem código proprietário da Roku.
 | Kernel | **Linux 4.9.118 ARMv7**, sem KASLR (no H536X) |
 | Região | **Brasil** — entrypoint Ginga/DTV Play (ISDB-Tb) |
 | Root (GhostLock) | ✅ funciona no build do H536X |
-| Outros modelos com Ginga/15.0.4 | 🧩 só portar o GhostLock para o kernel — `docs/PORTING.md` |
+| Superroot (grsec off) | ✅ **obrigatório** para o Miragem/apps NDK — aplicado automaticamente no startup (por boot) |
+| Outros modelos com Ginga/15.0.4 | 🧩 só portar o GhostLock **+ superroot** para o kernel — `docs/PORTING.md` |
+| Loja/Apps (fonte padrão de apps) | ✅ **Loja/Apps** substitui Tweaks — catálogo em repositórios (`index.json`, como os tweaks); app inicial: **Miragem NDK** (auto-instalado no startup; YouTube: usar o **Playlet** já instalado, 693751) |
 | Roku OS 16.0 | ❌ remove a cadeia de certificados usada no MITM |
 | Instalação sem PC | 🧪 em pesquisa — o loader ainda abre TCP para o host |
 
@@ -98,7 +103,8 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
 | Item | Estado |
 |---|---|
 | Root (uid=0) na TV | **Funciona** — GhostLock em `rt_mutex`, kernel 4.9.118 |
-| Superroot (grsec off) | **Funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
+| Superroot (grsec off) | **Obrigatório, funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; aplicado automaticamente no startup do Miragem (root + apply/lock rápido ou races; `srpatch` persistido em `/nvram/miragem/srpatch`); bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
+| Loja/Apps (fonte padrão de apps) | **Loja/Apps** substitui os Tweaks — catálogo em repositórios (`index.json`); **Miragem NDK** é instalado automaticamente no startup; YouTube sem app próprio (usar **Playlet** já instalado, `693751`) — dependem de root + superroot |
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
 | Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela ou gravação MP4 no PC (`tools/screen.sh`, `--record`; sem áudio; vídeo `fb0` não aparece) |
@@ -229,8 +235,14 @@ ROKU_HOST=192.168.1.100 ./tools/tvsh      # Ctrl-] sai
 
 > O `auto_root.py` (usado pelo instalador) roda o `install_manager.sh` logo
 > após o root: `miragemd`, helpers, UI, `fbserve`, `target.env` e
-> `kernels.json` entram sozinhos. O DLNA e o superroot ficam prontos sem passo
-> manual; se o alvo não tiver superroot, o gerenciador bloqueia.
+> `kernels.json` entram sozinhos. No startup o Miragem habilita **root e
+> superroot automaticamente** (apply/lock rápido no gerenciador, fallback
+> `apply/races`, usando o alvo de `kernels.json`; `srpatch` persistido em
+> `/nvram/miragem/srpatch`). É idempotente e reaplicado a cada boot — o estado
+> do grsec não persiste entre reboots; se o alvo não tiver superroot (ou
+> build/kernel/`grsec_lock` não conferir), o gerenciador devolve
+> `ok:false`/`blocked` e bloqueia. O bootstrap multi-app/NDK também é
+> automático no startup e depende do superroot.
 
 No gerador USB (`site/index.html` ou `/gerador`), informe também o **IP do PC**:
 ele é gravado dentro do instalador do pacote, então a TV **não pede teclado**
@@ -347,12 +359,14 @@ os offsets de `task_struct` mudam. Para outro modelo/build:
 
 1. Obtenha o `update.roku` da **sua** TV em <https://tvupdate.roku.com/>.
 2. Siga o prompt de **`docs/PORTING.md`** (extrair kernel, achar offsets,
-   portar o gatilho, validar leitura/root/escape).
+   portar o gatilho, validar leitura/root/escape **e o superroot**).
 3. Abra um PR preenchendo `.github/PULL_REQUEST_TEMPLATE.md` e adicionando a
-   entrada em [`kernels.json`](kernels.json). O schema está em
+   entrada em [`kernels.json`](kernels.json), obrigatoriamente com o bloco
+   `superroot` (base do grsec + flags + evidência). O schema está em
    `docs/KERNELS.md`.
 4. Sem port, o instalador deve **recusar** o GhostLock em kernel desconhecido —
-   não tente "forçar" offsets de outro build.
+   não tente "forçar" offsets de outro build. Port sem superroot é inválido: o
+   gerenciador bloqueia o alvo (`docs/SUPERROOT.md` §1.1).
 
 ## Aviso
 

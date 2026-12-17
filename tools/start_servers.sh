@@ -13,13 +13,24 @@
 set -u
 
 DIR="${ROKU_STATE_DIR:-/tmp/opencode}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 TV="${ROKU_HOST:-192.168.1.100}"
+export ROKU_HOST="$TV"
 TARGET="${ROKU_TARGET:-}"
 REPO="${MIRAGEM_REPO:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}"
 PAY="$REPO/payload/$TARGET"
 PC_IP="${ROKU_PC_IP:-}"
 FORCE=0
-[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && FORCE=1
+BOOTSTRAP=0
+for _a in "$@"; do
+    case "$_a" in
+        --force|-f) FORCE=1 ;;
+        --bootstrap) BOOTSTRAP=1 ;;
+    esac
+done
+case "${MIRAGEM_BOOTSTRAP:-0}" in 1|true|yes|on) BOOTSTRAP=1;; esac
+PLUGIN_POC="${MIRAGEM_PLUGIN_POC:-/home/teogabriel/roku-2/roku/analysis/plugin-poc}"
+NATIVE_POC="${MIRAGEM_NATIVE_POC:-/home/teogabriel/roku-2/roku/analysis/native-poc}"
 
 mkdir -p "$DIR" 2>/dev/null
 cd "$DIR" 2>/dev/null || { echo "start_servers: diretorio $DIR nao existe"; exit 1; }
@@ -116,6 +127,34 @@ start_auto() {
     fi
 }
 
+sync_apps_min() {  # prepara /tmp/miragem + apps.sh/bootstrap/store na TV (root)
+    local _port_pid _f _n _base
+    root_up || return 0
+    python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || return 0
+    if ! timeout 2 bash -c "echo > /dev/tcp/$TV/2323" 2>/dev/null; then
+        python3 "$HERE/tvcmd.py" "(/tmp/ra6 bind 2323 >/dev/null 2>&1 </dev/null &); sleep 1" >/dev/null 2>&1 || true
+    fi
+    [ -f "$HERE/apps.sh" ] && python3 "$HERE/tvput.py" /tmp/miragem/apps.sh "$HERE/apps.sh" >/dev/null 2>&1 && \
+        python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/apps.sh /nvram/miragem/apps.sh; chmod 755 /tmp/miragem/apps.sh /nvram/miragem/apps.sh" >/dev/null 2>&1 || true
+    [ -f "$HERE/miragem_bootstrap.sh" ] && python3 "$HERE/tvput.py" /tmp/miragem/miragem_bootstrap.sh "$HERE/miragem_bootstrap.sh" >/dev/null 2>&1 && \
+        python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/miragem_bootstrap.sh /nvram/miragem/miragem_bootstrap.sh; chmod 755 /tmp/miragem/miragem_bootstrap.sh /nvram/miragem/miragem_bootstrap.sh" >/dev/null 2>&1 || true
+    if [ -f "$REPO/store/index.json" ]; then
+        python3 "$HERE/tvput.py" /tmp/miragem/store/index.json "$REPO/store/index.json" >/dev/null 2>&1 && \
+            python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/store/index.json /nvram/miragem/store/index.json; chmod 644 /tmp/miragem/store/index.json /nvram/miragem/store/index.json" >/dev/null 2>&1 || true
+    fi
+    for _n in patchtool pluglist attrdump; do
+        [ -f "$PLUGIN_POC/$_n" ] || continue
+        python3 "$HERE/tvput.py" "/tmp/miragem/bin/$_n" "$PLUGIN_POC/$_n" >/dev/null 2>&1 && \
+            python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/bin/$_n /nvram/miragem/bin/$_n; chmod 755 /nvram/miragem/bin/$_n" >/dev/null 2>&1 || true
+    done
+    for _n in procwrite ptraceput; do
+        [ -f "$NATIVE_POC/tools/$_n" ] || continue
+        python3 "$HERE/tvput.py" "/tmp/miragem/bin/$_n" "$NATIVE_POC/tools/$_n" >/dev/null 2>&1 && \
+            python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/bin/$_n /nvram/miragem/bin/$_n; chmod 755 /nvram/miragem/bin/$_n" >/dev/null 2>&1 || true
+    done
+    return 0
+}
+
 echo "=== Roku root: servidores ($DIR) ==="
 if [ -n "$TARGET" ]; then
     echo "alvo: $TARGET ($PAY)"
@@ -149,7 +188,20 @@ fi
 echo
 if root_up; then
     echo "PRONTO: shell root ativo em $TV:2222 (use tvsh)."
+    sync_apps_min
+    if [ "$BOOTSTRAP" = "1" ]; then
+        if [ -f "$REPO/tools/miragem_bootstrap.sh" ]; then
+            echo "== bootstrap (superroot + manager + apps)"
+            ROKU_HOST="$TV" ROKU_TARGET="$TARGET" MIRAGEM_REPO="$REPO" \
+                bash "$REPO/tools/miragem_bootstrap.sh" || echo "aviso: bootstrap retornou $?"
+        else
+            echo "aviso: tools/miragem_bootstrap.sh ausente"
+        fi
+    fi
 else
     echo "PRONTO: servidores no ar. Na TV: abra a pagina GINGA LAB (Antena TV)"
     echo "        e aperte OK no controle; em ~20-30 s o shell root sobe na 2222."
+    if [ "$BOOTSTRAP" = "1" ]; then
+        echo "        O auto_root.py chamara o bootstrap automaticamente quando o root subir."
+    fi
 fi

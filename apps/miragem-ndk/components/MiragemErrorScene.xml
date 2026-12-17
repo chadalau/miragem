@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MiragemErrorScene" extends="Scene">
+    <interface>
+        <field id="message" type="string" />
+    </interface>
+    <children>
+        <Label id="msg" font="font:LargeBoldSystemFont" color="#ffffff" translation="[120,260]" width="1040" height="240" wrap="true" horizAlign="center" text="Miragem NDK: root/superroot ou patch ausente" />
+    </children>
+    <script type="text/brightscript" uri="MiragemErrorScene.brs" />
+</component>

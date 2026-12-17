@@ -27,6 +27,7 @@
 #include <sys/statvfs.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
@@ -43,6 +44,13 @@
 #define TARGET_ENV "/tmp/miragem/target.env"
 #define KERNELS_JSON "/tmp/miragem/kernels.json"
 #define ZIPAPP_SLOT "/tmp/miragem/zipapp/slot"
+#define STORE_JSON "/tmp/miragem/store/index.json"
+#define APPS_SH    "/tmp/miragem/apps.sh"
+#define STORE_DIR  "/nvram/miragem/store"
+#define STORE_REPOS STORE_DIR "/repos.conf"
+#define STORE_PKGS "/tmp/miragem/store/packages"
+#define STORE_DEF_NAME "Miragem Store"
+#define STORE_DEF_URL  "https://raw.githubusercontent.com/teogabrielofc/miragem/main/store/index.json"
 
 static int g_port = DEF_PORT;
 static char g_dir[512] = DEF_DIR;
@@ -304,6 +312,7 @@ static void send_json(int c, const char *body){
 static int valid_slot(const char *s){
     size_t i;
     if(!s || !*s) return 0;
+    if(!strcmp(s, ".") || !strcmp(s, "..")) return 0;
     if(strlen(s) >= 64) return 0;
     for(i = 0; s[i]; i++){
         unsigned char ch = (unsigned char)s[i];
@@ -876,6 +885,7 @@ static void send_file(int c, const char *path){
 
 static int tw_valid_id(const char *s){
     if(!s || !*s || strlen(s) > 63) return 0;
+    if(!strcmp(s, ".") || !strcmp(s, "..")) return 0;
     for(; *s; s++){
         char c = *s;
         if(!(isalnum((unsigned char)c) || c == '.' || c == '_' || c == '-')) return 0;
@@ -1472,7 +1482,7 @@ static void api_diag(int c){
     size_t o = 0;
     int first = 1, nok = 0, nwarn = 0, nfail = 0;
     int is_root = getuid() == 0;
-    int apid, p2222, p2323, ndns, blocked, tt, tf, has_temp, has_hl, tw;
+    int apid, p2222, p2323, ndns, blocked, tt, tf, has_temp, has_hl, store_ok, apps_ok;
     int hft, hlk, sr_ok;
     double temp_c = 0.0;
 
@@ -1484,7 +1494,8 @@ static void api_diag(int c){
     disk_kb("/tmp", &tt, &tf);
     has_temp = read_temp_c(&temp_c);
     has_hl = home_lite_path(hlpath, sizeof hlpath);
-    tw = tweaks_count();
+    store_ok = access(STORE_JSON, R_OK) == 0;
+    apps_ok = access(APPS_SH, X_OK) == 0;
     hft = sr_get("chroot_findtask", ft, sizeof ft) == 0 && ft[0] != 0;
     hlk = sr_get("grsec_lock", lk, sizeof lk) == 0 && lk[0] != 0;
     sr_ok = hft && hlk && !strcmp(ft, "0") && !strcmp(lk, "0");
@@ -1548,9 +1559,10 @@ static void api_diag(int c){
     o = diag_item(body, sizeof body, o, &first, "home_lite", "Home Lite",
                   has_hl ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
 
-    snprintf(detail, sizeof detail, "%d tweak(s) instalado(s)", tw);
-    o = diag_item(body, sizeof body, o, &first, "tweaks", "Tweaks",
-                  tw > 0 ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
+    snprintf(detail, sizeof detail, "catalogo: %s · apps.sh: %s",
+             store_ok ? "ok" : "ausente", apps_ok ? "ok" : "ausente");
+    o = diag_item(body, sizeof body, o, &first, "apps", "Apps (Loja)",
+                  (store_ok && apps_ok) ? "ok" : "warn", detail, &nok, &nwarn, &nfail);
 
     if(o >= sizeof body) o = sizeof body - 1;
     o += (size_t)snprintf(body + o, sizeof body - o,
@@ -1754,6 +1766,454 @@ static void api_remote(int c, const char *method, const char *body){
     send_json(c, resp);
 }
 
+/* --- app store / apps (Loja) -------------------------------------------- */
+
+static long long mono_ms(void){
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return (long long)time(NULL) * 1000;
+    return (long long)ts.tv_sec * 1000 + (long long)(ts.tv_nsec / 1000000);
+}
+
+static void cap_append(char *out, size_t n, size_t *o, const char *src, size_t len){
+    size_t take = len;
+    if(!out || n == 0 || *o + 1 >= n) return;
+    if(take > n - 1 - *o) take = n - 1 - *o;
+    memcpy(out + *o, src, take);
+    *o += take;
+    out[*o] = 0;
+}
+
+/* Executa um helper via fork/execv (sem shell), com timeout e captura de
+ * stdout+stderr. O processo roda em seu proprio grupo para o kill no timeout. */
+static int exec_capture(char *const argv[], char *out, size_t n, int timeout_ms){
+    int pfd[2];
+    pid_t pid;
+    int status = 0, rc = -1, done = 0, timed_out = 0;
+    size_t o = 0;
+    long long deadline;
+    struct sigaction sa, old;
+    if(!out || n == 0 || !argv || !argv[0]) return -1;
+    out[0] = 0;
+    if(pipe(pfd) != 0) return -1;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = SIG_DFL;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGCHLD, &sa, &old);
+    pid = fork();
+    if(pid == 0){
+        struct sigaction dfl;
+        memset(&dfl, 0, sizeof dfl);
+        dfl.sa_handler = SIG_DFL;
+        sigemptyset(&dfl.sa_mask);
+        sigaction(SIGCHLD, &dfl, NULL);
+        sigaction(SIGPIPE, &dfl, NULL);
+        setpgid(0, 0);
+        close(pfd[0]);
+        if(dup2(pfd[1], STDOUT_FILENO) < 0) _exit(126);
+        if(dup2(pfd[1], STDERR_FILENO) < 0) _exit(126);
+        if(pfd[1] != STDOUT_FILENO && pfd[1] != STDERR_FILENO) close(pfd[1]);
+        execv(argv[0], argv);
+        {
+            const char *m = "exec failed\n";
+            ssize_t w = write(STDERR_FILENO, m, strlen(m));
+            (void)w;
+        }
+        _exit(127);
+    }
+    close(pfd[1]);
+    if(pid < 0){
+        close(pfd[0]);
+        sigaction(SIGCHLD, &old, NULL);
+        return -1;
+    }
+    setpgid(pid, pid);
+    {
+        int fl = fcntl(pfd[0], F_GETFL, 0);
+        if(fl >= 0) fcntl(pfd[0], F_SETFL, fl | O_NONBLOCK);
+    }
+    deadline = mono_ms() + (timeout_ms > 0 ? timeout_ms : 60000);
+    while(!done){
+        struct pollfd pf;
+        int pr, wp;
+        char tmp[1024];
+        ssize_t r;
+        pf.fd = pfd[0];
+        pf.events = POLLIN;
+        pf.revents = 0;
+        pr = poll(&pf, 1, 100);
+        if(pr > 0){
+            for(;;){
+                r = read(pfd[0], tmp, sizeof tmp);
+                if(r > 0){ cap_append(out, n, &o, tmp, (size_t)r); continue; }
+                break;
+            }
+        }
+        wp = waitpid(pid, &status, WNOHANG);
+        if(wp == pid){
+            for(;;){
+                r = read(pfd[0], tmp, sizeof tmp);
+                if(r > 0){ cap_append(out, n, &o, tmp, (size_t)r); continue; }
+                break;
+            }
+            rc = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+            done = 1;
+            break;
+        }
+        if(mono_ms() >= deadline){
+            timed_out = 1;
+            kill(-pid, SIGKILL);
+            kill(pid, SIGKILL);
+            while(waitpid(pid, &status, 0) < 0 && errno == EINTR) ;
+            for(;;){
+                r = read(pfd[0], tmp, sizeof tmp);
+                if(r > 0){ cap_append(out, n, &o, tmp, (size_t)r); continue; }
+                break;
+            }
+            rc = 124;
+            done = 1;
+            break;
+        }
+    }
+    close(pfd[0]);
+    sigaction(SIGCHLD, &old, NULL);
+    if(timed_out) cap_append(out, n, &o, "\n[timeout]\n", 11);
+    return rc;
+}
+
+static void trim_bounds(const char *s, const char **b, const char **e){
+    const char *x;
+    if(!s) s = "";
+    while(*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    x = s + strlen(s);
+    while(x > s && (x[-1] == ' ' || x[-1] == '\t' || x[-1] == '\r' || x[-1] == '\n')) x--;
+    *b = s;
+    *e = x;
+}
+
+/* Normaliza a saida de list-slots: JSON array/objeto e' embutido como esta;
+ * linhas simples viram um array de strings JSON. */
+static void slots_to_json(const char *raw, char *out, size_t n){
+    const char *b, *e, *p;
+    size_t o = 0;
+    int first = 1;
+    if(!out || n < 4) return;
+    out[0] = 0;
+    trim_bounds(raw, &b, &e);
+    if(e > b && ((*b == '[' && e[-1] == ']') || (*b == '{' && e[-1] == '}'))){
+        size_t len = (size_t)(e - b);
+        if(len >= n) len = n - 1;
+        memcpy(out, b, len);
+        out[len] = 0;
+        return;
+    }
+    cap_append(out, n, &o, "[", 1);
+    p = b;
+    while(p < e){
+        const char *nl = p, *lb, *le;
+        while(nl < e && *nl != '\n') nl++;
+        lb = p; le = nl;
+        while(lb < le && (*lb == ' ' || *lb == '\t' || *lb == '\r')) lb++;
+        while(le > lb && (le[-1] == ' ' || le[-1] == '\t' || le[-1] == '\r')) le--;
+        if(le > lb && *lb != '#'){
+            char item[512], esc[1100];
+            size_t ll = (size_t)(le - lb);
+            int w;
+            if(ll >= sizeof item) ll = sizeof item - 1;
+            memcpy(item, lb, ll); item[ll] = 0;
+            jstr(esc, sizeof esc, item);
+            if(!first) cap_append(out, n, &o, ",", 1);
+            w = snprintf(out + o, n - o, "\"%s\"", esc);
+            if(w < 0) break;
+            if((size_t)w >= n - o){ o = n - 1; out[o] = 0; break; }
+            o += (size_t)w;
+            first = 0;
+        }
+        p = (nl < e) ? nl + 1 : e;
+    }
+    if(o + 1 < n){ out[o++] = ']'; out[o] = 0; }
+    else out[n - 1] = 0;
+}
+
+static void status_to_json(const char *raw, int rc, char *out, size_t n){
+    const char *b, *e;
+    if(!out || n < 4) return;
+    out[0] = 0;
+    trim_bounds(raw, &b, &e);
+    if(e > b && (*b == '{' || *b == '[')){
+        size_t len = (size_t)(e - b);
+        if(len >= n) len = n - 1;
+        memcpy(out, b, len);
+        out[len] = 0;
+        return;
+    }
+    {
+        char esc[12000];
+        jstr(esc, sizeof esc, raw ? raw : "");
+        snprintf(out, n, "{\"output\":\"%s\",\"rc\":%d}", esc, rc);
+    }
+}
+
+static void api_store(int c){
+    char *buf = NULL;
+    long len = 0;
+    if(readfile(STORE_JSON, &buf, &len) == 0 && buf && len > 0){
+        send_json(c, buf);
+        free(buf);
+        return;
+    }
+    free(buf);
+    send_json(c, "{\"ok\":false,\"error\":\"store catalog not found\","
+                 "\"msg\":\"catalogo da loja ausente\",\"apps\":[]}");
+}
+
+static long tw_content_length(const char *req);
+
+static void store_repos_json(int c){
+    char *buf = NULL;
+    long len = 0;
+    char body[8192];
+    size_t o = 0;
+    int first = 1;
+    o += (size_t)snprintf(body+o, sizeof body-o, "{\"repos\":[");
+    if(readfile(STORE_REPOS, &buf, &len) == 0 && len > 0){
+        char *copy = strdup(buf), *save = NULL, *line;
+        for(line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+            char *p1 = strchr(line, '|');
+            char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+            char nm[256], ur[1024];
+            if(!p1 || !p2) continue;
+            *p1 = 0; *p2 = 0;
+            jstr(nm, sizeof nm, p1 + 1);
+            jstr(ur, sizeof ur, p2 + 1);
+            o += (size_t)snprintf(body+o, sizeof body-o,
+                "%s{\"enabled\":%s,\"name\":\"%s\",\"url\":\"%s\"}",
+                first ? "" : ",", atoi(line) ? "true" : "false", nm, ur);
+            first = 0;
+            if(o > sizeof body - 384) break;
+        }
+        free(copy);
+    } else {
+        char nm[128], ur[1024];
+        jstr(nm, sizeof nm, STORE_DEF_NAME);
+        jstr(ur, sizeof ur, STORE_DEF_URL);
+        o += (size_t)snprintf(body+o, sizeof body-o,
+            "{\"enabled\":true,\"name\":\"%s\",\"url\":\"%s\"}", nm, ur);
+    }
+    free(buf);
+    o += (size_t)snprintf(body+o, sizeof body-o, "]}");
+    send_json(c, body);
+}
+
+static void api_store_repos(int c, const char *method, const char *body){
+    char action[32] = "", name[256] = "", url[1024] = "";
+    char *buf = NULL;
+    long len = 0;
+    char out[16384];
+    size_t o = 0;
+    int found = 0, first = 1;
+    if(!strcmp(method, "GET")){ store_repos_json(c); return; }
+    if(strcmp(method, "POST")){ send_json(c, "{\"ok\":false,\"msg\":\"use GET/POST\"}"); return; }
+    tw_form_get(body, "action", action, sizeof action);
+    tw_form_get(body, "name", name, sizeof name);
+    tw_form_get(body, "url", url, sizeof url);
+    if(strcmp(action, "add") && strcmp(action, "remove") && strcmp(action, "toggle")){
+        send_json(c, "{\"ok\":false,\"msg\":\"action invalida\"}");
+        return;
+    }
+    if(strncmp(url, "http://", 7) && strncmp(url, "https://", 8)){
+        send_json(c, "{\"ok\":false,\"msg\":\"url invalida\"}");
+        return;
+    }
+    (void)run("/bin/mkdir -p " STORE_DIR);
+    if(readfile(STORE_REPOS, &buf, &len) != 0 || len == 0){
+        char def[1600];
+        int dl = snprintf(def, sizeof def, "1|%s|%s\n", STORE_DEF_NAME, STORE_DEF_URL);
+        (void)tw_write(STORE_REPOS, def, (size_t)dl, 0644);
+        free(buf); buf = NULL; len = 0;
+    }
+    if(readfile(STORE_REPOS, &buf, &len) == 0 && len > 0){
+        char *copy = strdup(buf), *save = NULL, *line;
+        for(line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+            char *p1 = strchr(line, '|');
+            char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+            char *u;
+            if(!p1 || !p2) continue;
+            u = p2 + 1;
+            if(!strcmp(action, "remove") && !strcmp(u, url)){ found = 1; continue; }
+            if(!strcmp(action, "toggle") && !strcmp(u, url)){ line[0] = (line[0] == '1') ? '0' : '1'; found = 1; }
+            o += (size_t)snprintf(out+o, sizeof out-o, "%s%s", first ? "" : "\n", line);
+            first = 0;
+        }
+        free(copy);
+    }
+    if(!strcmp(action, "add")){
+        if(!name[0]) snprintf(name, sizeof name, "Repo");
+        o += (size_t)snprintf(out+o, sizeof out-o, "%s1|%s|%s", first ? "" : "\n", name, url);
+        first = 0;
+        found = 1;
+    }
+    if(o > sizeof out - 1) o = sizeof out - 1;
+    out[o] = 0;
+    if(found) (void)tw_write(STORE_REPOS, out, o, 0644);
+    free(buf);
+    store_repos_json(c);
+}
+
+/* Upload binario do pacote (JS fetch do repo -> POST /api/store/package/<id>).
+ * Grava em /tmp/miragem/store/packages/<id>.zip (limite 32 MB). */
+static void api_store_package(int c, const char *req, ssize_t n, const char *method, const char *id){
+    char dest[512], idbuf[80], resp[512], buf[8192];
+    const char *sep;
+    size_t hdrlen, have, total = 0;
+    long clen;
+    int fd;
+    if(strcmp(method, "POST")){ send_json(c, "{\"ok\":false,\"msg\":\"use POST\"}"); return; }
+    if(!tw_valid_id(id)){
+        send_json(c, "{\"ok\":false,\"msg\":\"id invalido\"}");
+        return;
+    }
+    snprintf(idbuf, sizeof idbuf, "%s", id);
+    sep = strstr(req, "\r\n\r\n");
+    clen = tw_content_length(req);
+    if(!sep || clen <= 0 || clen > 32 * 1024 * 1024){
+        send_json(c, "{\"ok\":false,\"msg\":\"corpo invalido (Content-Length 1..32MB)\"}");
+        return;
+    }
+    hdrlen = (size_t)(sep + 4 - req);
+    have = (n > (ssize_t)hdrlen) ? (size_t)(n - hdrlen) : 0;
+    if(have > (size_t)clen) have = (size_t)clen;
+    (void)run("/bin/mkdir -p " STORE_PKGS);
+    snprintf(dest, sizeof dest, "%s/%s.zip", STORE_PKGS, idbuf);
+    fd = open(dest, O_WRONLY|O_CREAT|O_TRUNC, 0644);
+    if(fd < 0){
+        send_json(c, "{\"ok\":false,\"msg\":\"nao consegui criar arquivo do pacote\"}");
+        return;
+    }
+    if(have > 0){
+        ssize_t w = write(fd, req + hdrlen, have);
+        if(w < 0 || (size_t)w != have){ close(fd); unlink(dest); send_json(c, "{\"ok\":false,\"msg\":\"falha ao gravar pacote\"}"); return; }
+        total = have;
+    }
+    while(total < (size_t)clen){
+        size_t want = (size_t)clen - total;
+        ssize_t r;
+        if(want > sizeof buf) want = sizeof buf;
+        r = recv(c, buf, want, 0);
+        if(r <= 0) break;
+        {
+            ssize_t w = write(fd, buf, (size_t)r);
+            if(w < 0 || w != r) break;
+            total += (size_t)r;
+        }
+    }
+    close(fd);
+    if(total != (size_t)clen){
+        unlink(dest);
+        send_json(c, "{\"ok\":false,\"msg\":\"upload incompleto\"}");
+        return;
+    }
+    snprintf(resp, sizeof resp,
+        "{\"ok\":true,\"id\":\"%s\",\"bytes\":%lu,\"path\":\"%s\"}",
+        idbuf, (unsigned long)total, dest);
+    send_json(c, resp);
+}
+
+static void api_apps(int c){
+    char out[8192], sjs[16384], sljs[12288], body[32768];
+    int helper = access(APPS_SH, X_OK) == 0;
+    int rc1 = -1, rc2 = -1;
+    if(!helper){
+        send_json(c, "{\"ok\":false,\"helper\":false,"
+                     "\"msg\":\"apps.sh ausente (rode install_manager.sh)\","
+                     "\"status\":{},\"slots\":[]}");
+        return;
+    }
+    {
+        char *argv_s[] = { (char *)APPS_SH, "status", NULL };
+        rc1 = exec_capture(argv_s, out, sizeof out, 30000);
+    }
+    status_to_json(out, rc1, sjs, sizeof sjs);
+    {
+        char *argv_l[] = { (char *)APPS_SH, "list-slots", NULL };
+        rc2 = exec_capture(argv_l, out, sizeof out, 15000);
+    }
+    slots_to_json(out, sljs, sizeof sljs);
+    snprintf(body, sizeof body,
+        "{\"ok\":true,\"helper\":true,\"status_rc\":%d,\"slots_rc\":%d,"
+        "\"status\":%s,\"slots\":%s}",
+        rc1, rc2, sjs, sljs);
+    send_json(c, body);
+}
+
+static void api_apps_slots(int c){
+    char out[8192], sljs[12288], resp[16384];
+    char *argv_l[] = { (char *)APPS_SH, "list-slots", NULL };
+    int rc;
+    if(access(APPS_SH, X_OK) != 0){
+        send_json(c, "{\"ok\":false,\"helper\":false,"
+                     "\"msg\":\"apps.sh ausente (rode install_manager.sh)\",\"slots\":[]}");
+        return;
+    }
+    rc = exec_capture(argv_l, out, sizeof out, 15000);
+    slots_to_json(out, sljs, sizeof sljs);
+    snprintf(resp, sizeof resp, "{\"ok\":%s,\"rc\":%d,\"slots\":%s}",
+             rc == 0 ? "true" : "false", rc, sljs);
+    send_json(c, resp);
+}
+
+static void api_apps_action(int c, const char *op, const char *id,
+                            const char *method, const char *query,
+                            const char *body){
+    char slot[64] = "", idbuf[64], eid[132], eslot[132], out[16384];
+    char eout[34000], resp[36000];
+    char *argv[5];
+    int rc;
+    if(strcmp(method, "POST")){
+        send_json(c, "{\"ok\":false,\"msg\":\"use POST\"}");
+        return;
+    }
+    if(!tw_valid_id(id)){
+        send_json(c, "{\"ok\":false,\"msg\":\"id invalido\"}");
+        return;
+    }
+    snprintf(idbuf, sizeof idbuf, "%s", id);
+    if(query && *query) (void)tw_form_get(query, "slot", slot, sizeof slot);
+    if(!slot[0] && body && *body) (void)tw_form_get(body, "slot", slot, sizeof slot);
+    if(slot[0] && !valid_slot(slot)){
+        send_json(c, "{\"ok\":false,\"msg\":\"slot invalido\"}");
+        return;
+    }
+    if(access(APPS_SH, X_OK) != 0){
+        send_json(c, "{\"ok\":false,\"msg\":\"apps.sh ausente (rode install_manager.sh)\"}");
+        return;
+    }
+    argv[0] = (char *)APPS_SH;
+    argv[1] = (char *)op;
+    argv[2] = idbuf;
+    if(!strcmp(op, "install") && slot[0]){
+        argv[3] = slot;
+        argv[4] = NULL;
+    } else {
+        argv[3] = NULL;
+        argv[4] = NULL;
+    }
+    {
+        char upkg[512];
+        snprintf(upkg, sizeof upkg, "%s/%s.zip", STORE_PKGS, idbuf);
+        if(!strcmp(op, "install") && access(upkg, R_OK) == 0) setenv("MIRAGEM_APP_PACKAGE", upkg, 1);
+        else unsetenv("MIRAGEM_APP_PACKAGE");
+    }
+    rc = exec_capture(argv, out, sizeof out, 180000);
+    unsetenv("MIRAGEM_APP_PACKAGE");
+    jstr(eid, sizeof eid, idbuf);
+    jstr(eslot, sizeof eslot, slot);
+    jtext(eout, sizeof eout, out, strlen(out));
+    snprintf(resp, sizeof resp,
+        "{\"ok\":%s,\"id\":\"%s\",\"kind\":\"%s\",\"slot\":\"%s\",\"rc\":%d,\"output\":\"%s\"}",
+        rc == 0 ? "true" : "false", eid, op, eslot, rc, eout);
+    send_json(c, resp);
+}
+
 static long tw_content_length(const char *req){
     const char *p = req;
     while((p = strchr(p, '\n'))){
@@ -1794,11 +2254,47 @@ static void handle(int c){
     req[n] = 0;
     char method[8] = "", target[1024] = "";
     sscanf(req, "%7s %1023s", method, target);
-    char *q = strchr(target, '?'); if(q) *q = 0;
+    char *q = strchr(target, '?');
+    char *query = NULL;
+    if(q){ *q = 0; query = q + 1; }
 
     /* API */
     if(!strncmp(target, "/api/", 5)){
         const char *a = target + 5;
+        if(!strcmp(a, "store")) { api_store(c); close(c); return; }
+        if(!strcmp(a, "store/repos")) {
+            size_t blen = 0;
+            char *body = NULL;
+            if(!strcmp(method, "POST")) body = read_http_body(c, req, n, &blen);
+            api_store_repos(c, method, body);
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
+        if(!strncmp(a, "store/package/", 14)) {
+            api_store_package(c, req, n, method, a + 14);
+            close(c); return;
+        }
+        if(!strcmp(a, "apps")) { api_apps(c); close(c); return; }
+        if(!strcmp(a, "apps/slots")) { api_apps_slots(c); close(c); return; }
+        if(!strncmp(a, "apps/install/", 13)){
+            size_t blen = 0;
+            char *body = NULL;
+            if(!strcmp(method, "POST")) body = read_http_body(c, req, n, &blen);
+            api_apps_action(c, "install", a + 13, method, query, body);
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
+        if(!strncmp(a, "apps/remove/", 12)){
+            size_t blen = 0;
+            char *body = NULL;
+            if(!strcmp(method, "POST")) body = read_http_body(c, req, n, &blen);
+            api_apps_action(c, "remove", a + 12, method, query, body);
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
         if(!strcmp(a, "sysinfo")) { api_sysinfo(c); close(c); return; }
         if(!strcmp(a, "diag"))    { api_diag(c); close(c); return; }
         if(!strcmp(a, "logs"))    { api_logs(c); close(c); return; }

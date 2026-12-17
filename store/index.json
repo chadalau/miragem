@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "name": "Miragem Store",
+  "description": "Loja de apps customizados do Miragem para a TV (instalados via gerenciador/apps.sh).",
+  "updated": "2026-12-17",
+  "apps": [
+    {
+      "id": "miragem",
+      "name": "Miragem NDK",
+      "description": "Miragem como app nativo NDK (roNDK/SdkLauncher): status, loja e controle no proprio canal, com renderizador DirectFB e input Roku.",
+      "version": "0.1.0",
+      "kind": "ndk",
+      "package": "miragem-ndk.zip",
+      "url": "packages/miragem-ndk.zip",
+      "target": "auto",
+      "target_hint": "multi-plugin: adiciona como app novo em slot seguro (ex. 696778 -> 696778mir) sem substituir apps existentes; outro slot pode ser escolhido no seletor",
+      "entry": "bin/miragem_ndk",
+      "author": "Miragem",
+      "experimental": true,
+      "requires_root": true
+    }
+  ],
+  "notes": "YouTube: use o app Playlet ja instalado na TV (693751, 0.47.2); nao ha app ad-free proprio no Miragem (sem patch DRM/ELF)."
+}

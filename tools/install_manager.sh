@@ -12,6 +12,14 @@ TV="${ROKU_HOST:?defina ROKU_HOST com o IP da TV}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 TARGET="${ROKU_TARGET:-h536x-15.0.4.5537}"
+BOOTSTRAP=0
+for _a in "$@"; do
+    case "$_a" in --bootstrap) BOOTSTRAP=1;; esac
+done
+case "${MIRAGEM_BOOTSTRAP:-0}" in 1|true|yes|on) BOOTSTRAP=1;; esac
+[ "${MIRAGEM_NO_BOOTSTRAP:-0}" = "1" ] && BOOTSTRAP=0
+PLUGIN_POC="${MIRAGEM_PLUGIN_POC:-/home/teogabriel/roku-2/roku/analysis/plugin-poc}"
+NATIVE_POC="${MIRAGEM_NATIVE_POC:-/home/teogabriel/roku-2/roku/analysis/native-poc}"
 MG="$HERE/miragemd.arm"
 SR="$REPO/payload/$TARGET/srpatch"
 MQFD="$HERE/mqfd.arm"
@@ -35,7 +43,7 @@ python3 "$HERE/tvcmd.py" "/tmp/ra6 bind 2323 >/dev/null 2>&1 &" >/dev/null 2>&1 
 sleep 1
 
 # 2) envia os binarios (o diretorio precisa existir antes do tvput)
-python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www" >/dev/null 2>&1 || true
+python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || true
 python3 "$HERE/tvput.py" /tmp/miragemd "$MG" || { echo "ERRO: envio do miragemd"; exit 1; }
 python3 "$HERE/tvput.py" /tmp/miragem/www/index.html "$REPO/app/manager.html" || { echo "ERRO: envio do manager.html"; exit 1; }
 python3 "$HERE/tvput.py" /tmp/srpatch "$SR" || { echo "ERRO: envio do srpatch"; exit 1; }
@@ -45,6 +53,46 @@ python3 "$HERE/tvput.py" /tmp/miragem/zipapp_apply.sh "$ZSH" || { echo "ERRO: en
 python3 "$HERE/tvput.py" /tmp/miragem/dlna_apply.sh "$DSH" || { echo "ERRO: envio do dlna_apply.sh"; exit 1; }
 python3 "$HERE/tvput.py" /tmp/miragem/fbserve "$FB" || { echo "ERRO: envio do fbserve"; exit 1; }
 [ -f "$KJ" ] && python3 "$HERE/tvput.py" /tmp/miragem/kernels.json "$KJ" || true
+
+# 2b) Loja/Apps: scripts, helpers ARM, indice e pacotes locais (se existirem)
+APPS_SH="$HERE/apps.sh"
+BOOT_SH="$HERE/miragem_bootstrap.sh"
+STORE_IDX="$REPO/store/index.json"
+if [ -f "$APPS_SH" ]; then
+    python3 "$HERE/tvput.py" /tmp/miragem/apps.sh "$APPS_SH" || { echo "ERRO: envio do apps.sh"; exit 1; }
+fi
+if [ -f "$BOOT_SH" ]; then
+    python3 "$HERE/tvput.py" /tmp/miragem/miragem_bootstrap.sh "$BOOT_SH" || { echo "ERRO: envio do miragem_bootstrap.sh"; exit 1; }
+fi
+if [ -f "$STORE_IDX" ]; then
+    python3 "$HERE/tvput.py" /tmp/miragem/store/index.json "$STORE_IDX" || { echo "ERRO: envio do store/index.json"; exit 1; }
+fi
+put_opt() { # $1=remote $2=local
+    [ -f "$2" ] || return 0
+    python3 "$HERE/tvput.py" "$1" "$2" >/dev/null || echo "aviso: falha ao enviar $2"
+}
+for _n in patchtool pluglist attrdump; do
+    put_opt "/tmp/miragem/bin/$_n" "$PLUGIN_POC/$_n"
+done
+for _n in procwrite ptraceput; do
+    put_opt "/tmp/miragem/bin/$_n" "$NATIVE_POC/tools/$_n"
+done
+if [ -d "$REPO/store/packages" ]; then
+    for _f in "$REPO"/store/packages/*.zip; do
+        [ -f "$_f" ] || continue
+        put_opt "/tmp/miragem/store/packages/${_f##*/}" "$_f"
+    done
+fi
+for _pair in \
+    "miragem-ndk.zip:$REPO/apps/miragem-ndk/dist/miragem-ndk.zip" \
+    "miragem-roku.zip:$REPO/apps/miragem-roku/dist/miragem-roku.zip" \
+    "doom_dev.zip:$REPO/apps/doom-ndk/doom_dev.zip"; do
+    _name="${_pair%%:*}"
+    _file="${_pair#*:}"
+    if [ -f "$_file" ] && [ ! -f "$REPO/store/packages/$_name" ]; then
+        put_opt "/tmp/miragem/store/packages/$_name" "$_file"
+    fi
+done
 TENV="$(mktemp)"
 python3 - "$KJ" "$TARGET" > "$TENV" <<'PYEOF'
 import json, sys
@@ -73,13 +121,24 @@ rm -f "$TENV"
 # 3) instala, persiste em /nvram, reinicia o miragemd
 python3 "$HERE/tvcmd.py" '
 set -e
-mkdir -p /tmp/miragem /tmp/miragem/zipapp/backup /tmp/miragem/dlna /nvram/miragem
+mkdir -p /tmp/miragem /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin
 cp /tmp/srpatch /nvram/miragem/srpatch
 cp /tmp/srpatch /tmp/miragem/srpatch
 cp /tmp/miragemd /tmp/miragem/miragemd
 chmod 755 /tmp/miragem/miragemd /tmp/srpatch /nvram/miragem/srpatch
 chmod 644 /tmp/miragem/target.env /tmp/miragem/kernels.json 2>/dev/null
 chmod 755 /tmp/miragem/mqfd /tmp/miragem/ecp /tmp/miragem/zipapp_apply.sh /tmp/miragem/dlna_apply.sh /tmp/miragem/fbserve
+[ -f /tmp/miragem/apps.sh ] && { cp -f /tmp/miragem/apps.sh /nvram/miragem/apps.sh; chmod 755 /tmp/miragem/apps.sh /nvram/miragem/apps.sh; }
+[ -f /tmp/miragem/miragem_bootstrap.sh ] && { cp -f /tmp/miragem/miragem_bootstrap.sh /nvram/miragem/miragem_bootstrap.sh; chmod 755 /tmp/miragem/miragem_bootstrap.sh /nvram/miragem/miragem_bootstrap.sh; }
+[ -f /tmp/miragem/store/index.json ] && { cp -f /tmp/miragem/store/index.json /nvram/miragem/store/index.json; chmod 644 /tmp/miragem/store/index.json /nvram/miragem/store/index.json; }
+for n in patchtool pluglist attrdump procwrite ptraceput; do
+  if [ -f /tmp/miragem/bin/$n ]; then cp -f /tmp/miragem/bin/$n /nvram/miragem/bin/$n; chmod 755 /nvram/miragem/bin/$n; fi
+done
+for z in /tmp/miragem/store/packages/*.zip; do
+  [ -f "$z" ] || continue
+  cp -f "$z" /nvram/miragem/store/packages/ 2>/dev/null || true
+  chmod 644 "/nvram/miragem/store/packages/${z##*/}" 2>/dev/null || true
+done
 for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); [ "$c" = "miragemd" ] && kill ${p#/proc/} 2>/dev/null; done
 sleep 1
 nohup /tmp/miragem/miragemd -a 0.0.0.0 -p 8090 -d /tmp/miragem/www >/tmp/miragem/miragemd.log 2>&1 &
@@ -91,4 +150,12 @@ ls -l /tmp/miragem/miragemd /tmp/srpatch /tmp/miragem/target.env /tmp/miragem/ke
 # 4) relay ECP no PC (o ECP da TV recusa loopback; o helper da TV usa este
 #    relay quando o launch local retorna 403)
 ROKU_HOST="$TV" bash "$HERE/zipapp.sh" relay-bg || echo "aviso: relay ECP nao configurado (launch local pode dar 403)"
+
+# 5) bootstrap opcional (MIRAGEM_BOOTSTRAP=1 ou --bootstrap): superroot +
+#    manager + apps do registro. Nao roda por padrao para manter o fluxo antigo.
+if [ "$BOOTSTRAP" = "1" ] && [ -f "$BOOT_SH" ]; then
+    echo "== bootstrap automatico (superroot + apps)"
+    ROKU_HOST="$TV" ROKU_TARGET="$TARGET" MIRAGEM_REPO="$REPO" MIRAGEM_NO_BOOTSTRAP=1 \
+        bash "$BOOT_SH" || echo "aviso: miragem_bootstrap.sh retornou $?"
+fi
 echo "PRONTO: gerenciador na 127.0.0.1:8090 e srpatch persistido em /nvram/miragem"

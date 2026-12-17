@@ -49,6 +49,8 @@ dist/
 # exceto firmware da Roku
 !payload/
 !payload/**
+!store/packages/
+!store/packages/*.zip
 payload/**/*.pkg
 payload/**/*.jwt
 payload/**/update.roku

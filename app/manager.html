@@ -133,7 +133,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       <div class="nav active" data-view="home"><span class="ic">◇</span> <span data-i18n="nav_home">Início</span></div>
       <div class="nav" data-view="services"><span class="ic">⚙</span> <span data-i18n="nav_services">Serviços</span></div>
       <div class="nav" data-view="apps"><span class="ic">▤</span> <span data-i18n="nav_apps">Aplicativos</span></div>
-      <div class="nav" data-view="tweaks"><span class="ic">✦</span> <span data-i18n="nav_tweaks">Tweaks</span></div>
+      <div class="nav" data-view="store"><span class="ic">✦</span> <span data-i18n="nav_store">Loja</span></div>
       <div class="nav" data-view="system"><span class="ic">▣</span> <span data-i18n="nav_system">Sistema</span></div>
       <div class="nav" data-view="about"><span class="ic">○</span> <span data-i18n="nav_about">Ajustes</span></div>
     </nav>
@@ -170,13 +170,39 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         <div class="rows" id="apps"></div>
       </section>
 
-      <section class="view" data-view="tweaks">
-        <p class="eyebrow" data-i18n="tw_eyebrow">Tweaks</p>
-        <h1 data-i18n="tw_title">Tweaks</h1>
-        <p class="sub" data-i18n="tw_sub">Repositórios de tweaks. Instale por sua conta e risco.</p>
-        <div class="rows" id="tw-repos-bar"></div>
-        <div class="rows" id="tw-list"></div>
-        <p class="hint" id="tw-state">—</p>
+      <section class="view" data-view="store">
+        <p class="eyebrow" data-i18n="store_eyebrow">Loja</p>
+        <h1 data-i18n="store_title">Loja de apps</h1>
+        <p class="sub" data-i18n="store_sub">Repositórios de apps (index.json). Escolha um app alvo/slot para substituir quando necessário.</p>
+        <p class="eyebrow" data-i18n="store_repos_eyebrow">Repositórios da loja</p>
+        <div class="rows" id="store-repos"></div>
+        <div class="rows">
+          <div class="row">
+            <div class="rc">
+              <div class="rt" data-i18n="store_add_repo">Adicionar repositório</div>
+              <div class="rs" data-i18n="store_add_sub">URL do index.json da loja (https ou http local)</div>
+            </div>
+            <input class="inp" id="store-repo-name" placeholder="Nome" style="min-width:110px">
+            <input class="inp" id="store-repo-url" placeholder="https://.../index.json" style="min-width:250px">
+            <button class="btn" id="b-store-repo-add" data-i18n="store_repo_add">Adicionar</button>
+          </div>
+        </div>
+        <div class="rows">
+          <div class="row">
+            <div class="rc">
+              <div class="rt" data-i18n="store_target_title">Aplicativo alvo / substituir slot</div>
+              <div class="rs" data-i18n="store_target_sub">Usado ao instalar ou trocar um app. Inclui apps ocultos na Home.</div>
+            </div>
+            <select class="inp" id="store-slot" style="min-width:210px"></select>
+            <button class="btn" id="b-store-refresh" data-i18n="store_refresh">Atualizar</button>
+          </div>
+        </div>
+        <div class="rows" id="store-list"></div>
+        <p class="eyebrow" style="margin-top:10px" data-i18n="store_installed_eyebrow">Apps instalados / personalizados</p>
+        <div class="rows" id="store-installed"></div>
+        <pre class="logs" id="store-out" style="display:none"></pre>
+        <p class="hint" data-i18n="store_warn">Só adicione repositórios confiáveis: apps rodam como root na TV.</p>
+        <p class="hint" id="store-state">—</p>
       </section>
 
       <section class="view" data-view="system">
@@ -270,16 +296,6 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         </div>
         <p class="hint" data-i18n="sc_hint">No PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 para metade da banda.</p>
         <p class="hint" data-i18n="za_hint">Só slots ZIP/FUSE já lançáveis (ex.: 2213). Precisa de root/superroot; o kill é seletivo (um SdkLauncher) e o cache volta no restore.</p>
-        <p class="eyebrow" style="margin-top:18px" data-i18n="tw_repos_eyebrow">Repositórios de tweaks</p>
-        <div class="rows" id="tw-repos"></div>
-        <div class="rows">
-          <div class="row"><div class="rc"><div class="rt" data-i18n="tw_add_title">Adicionar repositório</div><div class="rs" data-i18n="tw_add_sub">URL do index.json (https ou http local)</div></div>
-            <input class="inp" id="tw-name" placeholder="nome" style="max-width:120px">
-            <input class="inp" id="tw-url" placeholder="https://.../index.json" style="min-width:240px">
-            <button class="btn" id="b-tw-add" data-i18n="tw_add_btn">Adicionar</button>
-          </div>
-        </div>
-        <p class="hint" data-i18n="tw_warn">Tweaks rodam como root. Só adicione repositórios confiáveis.</p>
         <p class="hint" data-i18n="about_hint">Miragem v1 · pesquisa no próprio aparelho</p>
       </section>
     </main>
@@ -295,37 +311,57 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   var $ = function(s){ return document.querySelector(s); };
   var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var API = '';
-  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null, tweaksRepos:[], tweaks:[], tweakInstalled:{}, tweaksLoaded:false,
-             sysTab:'dash', sysinfo:null, diag:null, logs:null, logId:null, tweakCats:{} };
+  var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null,
+             store:null, storeApps:[], storeMeta:null, storeLoaded:false, storeLoading:false, storeBusy:false,
+             storeRepos:null, storeReposBusy:false, storeOffline:false, storeMsg:'', storeLastOut:'', appSlots:[], appInstalled:{}, appStatus:null,
+             appHelper:null, appMsg:'',
+             sysTab:'dash', sysinfo:null, diag:null, logs:null, logId:null };
   var lang = 'pt';
   try{ lang = localStorage.getItem('miragem.lang') || 'pt'; }catch(e){}
 
   var STR = {
     pt: {
-      nav_home:"Início", nav_services:"Serviços", nav_apps:"Aplicativos", nav_tweaks:"Tweaks", nav_about:"Ajustes",
+      nav_home:"Início", nav_services:"Serviços", nav_apps:"Aplicativos", nav_store:"Loja", nav_about:"Ajustes",
       nav_system:"Sistema", sys_title:"Sistema",
       sys_sub:"Monitoramento, controle remoto, diagnóstico e logs do serviço local.",
       sys_dash:"Dashboard", sys_ctrl:"Controle", sys_diag:"Diagnóstico", sys_logs:"Logs",
       sys_refresh:"Atualizar", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Modelo",
       sys_app:"App (pid)", sys_mem:"Memória", sys_disk_tmp:"/tmp livre", sys_disk_nvram:"/nvram livre",
       sys_temp:"Temperatura", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
-      sys_update:"Update bloqueado", sys_tweaks:"Tweaks instalados", sys_yes:"SIM", sys_no:"NÃO",
+      sys_update:"Update bloqueado", sys_apps:"Apps instalados", sys_yes:"SIM", sys_no:"NÃO",
       ctrl_home:"Home", ctrl_back:"Voltar", ctrl_up:"Cima", ctrl_down:"Baixo", ctrl_left:"Esquerda",
       ctrl_right:"Direita", ctrl_ok:"OK", ctrl_play:"Play/Pause", ctrl_power:"Power",
       ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Mudo", ctrl_reload:"Recarregar Home",
       ctrl_query:"Consultar app ativo", ctrl_appid:"ID do app", ctrl_launch:"Abrir app",
       diag_run:"Rodar diagnóstico", diag_summary:"Resumo", logs_pick:"Escolha um log",
-      logs_refresh:"Atualizar", tw_cat_general:"Geral",
-      tw_eyebrow:"Tweaks", tw_title:"Tweaks", tw_sub:"Repositórios de tweaks. Instale por sua conta e risco.",
-      tw_repos_eyebrow:"Repositórios de tweaks", tw_add_title:"Adicionar repositório",
-      tw_add_sub:"URL do index.json (https ou http local)", tw_add_btn:"Adicionar",
-      tw_warn:"Tweaks rodam como root. Só adicione repositórios confiáveis.",
-      tw_empty:"Nenhum tweak encontrado.", tw_loading:"carregando repositórios…",
-      tw_install:"Instalar", tw_remove:"Remover", tw_installed:"instalado",
-      tw_experimental:"experimental", tw_fail:"falhou", tw_done:"concluído",
-      tw_repo_fail:"repositório indisponível", tw_need_url:"informe a URL do index.json",
-      tw_added:"repositório adicionado", tw_removed:"repositório removido",
-      tw_confirm:"Executar este tweak como root?", tw_refresh:"Atualizar",
+      logs_refresh:"Atualizar", op_fail:"falhou",
+      store_eyebrow:"Loja", store_title:"Loja de apps",
+      store_sub:"Repositórios de apps (index.json). Escolha um app alvo/slot para substituir quando necessário.",
+      store_repos_eyebrow:"Repositórios da loja",
+      store_add_repo:"Adicionar repositório", store_add_sub:"URL do index.json da loja (https ou http local)",
+      store_repo_name:"Nome", store_repo_url:"https://.../index.json",
+      store_repo_add:"Adicionar", store_repo_remove:"Remover", store_repo_enable:"Ligar", store_repo_disable:"Desligar",
+      store_repo_empty:"Nenhum repositório configurado.", store_repo_need_url:"informe uma URL http(s) do index.json",
+      store_repo_added:"repositório adicionado", store_repo_removed:"repositório removido", store_repo_fail:"repositório indisponível",
+      store_pkg_uploading:"baixando/instalando pacote do repositório…", store_pkg_fail:"falha ao baixar o pacote do repositório",
+      store_warn:"Só adicione repositórios confiáveis: apps rodam como root na TV.",
+      store_target_title:"Aplicativo alvo / substituir slot",
+      store_target_sub:"Usado ao instalar ou trocar um app. Inclui apps ocultos na Home.",
+      store_slot_auto:"Automático (padrão do app)", store_hidden:"oculto",
+      store_refresh:"Atualizar", store_loading:"carregando a loja…",
+      store_empty:"Nenhum app nos repositórios/catálogo da loja.",
+      store_missing:"nenhum repositório respondeu e catálogo local ausente (/tmp/miragem/store/index.json)",
+      store_offline:"gerenciador offline · não foi possível carregar a loja",
+      store_installed_eyebrow:"Apps instalados / personalizados",
+      store_no_installed:"nenhum app customizado instalado",
+      store_available:"disponível", store_installed:"instalado", store_experimental:"experimental",
+      store_install:"Instalar", store_remove:"Remover / restaurar",
+      store_installing:"instalando app…", store_removing:"removendo app e restaurando…",
+      store_installed_ok:"app instalado", store_removed_ok:"app removido / restaurado",
+      store_fail:"falha na loja",
+      store_helper_missing:"apps.sh ausente na TV (rode install_manager.sh)",
+      store_summary:"{apps} app(s) · {installed} instalado(s) · {slots} slot(s)",
+      store_catalog:"{name} · atualizado {updated}",
       home_eyebrow:"Miragem · gerenciador", home_title:"Sua TV, outras possibilidades.",
       home_sub:"Root, shell e modo desenvolvedor em um só lugar. Use as setas e OK no controle.",
       k_root:"Root", k_shell:"Shell", k_dev:"Modo dev", dev_channels:"instalador de canais",
@@ -380,20 +416,47 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       sc_hint:"No PC: ROKU_HOST=IP bash tools/screen.sh · --control para teclado · SCREEN_BPP=16 para metade da banda."
     },
     en: {
-      nav_home:"Home", nav_services:"Services", nav_apps:"Apps", nav_about:"Settings",
+      nav_home:"Home", nav_services:"Services", nav_apps:"Apps", nav_store:"Store", nav_about:"Settings",
       nav_system:"System", sys_title:"System",
       sys_sub:"Monitoring, remote control, diagnostics and logs for the local service.",
       sys_dash:"Dashboard", sys_ctrl:"Control", sys_diag:"Diagnostics", sys_logs:"Logs",
       sys_refresh:"Refresh", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Model",
       sys_app:"App (pid)", sys_mem:"Memory", sys_disk_tmp:"/tmp free", sys_disk_nvram:"/nvram free",
       sys_temp:"Temperature", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
-      sys_update:"Update blocked", sys_tweaks:"Tweaks installed", sys_yes:"YES", sys_no:"NO",
+      sys_update:"Update blocked", sys_apps:"Installed apps", sys_yes:"YES", sys_no:"NO",
       ctrl_home:"Home", ctrl_back:"Back", ctrl_up:"Up", ctrl_down:"Down", ctrl_left:"Left",
       ctrl_right:"Right", ctrl_ok:"OK", ctrl_play:"Play/Pause", ctrl_power:"Power",
       ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Mute", ctrl_reload:"Reload Home",
       ctrl_query:"Query active app", ctrl_appid:"App ID", ctrl_launch:"Launch app",
       diag_run:"Run diagnostics", diag_summary:"Summary", logs_pick:"Pick a log",
-      logs_refresh:"Refresh", tw_cat_general:"General",
+      logs_refresh:"Refresh", op_fail:"failed",
+      store_eyebrow:"Store", store_title:"App store",
+      store_sub:"App repositories (index.json). Pick a target app/slot to replace when needed.",
+      store_repos_eyebrow:"Store repositories",
+      store_add_repo:"Add repository", store_add_sub:"Store index.json URL (https or local http)",
+      store_repo_name:"Name", store_repo_url:"https://.../index.json",
+      store_repo_add:"Add", store_repo_remove:"Remove", store_repo_enable:"Enable", store_repo_disable:"Disable",
+      store_repo_empty:"No repository configured.", store_repo_need_url:"enter an http(s) index.json URL",
+      store_repo_added:"repository added", store_repo_removed:"repository removed", store_repo_fail:"repository unavailable",
+      store_pkg_uploading:"downloading/installing package from repository…", store_pkg_fail:"failed to download package from repository",
+      store_warn:"Only add trusted repositories: apps run as root on the TV.",
+      store_target_title:"Target app / replace slot",
+      store_target_sub:"Used when installing or swapping an app. Includes apps hidden from Home.",
+      store_slot_auto:"Automatic (app default)", store_hidden:"hidden",
+      store_refresh:"Refresh", store_loading:"loading store…",
+      store_empty:"No apps in the repositories/store catalog.",
+      store_missing:"no repository answered and local catalog missing (/tmp/miragem/store/index.json)",
+      store_offline:"manager offline · could not load the store",
+      store_installed_eyebrow:"Installed / custom apps",
+      store_no_installed:"no custom app installed",
+      store_available:"available", store_installed:"installed", store_experimental:"experimental",
+      store_install:"Install", store_remove:"Remove / restore",
+      store_installing:"installing app…", store_removing:"removing app and restoring…",
+      store_installed_ok:"app installed", store_removed_ok:"app removed / restored",
+      store_fail:"store failed",
+      store_helper_missing:"apps.sh missing on the TV (run install_manager.sh)",
+      store_summary:"{apps} app(s) · {installed} installed · {slots} slot(s)",
+      store_catalog:"{name} · updated {updated}",
       home_eyebrow:"Miragem · manager", home_title:"Your TV, other possibilities.",
       home_sub:"Root, shell and developer mode in one place. Use the arrows and OK on the remote.",
       k_root:"Root", k_shell:"Shell", k_dev:"Dev mode", dev_channels:"channel installer",
@@ -446,20 +509,47 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       sc_hint:"On the PC: ROKU_HOST=IP bash tools/screen.sh · --control for keyboard · SCREEN_BPP=16 halves bandwidth."
     },
     es: {
-      nav_home:"Inicio", nav_services:"Servicios", nav_apps:"Aplicaciones", nav_about:"Ajustes",
+      nav_home:"Inicio", nav_services:"Servicios", nav_apps:"Aplicaciones", nav_store:"Tienda", nav_about:"Ajustes",
       nav_system:"Sistema", sys_title:"Sistema",
       sys_sub:"Monitoreo, control remoto, diagnóstico y logs del servicio local.",
       sys_dash:"Dashboard", sys_ctrl:"Control", sys_diag:"Diagnóstico", sys_logs:"Logs",
       sys_refresh:"Actualizar", sys_uptime:"Uptime", sys_firmware:"Firmware", sys_model:"Modelo",
       sys_app:"App (pid)", sys_mem:"Memoria", sys_disk_tmp:"/tmp libre", sys_disk_nvram:"/nvram libre",
       sys_temp:"Temperatura", sys_root:"Root", sys_superroot:"Superroot", sys_dns:"DNS",
-      sys_update:"Update bloqueado", sys_tweaks:"Tweaks instalados", sys_yes:"SÍ", sys_no:"NO",
+      sys_update:"Update bloqueado", sys_apps:"Apps instaladas", sys_yes:"SÍ", sys_no:"NO",
       ctrl_home:"Home", ctrl_back:"Volver", ctrl_up:"Arriba", ctrl_down:"Abajo", ctrl_left:"Izquierda",
       ctrl_right:"Derecha", ctrl_ok:"OK", ctrl_play:"Play/Pausa", ctrl_power:"Power",
       ctrl_volup:"Vol+", ctrl_voldown:"Vol-", ctrl_mute:"Silencio", ctrl_reload:"Recargar Home",
       ctrl_query:"Consultar app activa", ctrl_appid:"ID de la app", ctrl_launch:"Abrir app",
       diag_run:"Ejecutar diagnóstico", diag_summary:"Resumen", logs_pick:"Elige un log",
-      logs_refresh:"Actualizar", tw_cat_general:"General",
+      logs_refresh:"Actualizar", op_fail:"falló",
+      store_eyebrow:"Tienda", store_title:"Tienda de apps",
+      store_sub:"Repositorios de apps (index.json). Elige una app/slot objetivo para reemplazar cuando sea necesario.",
+      store_repos_eyebrow:"Repositorios de la tienda",
+      store_add_repo:"Añadir repositorio", store_add_sub:"URL del index.json de la tienda (https o http local)",
+      store_repo_name:"Nombre", store_repo_url:"https://.../index.json",
+      store_repo_add:"Añadir", store_repo_remove:"Quitar", store_repo_enable:"Activar", store_repo_disable:"Desactivar",
+      store_repo_empty:"Ningún repositorio configurado.", store_repo_need_url:"indica una URL http(s) del index.json",
+      store_repo_added:"repositorio añadido", store_repo_removed:"repositorio quitado", store_repo_fail:"repositorio no disponible",
+      store_pkg_uploading:"descargando/instalando paquete del repositorio…", store_pkg_fail:"fallo al descargar el paquete del repositorio",
+      store_warn:"Añade solo repositorios confiables: las apps corren como root en la TV.",
+      store_target_title:"App objetivo / reemplazar slot",
+      store_target_sub:"Se usa al instalar o cambiar una app. Incluye apps ocultas en Inicio.",
+      store_slot_auto:"Automático (predeterminado de la app)", store_hidden:"oculta",
+      store_refresh:"Actualizar", store_loading:"cargando tienda…",
+      store_empty:"No hay apps en los repositorios/catálogo de la tienda.",
+      store_missing:"ningún repositorio respondió y falta el catálogo local (/tmp/miragem/store/index.json)",
+      store_offline:"gestor sin conexión · no se pudo cargar la tienda",
+      store_installed_eyebrow:"Apps instaladas / personalizadas",
+      store_no_installed:"ninguna app personalizada instalada",
+      store_available:"disponible", store_installed:"instalada", store_experimental:"experimental",
+      store_install:"Instalar", store_remove:"Quitar / restaurar",
+      store_installing:"instalando app…", store_removing:"quitando app y restaurando…",
+      store_installed_ok:"app instalada", store_removed_ok:"app quitada / restaurada",
+      store_fail:"fallo en la tienda",
+      store_helper_missing:"falta apps.sh en la TV (ejecuta install_manager.sh)",
+      store_summary:"{apps} app(s) · {installed} instalada(s) · {slots} slot(s)",
+      store_catalog:"{name} · actualizado {updated}",
       home_eyebrow:"Miragem · gestor", home_title:"Tu TV, otras posibilidades.",
       home_sub:"Root, shell y modo desarrollador en un solo lugar. Usa las flechas y OK en el control.",
       k_root:"Root", k_shell:"Shell", k_dev:"Modo dev", dev_channels:"instalador de canales",
@@ -526,7 +616,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     if (st.screen) renderScreen(st.screen);
     if (st.sysinfo) renderSysinfo(st.sysinfo);
     if (st.diag) renderDiag(st.diag);
-    if (st.tweaks && st.tweaks.length) renderTweaks();
+    if (st.storeLoaded || st.storeOffline || st.storeLoading) renderStore();
   }
   function setLang(l){
     if (!STR[l]) return;
@@ -748,9 +838,9 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     var memTotal = Number(d.mem_total_kb || 0);
     var html = '';
     html += sysTile(T('sys_uptime'), fmtHM(d.uptime));
-    html += sysTile(T('sys_firmware'), twEsc(d.firmware || '—'),
-                    T('sys_model') + ': ' + twEsc(d.model || '—'));
-    html += sysTile(T('sys_app'), twEsc(String(d.app_pid != null ? d.app_pid : '—')));
+    html += sysTile(T('sys_firmware'), escHtml(d.firmware || '—'),
+                    T('sys_model') + ': ' + escHtml(d.model || '—'));
+    html += sysTile(T('sys_app'), escHtml(String(d.app_pid != null ? d.app_pid : '—')));
     html += sysTile(T('sys_mem'), memTotal ? (fmtKB(memUsed) + ' / ' + fmtKB(memTotal)) : '—',
                     fmtKB(d.mem_free_kb));
     html += sysTile(T('sys_disk_tmp'), fmtKB(d.tmp_free_kb), fmtKB(d.tmp_total_kb));
@@ -762,7 +852,9 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
                     (d.superroot ? T('sys_yes') : T('sys_no')));
     html += sysTile(T('sys_update'), '<i class="dot ' + sysDotCls(d.update_blocked) + '"></i>' +
                     (d.update_blocked ? T('sys_yes') : T('sys_no')));
-    html += sysTile(T('sys_tweaks'), twEsc(String(d.tweaks_installed != null ? d.tweaks_installed : 0)));
+    var appCount = st.storeLoaded ? Object.keys(st.appInstalled || {}).length :
+      (d.apps_installed != null ? d.apps_installed : (d.tweaks_installed != null ? d.tweaks_installed : 0));
+    html += sysTile(T('sys_apps'), escHtml(String(appCount)));
     var tiles = $('#sys-tiles'); if(tiles) tiles.innerHTML = html;
 
     var dns = (d.dns || []).join(', ');
@@ -770,7 +862,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     if(rows){
       rows.innerHTML = '<div class="row"><i class="dot ' + sysDotCls(d.dns && d.dns.length) + '"></i>' +
         '<div class="rc"><div class="rt">' + T('sys_dns') + '</div><div class="rs">' +
-        (dns ? twEsc(dns) : '—') + '</div></div></div>';
+        (dns ? escHtml(dns) : '—') + '</div></div></div>';
     }
   }
   function loadSysinfo(){
@@ -791,7 +883,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         var out = (r && typeof r.output === 'string' && r.output) ? r.output :
           ('action=' + action + (key ? ' key=' + key : '') + ' rc=' + ((r && r.rc != null) ? r.rc : '?'));
         var pre = $('#ctrl-out'); if(pre) pre.textContent = out;
-        toast(r && r.ok ? ('✓ ' + action + (key ? ' ' + key : '')) : (T('tw_fail') + ': ' + out));
+        toast(r && r.ok ? ('✓ ' + action + (key ? ' ' + key : '')) : (T('op_fail') + ': ' + out));
         return r;
       }).catch(function(){ toast(T('toast_offline')); });
   }
@@ -807,8 +899,8 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       checks.forEach(function(c){
         var d = document.createElement('div'); d.className = 'row';
         d.innerHTML = '<i class="dot ' + levelDot(c.level) + '"></i>' +
-          '<div class="rc"><div class="rt">' + twEsc(c.name || c.id || '') + '</div>' +
-          '<div class="rs">' + twEsc(c.detail || '') + '</div></div>';
+          '<div class="rc"><div class="rt">' + escHtml(c.name || c.id || '') + '</div>' +
+          '<div class="rs">' + escHtml(c.detail || '') + '</div></div>';
         box.appendChild(d);
       });
       if(!checks.length) box.innerHTML = '<div class="empty">' + T('diag_summary') + ': —</div>';
@@ -917,137 +1009,482 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       setTimeout(loadSuperroot, 600);
     }).catch(function(){ toast(T('toast_offline')); });
   }
-  function twEsc(s){ return String(s||'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  function twBase(url){
-    var u = String(url||'').split('#')[0].split('?')[0];
-    var i = u.lastIndexOf('/');
-    return i >= 0 ? u.slice(0, i + 1) : u;
+  function escHtml(s){ return String(s||'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  /* Loja / apps */
+  function slotText(s){
+    if(typeof s === 'string') return s;
+    var v = String(s.value || ''), l = String(s.label || v);
+    if(l && l !== v && l.indexOf(v) !== 0) l = v + ' — ' + l;
+    if(s.hidden) l += ' · ' + T('store_hidden');
+    return l || v;
   }
-  function twB64(s){ return btoa(unescape(encodeURIComponent(s))); }
-  function loadTweakStatus(){
-    return api('/api/tweaks/status').then(function(j){
-      st.tweakInstalled = {};
-      ((j && j.installed) || []).forEach(function(x){ st.tweakInstalled[x.id] = true; });
-    }).catch(function(){});
+  function normalizeSlots(x){
+    var out = [], seen = {};
+    function add(val, label, hidden){
+      val = String(val == null ? '' : val).replace(/^\s+|\s+$/g, '');
+      if(!val) return;
+      var key = val.split(/\s+/)[0];
+      if(!/^[A-Za-z0-9._-]{1,63}$/.test(key) || seen[key]) return;
+      seen[key] = true;
+      out.push({ value:key, label:(label != null ? String(label) : val), hidden:!!hidden });
+    }
+    function walk(v){
+      if(v == null) return;
+      if(typeof v === 'string'){
+        var whole = String(v).replace(/^\s+|\s+$/g, '');
+        if(whole && (whole.charAt(0) === '[' || whole.charAt(0) === '{')){
+          try{ walk(JSON.parse(whole)); return; }catch(e){}
+        }
+        whole.split(/\r?\n/).forEach(function(line){
+          line = line.replace(/^\s+|\s+$/g, '');
+          if(!line) return;
+          if(line.charAt(0) === '#' || line.charAt(0) === '[') return;
+          add(line, line, false);
+        });
+        return;
+      }
+      if(Array.isArray(v)){ v.forEach(walk); return; }
+      if(typeof v === 'object'){
+        function isHidden(it){
+          return it.hidden === true || it.hidden === 1 || it.hidden === '1' ||
+                 it.visible === false || it.HomeVisible === false;
+        }
+        var container = Array.isArray(v.slots) || Array.isArray(v.plugins) ||
+                        Array.isArray(v.apps) || Array.isArray(v.targets) ||
+                        Array.isArray(v.available);
+        var direct = v.id || v.slot || v.plugin || v.app || v.value || v.package;
+        if(!container && direct != null && (typeof direct === 'string' || typeof direct === 'number')){
+          var dlab = v.name || v.title || v.label || v.description || '';
+          add(direct, dlab || direct, isHidden(v));
+          return;
+        }
+        var arr = v.slots || v.plugins || v.apps || v.targets || v.available;
+        if(Array.isArray(arr)){ walk(arr); return; }
+        Object.keys(v).forEach(function(k){
+          var it = v[k];
+          if(typeof it === 'string' || typeof it === 'number' || typeof it === 'boolean'){
+            add(k, k + (it !== true && it !== false ? ' · ' + String(it) : ''), false);
+          } else if(it && typeof it === 'object'){
+            var val = it.id || it.slot || it.plugin || it.app || it.value || it.package || k;
+            var lab = it.name || it.title || it.label || it.description || '';
+            add(val, lab || val, isHidden(it));
+          }
+        });
+        return;
+      }
+      add(String(v), String(v), false);
+    }
+    walk(x);
+    return out;
   }
-  function renderTweakRepos(){
-    var box = $('#tw-repos');
-    if(box){
-      box.innerHTML = '';
-      (st.tweaksRepos || []).forEach(function(r){
-        var d = document.createElement('div'); d.className = 'row';
-        d.innerHTML = '<div class="rc"><div class="rt">' + twEsc(r.name) + '</div><div class="rs">' + twEsc(r.url) + '</div></div>';
-        var t = document.createElement('button'); t.className = 'btn' + (r.enabled ? '' : ' warn');
-        t.textContent = r.enabled ? T('btn_off') : T('btn_on');
-        t.addEventListener('click', function(){ twRepoAction('toggle', r.url); });
-        var x = document.createElement('button'); x.className = 'btn warn'; x.textContent = T('tw_remove');
-        x.addEventListener('click', function(){ twRepoAction('remove', r.url); });
-        d.appendChild(t); d.appendChild(x); box.appendChild(d);
+  function mergeEntry(map, id, info){
+    id = String(id == null ? '' : id).replace(/^\s+|\s+$/g, '');
+    if(!id) return;
+    var cur = map[id];
+    if(cur && typeof cur === 'object' && info && typeof info === 'object'){
+      var o = {};
+      Object.keys(cur).forEach(function(k){ o[k] = cur[k]; });
+      Object.keys(info).forEach(function(k){ o[k] = info[k]; });
+      o.id = id; map[id] = o;
+    } else {
+      map[id] = (info && typeof info === 'object') ? Object.assign({ id:id }, info) : { id:id };
+    }
+  }
+  function extractInstalled(s){
+    var map = {};
+    if(typeof s === 'string'){ try{ s = JSON.parse(s); }catch(e){ s = null; } }
+    if(!s || typeof s !== 'object') return map;
+    function fromArray(arr){
+      if(!Array.isArray(arr)) return;
+      arr.forEach(function(it){
+        if(typeof it === 'string'){ mergeEntry(map, it, { id:it }); return; }
+        if(it && typeof it === 'object'){
+          if(it.installed === false || it.enabled === false) return;
+          var id = it.id || it.app || it.app_id || it.package || it.name || it.slot;
+          if(id) mergeEntry(map, String(id), Object.assign({ id:String(id) }, it));
+        }
       });
     }
-    var bar = $('#tw-repos-bar');
-    if(bar){
-      bar.innerHTML = '';
-      var row = document.createElement('div'); row.className = 'row';
-      var n = (st.tweaksRepos || []).filter(function(r){ return r.enabled; }).length;
-      row.innerHTML = '<div class="rc"><div class="rt">' + T('tw_repos_eyebrow') + '</div><div class="rs">' + n + ' repo(s) · ' + (st.tweaks || []).length + ' tweak(s)</div></div>';
-      var b = document.createElement('button'); b.className = 'btn'; b.id = 'b-tw-refresh'; b.textContent = T('tw_refresh');
-      b.addEventListener('click', loadTweaks);
-      row.appendChild(b); bar.appendChild(row);
+    ['installed', 'installed_apps', 'custom', 'custom_apps', 'enabled'].forEach(function(k){
+      if(Array.isArray(s[k])) fromArray(s[k]);
+      else if(s[k] && typeof s[k] === 'object'){
+        Object.keys(s[k]).forEach(function(id){
+          var v = s[k][id];
+          if(v === false || v == null) return;
+          if(v === true || typeof v === 'string' || typeof v === 'number'){
+            mergeEntry(map, id, { id:id, value:v });
+          } else if(typeof v === 'object' && v.installed !== false && v.enabled !== false){
+            mergeEntry(map, id, Object.assign({ id:id }, v));
+          }
+        });
+      }
+    });
+    if(Array.isArray(s.apps) && !Object.keys(map).length) fromArray(s.apps);
+    ['current', 'active', 'active_app', 'app'].forEach(function(k){
+      var v = s[k];
+      if(!v) return;
+      var id = typeof v === 'string' ? v : (v.id || v.app || v.app_id || v.name);
+      if(id && map[id]){
+        map[id].current = true;
+        if(typeof v === 'object') mergeEntry(map, String(id), Object.assign({ current:true }, v));
+      }
+    });
+    return map;
+  }
+  function entryDetails(v){
+    if(!v || typeof v !== 'object') return '';
+    var bits = [];
+    ['slot', 'target', 'plugin', 'base', 'version', 'kind', 'path', 'enabled', 'current'].forEach(function(k){
+      if(v[k] !== undefined && v[k] !== null && v[k] !== '') bits.push(k + '=' + String(v[k]));
+    });
+    if(!bits.length){
+      try{
+        var s = JSON.stringify(v);
+        if(s && s !== '{}' && s !== '{"id":' + JSON.stringify(v.id || '') + '}') bits.push(s.length > 120 ? s.slice(0, 120) + '…' : s);
+      }catch(e){}
+    }
+    return bits.join(' · ');
+  }
+  function processAppsInfo(inf){
+    st.appStatus = null;
+    st.appInstalled = {};
+    st.appSlots = [];
+    st.appHelper = null;
+    st.appMsg = '';
+    if(!inf || typeof inf !== 'object') return;
+    var status = (inf.status !== undefined) ? inf.status : inf;
+    if(typeof status === 'string'){ try{ status = JSON.parse(status); }catch(e){} }
+    st.appStatus = status;
+    st.appInstalled = extractInstalled(status);
+    st.appHelper = inf.helper !== false;
+    st.appMsg = inf.msg ? String(inf.msg) : '';
+    st.appSlots = normalizeSlots(inf.slots);
+    if(!st.appSlots.length && status && typeof status === 'object' && typeof status !== 'string'){
+      st.appSlots = normalizeSlots(status.slots || status.available_slots || status.targets);
     }
   }
-  function renderTweaks(){
-    var box = $('#tw-list');
+  function renderStore(){
+    var list = $('#store-list'), inst = $('#store-installed'), state = $('#store-state'),
+        sel = $('#store-slot'), out = $('#store-out');
+    if(!list) return;
+    if(sel){
+      var prev = sel.value || '';
+      sel.innerHTML = '';
+      var auto = document.createElement('option');
+      auto.value = ''; auto.textContent = T('store_slot_auto');
+      sel.appendChild(auto);
+      (st.appSlots || []).forEach(function(s){
+        var o = document.createElement('option');
+        o.value = s.value; o.textContent = slotText(s);
+        sel.appendChild(o);
+      });
+      var has = false;
+      (st.appSlots || []).forEach(function(s){ if(s.value === prev) has = true; });
+      sel.value = has ? prev : '';
+      sel.disabled = !!st.storeBusy;
+    }
+    var apps = st.storeApps || [];
+    var instMap = st.appInstalled || {};
+    var instIds = Object.keys(instMap);
+    var msg = '';
+    if(st.storeBusy) msg = st.storeMsg || T('store_loading');
+    else if(st.storeOffline) msg = T('store_offline');
+    else if(!st.storeLoaded && st.storeLoading) msg = T('store_loading');
+    else if(st.appHelper === false) msg = T('store_helper_missing');
+    else if(st.storeMeta && st.storeMeta.missing && !apps.length) msg = T('store_missing');
+    else {
+      msg = T('store_summary').split('{apps}').join(String(apps.length))
+        .split('{installed}').join(String(instIds.length))
+        .split('{slots}').join(String((st.appSlots || []).length));
+      if(st.storeMeta && st.storeMeta.name){
+        msg += ' · ' + T('store_catalog').split('{name}').join(st.storeMeta.name)
+          .split('{updated}').join(st.storeMeta.updated || '—');
+      }
+    }
+    renderStoreRepos();
+    var badRepos = (st.storeRepos || []).filter(function(r){ return r && r._err; }).length;
+    if(badRepos && !st.storeBusy) msg += ' · ' + T('store_repo_fail') + ' (' + badRepos + ')';
+    if(state) state.textContent = msg || '—';
+    if(out){
+      if(st.storeLastOut){ out.style.display = 'block'; out.textContent = st.storeLastOut; }
+      else { out.style.display = 'none'; out.textContent = ''; }
+    }
+    list.innerHTML = '';
+    if(!apps.length){
+      var em = document.createElement('div'); em.className = 'empty';
+      em.textContent = (st.storeMeta && st.storeMeta.missing) ? T('store_missing') : T('store_empty');
+      list.appendChild(em);
+    } else {
+      apps.forEach(function(app){
+        if(!app || !app.id) return;
+        var isInst = !!instMap[app.id];
+        var d = document.createElement('div'); d.className = 'row';
+        var title = '<div class="rt">' + escHtml(app.name || app.id) +
+          ' <span class="pill">' + escHtml(app.version || '—') + '</span>' +
+          (app.kind ? ' <span class="pill">' + escHtml(app.kind) + '</span>' : '') +
+          (app.experimental ? ' <span class="pill">' + T('store_experimental') + '</span>' : '') +
+          ' <span class="pill">' + T(isInst ? 'store_installed' : 'store_available') + '</span></div>';
+        var meta = [];
+        if(app.target) meta.push('target: ' + app.target);
+        if(app.package) meta.push('pkg: ' + app.package);
+        else if(app.url) meta.push(app.url);
+        var sub = escHtml(app.description || '');
+        if(meta.length) sub += (sub ? ' · ' : '') + escHtml(meta.join(' · '));
+        d.innerHTML = '<div class="rc">' + title + '<div class="rs">' + sub + '</div></div>';
+        var b = document.createElement('button');
+        b.className = 'btn' + (isInst ? ' warn' : '');
+        b.textContent = isInst ? T('store_remove') : T('store_install');
+        b.disabled = !!st.storeBusy;
+        b.addEventListener('click', function(){
+          if(isInst) storeAction('remove', app.id);
+          else storeAction('install', app.id);
+        });
+        d.appendChild(b);
+        list.appendChild(d);
+      });
+    }
+    if(inst){
+      inst.innerHTML = '';
+      if(!instIds.length){
+        var e2 = document.createElement('div'); e2.className = 'empty';
+        e2.textContent = T('store_no_installed');
+        inst.appendChild(e2);
+      } else {
+        instIds.forEach(function(id){
+          var info = instMap[id];
+          var d = document.createElement('div'); d.className = 'row';
+          var det = entryDetails(info);
+          d.innerHTML = '<div class="rc"><div class="rt">' + escHtml(id) +
+            ' <span class="pill">' + T('store_installed') + '</span></div>' +
+            '<div class="rs">' + escHtml(det || '—') + '</div></div>';
+          var b = document.createElement('button');
+          b.className = 'btn warn';
+          b.textContent = T('store_remove');
+          b.disabled = !!st.storeBusy;
+          b.addEventListener('click', function(){ storeAction('remove', id); });
+          d.appendChild(b);
+          inst.appendChild(d);
+        });
+      }
+    }
+    if(st.sysinfo) renderSysinfo(st.sysinfo);
+  }
+  function storeRepoBase(url){
+    var clean = String(url || '').replace(/[?#].*$/, '');
+    var i = clean.lastIndexOf('/');
+    return i >= 0 ? clean.slice(0, i + 1) : clean;
+  }
+  function renderStoreRepos(){
+    var box = $('#store-repos');
     if(!box) return;
     box.innerHTML = '';
-    if(!(st.tweaks || []).length){ box.innerHTML = '<div class="empty">' + T('tw_empty') + '</div>'; return; }
-    var groups = {}, order = [];
-    st.tweaks.forEach(function(tw){
-      var key = tw._category || 'general';
-      if(!groups[key]){ groups[key] = { name: tw._categoryName || '', items: [] }; order.push(key); }
-      groups[key].items.push(tw);
-    });
-    function rank(k){ return k === 'home-system' ? 0 : (k === 'general' ? 2 : 1); }
-    var ord = order.map(function(k, i){ return { k: k, i: i }; });
-    ord.sort(function(a, b){ return (rank(a.k) - rank(b.k)) || (a.i - b.i); });
-    ord.forEach(function(o){
-      var key = o.k, g = groups[key];
-      var head = document.createElement('div');
-      head.className = 'eyebrow'; head.style.marginTop = '14px';
-      head.textContent = g.name || (key === 'general' ? T('tw_cat_general') : key);
-      box.appendChild(head);
-      g.items.forEach(function(tw){
-        var d = document.createElement('div'); d.className = 'row';
-        var tags = tw.experimental ? ' <span class="pill">' + T('tw_experimental') + '</span>' : '';
-        d.innerHTML = '<div class="rc"><div class="rt">' + twEsc(tw.name || tw.id) + ' <span class="pill">' + twEsc(tw.version || '') + '</span>' + tags + '</div>' +
-                      '<div class="rs">' + twEsc(tw.description || '') + ' · ' + twEsc(tw.type || 'script') + '</div></div>';
-        var b = document.createElement('button'); b.className = 'btn' + (st.tweakInstalled[tw.id] ? ' warn' : '');
-        b.textContent = st.tweakInstalled[tw.id] ? T('tw_remove') : T('tw_install');
-        b.addEventListener('click', function(){ twRun(tw, st.tweakInstalled[tw.id] ? 'restore' : 'install'); });
-        d.appendChild(b); box.appendChild(d);
-      });
+    var repos = st.storeRepos || [];
+    if(!repos.length){
+      var em = document.createElement('div'); em.className = 'empty';
+      em.textContent = T('store_repo_empty');
+      box.appendChild(em);
+      return;
+    }
+    repos.forEach(function(r){
+      var d = document.createElement('div'); d.className = 'row';
+      var err = r._err ? ' · ' + T('store_repo_fail') + ' (' + escHtml(r._err) + ')' : '';
+      d.innerHTML = '<div class="rc"><div class="rt">' + escHtml(r.name || r.url) +
+        ' <span class="pill">' + (r.enabled ? 'ON' : 'OFF') + '</span></div>' +
+        '<div class="rs">' + escHtml(r.url || '') + escHtml(err) + '</div></div>';
+      var bt = document.createElement('button');
+      bt.className = 'btn';
+      bt.textContent = r.enabled ? T('store_repo_disable') : T('store_repo_enable');
+      bt.disabled = !!st.storeReposBusy;
+      bt.addEventListener('click', function(){ storeRepoPost('toggle', '', r.url); });
+      d.appendChild(bt);
+      var br = document.createElement('button');
+      br.className = 'btn warn';
+      br.textContent = T('store_repo_remove');
+      br.disabled = !!st.storeReposBusy;
+      br.addEventListener('click', function(){ storeRepoPost('remove', '', r.url); });
+      d.appendChild(br);
+      box.appendChild(d);
     });
   }
-  function loadTweaks(){
-    var state = $('#tw-state');
-    if(state) state.textContent = T('tw_loading');
-    st.tweaks = [];
-    loadTweakStatus().then(function(){
-      return api('/api/tweaks/repos');
-    }).then(function(j){
-      st.tweaksRepos = (j && j.repos) || [];
-      var jobs = st.tweaksRepos.filter(function(r){ return r.enabled; }).map(function(r){
+  function storeRepoPost(action, name, url){
+    if(st.storeReposBusy) return;
+    if(!/^https?:\/\//i.test(url || '')){
+      toast(T('store_repo_need_url'));
+      return;
+    }
+    st.storeReposBusy = true;
+    renderStoreRepos();
+    var form = 'action=' + encodeURIComponent(action) + '&name=' + encodeURIComponent(name || '') +
+               '&url=' + encodeURIComponent(url);
+    api('/api/store/repos', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form })
+      .then(function(j){
+        st.storeRepos = (j && j.repos) || [];
+        st.storeReposBusy = false;
+        toast(T(action === 'remove' ? 'store_repo_removed' : 'store_repo_added'));
+        loadStore(true);
+      }).catch(function(){
+        st.storeReposBusy = false;
+        toast(T('store_fail'));
+        renderStoreRepos();
+      });
+  }
+  function loadStore(force){
+    if(st.storeLoading && !force) return Promise.resolve();
+    st.storeLoading = true;
+    var state = $('#store-state');
+    if(state && !st.storeLoaded) state.textContent = T('store_loading');
+    if(!st.storeBusy) renderStore();
+    var reposReq = api('/api/store/repos').then(function(j){
+      st.storeRepos = (j && j.repos) || [];
+      return st.storeRepos;
+    }).catch(function(){
+      if(!st.storeRepos) st.storeRepos = [];
+      return st.storeRepos;
+    });
+    return Promise.all([
+      reposReq,
+      api('/api/apps').catch(function(e){ return { __err:true, which:'apps', message:(e && e.message) || '' }; }),
+      api('/api/store').catch(function(){ return null; })
+    ]).then(function(res){
+      var repos = res[0] || [], inf = res[1], local = res[2];
+      if(inf && inf.__err){
+        st.storeOffline = true;
+        processAppsInfo(null);
+      } else {
+        st.storeOffline = false;
+        processAppsInfo(inf);
+      }
+      var jobs = repos.filter(function(r){ return r && r.enabled && r.url; }).map(function(r){
+        r._err = '';
         return fetch(r.url, {cache:'no-store'}).then(function(resp){
           if(!resp.ok) throw new Error('HTTP ' + resp.status);
           return resp.json();
         }).then(function(idx){
-          var base = twBase(r.url);
-          var cats = {};
-          st.tweakCats = st.tweakCats || {};
-          (idx.categories || []).forEach(function(c){
-            if(!c || !c.id) return;
-            cats[c.id] = c.name || c.id;
-            st.tweakCats[c.id] = cats[c.id];
-          });
-          (idx.tweaks || []).forEach(function(tw){
-            tw._repo = base; tw._repoName = r.name;
-            tw._category = tw.category || 'general';
-            tw._categoryName = cats[tw._category] ||
-              (tw._category === 'general' ? '' : tw._category);
-            st.tweaks.push(tw);
-          });
-        }).catch(function(){ r.error = true; });
+          return { repo:r, idx:idx };
+        }).catch(function(e){
+          r._err = (e && e.message) ? String(e.message) : 'falha';
+          return null;
+        });
       });
-      return Promise.all(jobs);
-    }).then(function(){
-      renderTweakRepos(); renderTweaks();
-      if(state){
-        var bad = (st.tweaksRepos || []).filter(function(r){ return r.error; }).length;
-        state.textContent = bad ? (T('tw_repo_fail') + ' (' + bad + ')') : (st.tweaks.length + ' tweak(s)');
+      return Promise.all(jobs).then(function(results){
+        var apps = [];
+        results.forEach(function(x){
+          if(!x || !x.idx) return;
+          var base = storeRepoBase(x.repo.url);
+          var list = Array.isArray(x.idx.apps) ? x.idx.apps : [];
+          list.forEach(function(app){
+            if(!app || !app.id || !/^[A-Za-z0-9._-]{1,63}$/.test(String(app.id))) return;
+            if(String(app.id) === '.' || String(app.id) === '..') return;
+            var a = Object.assign({}, app);
+            a._repoName = x.repo.name || '';
+            a._repoUrl = x.repo.url || '';
+            var rel = a.url || (a.package ? ('packages/' + a.package) : '');
+            if(rel){
+              try { a._pkgUrl = new URL(rel, base).href; }
+              catch(e){ a._pkgUrl = base + rel; }
+            }
+            apps.push(a);
+          });
+        });
+        var localApps = [];
+        if(Array.isArray(local)) localApps = local;
+        else if(local && typeof local === 'object' && Array.isArray(local.apps)) localApps = local.apps;
+        var missingLocal = !!(local && typeof local === 'object' && local.ok === false);
+        if(apps.length){
+          st.storeApps = apps;
+          st.storeMeta = { name:(local && local.name) || '', updated:(local && local.updated) || '', missing:false };
+        } else {
+          st.storeApps = localApps;
+          st.storeMeta = { name:(local && local.name) || '', updated:(local && local.updated) || '', missing: !localApps.length && missingLocal };
+        }
+        st.storeLoading = false;
+        st.storeLoaded = true;
+        renderStore();
+      });
+    }).catch(function(){
+      st.storeLoading = false;
+      st.storeOffline = true;
+      st.storeLoaded = true;
+      renderStore();
+    });
+  }
+  function storeAction(op, id){
+    if(st.storeBusy) return;
+    var sel = $('#store-slot');
+    var slot = (sel && sel.value) ? sel.value : '';
+    if(op === 'install' && slot && !/^[A-Za-z0-9._-]{1,63}$/.test(slot)){
+      toast(T('store_fail'));
+      return;
+    }
+    st.storeBusy = true;
+    st.storeMsg = T(op === 'install' ? 'store_installing' : 'store_removing');
+    st.storeLastOut = '';
+    renderStore();
+    function findApp(){
+      var arr = st.storeApps || [];
+      for(var i = 0; i < arr.length; i++){
+        if(arr[i] && arr[i].id === id) return arr[i];
       }
-    }).catch(function(){ if(state) state.textContent = T('tw_fail'); });
-  }
-  function twRun(tw, kind){
-    if(!confirm(T('tw_confirm'))) return;
-    var rel = kind === 'install' ? tw.install : tw.restore;
-    if(!rel){ toast(T('tw_fail')); return; }
-    fetch(tw._repo + rel, {cache:'no-store'}).then(function(r){
-      if(!r.ok) throw new Error('HTTP ' + r.status);
-      return r.text();
-    }).then(function(script){
-      var form = new URLSearchParams();
-      form.set('id', tw.id); form.set('kind', kind); form.set('script', twB64(script));
-      return api('/api/tweaks/run', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()});
-    }).then(function(r){
-      toast(r && r.ok ? (T('tw_done') + ': ' + tw.id) : (T('tw_fail') + ': ' + ((r && r.output) || '')));
-      return loadTweaks();
-    }).catch(function(e){ toast(T('tw_fail') + ': ' + e.message); });
-  }
-  function twRepoAction(action, url){
-    var form = new URLSearchParams(); form.set('action', action); form.set('url', url);
-    api('/api/tweaks/repos', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()})
-      .then(function(){ toast(action === 'remove' ? T('tw_removed') : T('tw_added')); loadTweaks(); })
-      .catch(function(){ toast(T('tw_fail')); });
+      return null;
+    }
+    function callInstall(){
+      var url = '/api/apps/' + op + '/' + encodeURIComponent(id);
+      var opt = { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'} };
+      if(op === 'install' && slot){
+        url += '?slot=' + encodeURIComponent(slot);
+        opt.body = 'slot=' + encodeURIComponent(slot);
+      }
+      return api(url, opt).then(function(r){
+        var out = '';
+        if(r && typeof r === 'object'){
+          if(typeof r.output === 'string' && r.output) out = r.output;
+          else if(r.msg) out = String(r.msg);
+          else if(r.error) out = String(r.error);
+        }
+        if(!out) out = r ? JSON.stringify(r) : '';
+        st.storeLastOut = out;
+        var ok = r && r.ok !== false;
+        if(ok) toast(T(op === 'install' ? 'store_installed_ok' : 'store_removed_ok') + ' · ' + id);
+        else toast(T('store_fail') + (out ? ': ' + out.replace(/\s+/g, ' ').slice(0, 120) : ''));
+        st.storeBusy = false;
+        st.storeMsg = '';
+        return loadStore(true);
+      });
+    }
+    var app = (op === 'install') ? findApp() : null;
+    if(op === 'install' && app && app._pkgUrl && /^https?:\/\//i.test(app._pkgUrl)){
+      st.storeMsg = T('store_pkg_uploading');
+      renderStore();
+      fetch(app._pkgUrl, {cache:'no-store'}).then(function(r){
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(function(blob){
+        if(!blob || blob.size < 4) throw new Error('pacote vazio');
+        return api('/api/store/package/' + encodeURIComponent(id), {
+          method:'POST',
+          headers:{'Content-Type':'application/octet-stream'},
+          body: blob
+        });
+      }).then(function(up){
+        if(!up || up.ok === false) throw new Error((up && up.msg) || 'upload falhou');
+        return callInstall();
+      }).catch(function(e){
+        st.storeBusy = false;
+        st.storeMsg = '';
+        st.storeLastOut = (e && e.message) ? String(e.message) : '';
+        toast(T('store_pkg_fail') + ((e && e.message) ? (': ' + e.message) : ''));
+        renderStore();
+      });
+      return;
+    }
+    callInstall().catch(function(e){
+      st.storeBusy = false;
+      st.storeMsg = '';
+      st.storeLastOut = (e && e.message) ? String(e.message) : '';
+      st.storeOffline = true;
+      toast(T('store_fail'));
+      renderStore();
+    });
   }
 
   function load(){
@@ -1058,7 +1495,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     loadZipapp();
     loadDlna();
     loadScreen();
-    if(!st.tweaksLoaded){ st.tweaksLoaded = true; loadTweaks(); }
+    if(!st.storeLoaded && !st.storeLoading) loadStore();
   }
   function offline(){
     $('#api-state').textContent = T('api_offline');
@@ -1102,7 +1539,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       if(idx >= 0) ni = idx;
     }
     paint();
-    if(v === 'tweaks') loadTweaks();
+    if(v === 'store') loadStore(true);
     else if(v === 'system') sysShow('dash', true);
   }
   function enterContent(){
@@ -1171,15 +1608,19 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   $('#b-dl-apply').addEventListener('click', function(){ dlAction('apply'); });
   $('#b-dl-restore').addEventListener('click', function(){ dlAction('restore'); });
 
-  var bTwAdd = $('#b-tw-add');
-  if(bTwAdd) bTwAdd.addEventListener('click', function(){
-    var name = ($('#tw-name') || {}).value || 'Repo';
-    var url = ($('#tw-url') || {}).value || '';
-    if(!url){ toast(T('tw_need_url')); return; }
-    var form = new URLSearchParams(); form.set('action','add'); form.set('name',name); form.set('url',url);
-    api('/api/tweaks/repos', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form.toString()})
-      .then(function(){ toast(T('tw_added')); loadTweaks(); })
-      .catch(function(){ toast(T('tw_fail')); });
+  var bStoreRefresh = $('#b-store-refresh');
+  if(bStoreRefresh) bStoreRefresh.addEventListener('click', function(){
+    loadStore(true);
+    toast(T('toast_updated'));
+  });
+  var bStoreRepoAdd = $('#b-store-repo-add');
+  if(bStoreRepoAdd) bStoreRepoAdd.addEventListener('click', function(){
+    var nm = ($('#store-repo-name') && $('#store-repo-name').value || '').trim();
+    var ur = ($('#store-repo-url') && $('#store-repo-url').value || '').trim();
+    if(!/^https?:\/\//i.test(ur)){ toast(T('store_repo_need_url')); return; }
+    storeRepoPost('add', nm, ur);
+    if($('#store-repo-name')) $('#store-repo-name').value = '';
+    if($('#store-repo-url')) $('#store-repo-url').value = '';
   });
 
   /* Sistema: sub-abas e ações */

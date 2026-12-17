@@ -9,6 +9,10 @@ ran = [0.0]  # timestamp da ultima tentativa
 installed = [False]
 watch_started = [False]
 tv_ip = [os.environ.get('ROKU_HOST', '')]
+BOOTSTRAP_LOG = '/tmp/opencode/miragem_bootstrap.log'
+boot_lock = threading.Lock()
+boot_proc = [None]
+boot_last = [0.0]
 def log(msg):
     with open(LOGF, 'ab', 0) as f:
         f.write((time.strftime('[%H:%M:%S] ') + msg + '\n').encode())
@@ -24,6 +28,67 @@ def find_manager():
     for c in cands:
         if os.path.isfile(c): return os.path.abspath(c)
     return None
+
+
+def find_bootstrap():
+    """miragem_bootstrap.sh no repo (ou MIRAGEM_REPO); None se nao achar."""
+    cands = []
+    repo = os.environ.get('MIRAGEM_REPO')
+    if repo: cands.append(os.path.join(repo, 'tools', 'miragem_bootstrap.sh'))
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands.append(os.path.join(here, 'miragem_bootstrap.sh'))
+    cands.append(os.path.join(here, '..', 'miragem-repo', 'tools', 'miragem_bootstrap.sh'))
+    cands.append('/home/teogabriel/roku-2/miragem-repo/tools/miragem_bootstrap.sh')
+    for c in cands:
+        if os.path.isfile(c): return os.path.abspath(c)
+    return None
+
+
+def start_bootstrap(tv):
+    """Dispara miragem_bootstrap.sh sem bloquear o fluxo do root."""
+    if not tv:
+        log('bootstrap: IP da TV desconhecido')
+        return
+    script = find_bootstrap()
+    if not script:
+        log('bootstrap nao encontrado (defina MIRAGEM_REPO)')
+        return
+    with boot_lock:
+        p = boot_proc[0]
+        if p is not None and p.poll() is None:
+            log('bootstrap ja em execucao (pid %d); nao duplicando' % p.pid)
+            return
+        now = time.time()
+        if boot_last[0] and (now - boot_last[0] < 60):
+            log('bootstrap recente (<60s); aguardando cooldown')
+            return
+        boot_last[0] = now
+        env = dict(os.environ)
+        env['ROKU_HOST'] = tv
+        if not env.get('MIRAGEM_REPO'):
+            env['MIRAGEM_REPO'] = os.path.dirname(os.path.dirname(script))
+        try:
+            lf = open(BOOTSTRAP_LOG, 'ab', 0)
+            proc = subprocess.Popen(['bash', script], env=env,
+                                    stdin=subprocess.DEVNULL,
+                                    stdout=lf, stderr=subprocess.STDOUT)
+            boot_proc[0] = proc
+        except Exception as e:
+            boot_last[0] = 0.0
+            log('bootstrap erro ao iniciar: %r' % (e,))
+            return
+    log('bootstrap iniciado (pid %d): %s' % (proc.pid, script))
+    def wait_boot(p):
+        try:
+            rc = p.wait()
+        except Exception as e:
+            rc = -1
+            log('bootstrap wait erro: %r' % (e,))
+        with boot_lock:
+            if boot_proc[0] is p:
+                boot_proc[0] = None
+        log('bootstrap terminou rc=%d' % rc)
+    threading.Thread(target=wait_boot, args=(proc,), daemon=True).start()
 
 
 def watch_root():
@@ -42,12 +107,14 @@ def install_manager(tv):
     script = find_manager()
     if not script:
         log('install_manager nao encontrado (defina MIRAGEM_REPO)')
+        start_bootstrap(tv)
         return
     if not tv:
         log('install_manager: IP da TV desconhecido')
         return
     log('install_manager: %s (TV %s)' % (script, tv))
     env = dict(os.environ); env['ROKU_HOST'] = tv
+    env['MIRAGEM_NO_BOOTSTRAP'] = '1'
     try:
         p = subprocess.run(['bash', script], env=env, capture_output=True,
                            text=True, timeout=240)
@@ -56,6 +123,7 @@ def install_manager(tv):
         if p.stderr: log('install_manager err: ' + p.stderr[-800:])
     except Exception as e:
         log('install_manager erro: %r' % (e,))
+    start_bootstrap(tv)
 
 
 def port_up(port, host='127.0.0.1'):

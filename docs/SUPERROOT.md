@@ -6,6 +6,11 @@ embutido no kernel da Roku. Com ele, coisas que davam `EPERM`/`EACCES` passam a
 funcionar: `mount`, `dmesg`, `chmod +s`, `mknod`, `chroot`, `/proc` completo
 (todos os processos), etc.
 
+> **Superroot é obrigatório** para o Miragem — para portar/implementar em outro
+> kernel e para o funcionamento dos recursos de multiplexação de apps/plugins
+> (bootstrap multi-app/NDK). Não é um extra opcional; o gerenciador bloqueia
+> alvos sem o bloco `superroot` (§1.1).
+
 > Vale **por boot**. Um reboot restaura tudo — é o rollback natural.
 > Continua sendo **GhostLock** por baixo: a mesma corrida de futex do root.
 > Se ela falhar feio, a TV reinicia (root cai; reaplique o Miragem).
@@ -16,9 +21,11 @@ funcionar: `mount`, `dmesg`, `chmod +s`, `mknod`, `chroot`, `/proc` completo
 2. O kernel da TV **portado** (offsets do GhostLock **e** do bloco grsec).
    Para o H536X / 15.0.4.5537 já está em [`kernels.json`](../kernels.json).
 
-## 1.1 Gate por alvo (v0.4.1)
+## 1.1 Gate por alvo (v0.4.1) — bloqueia alvo sem superroot
 
-O gerenciador **não aplica** se o kernel/alvo não estiver declarado corretamente:
+O superroot é **obrigatório**: um port só é válido com offsets do GhostLock
+**e** o bloco `superroot` em `kernels.json`. O gerenciador **não aplica** se o
+kernel/alvo não estiver declarado corretamente:
 
 - `install_manager.sh` gera `/tmp/miragem/target.env` a partir de
   `kernels.json` (`ROKU_TARGET`, default `h536x-15.0.4.5537`) e instala
@@ -37,11 +44,36 @@ O gerenciador **não aplica** se o kernel/alvo não estiver declarado corretamen
 - A UI desabilita **Aplicar (rápido)** / **Aplicar** e explica o motivo.
 
 Para portar: adicione o alvo em `kernels.json` com offsets do GhostLock **e**
-`superroot.grsec_lock`; rode
+o bloco `superroot` completo (base + flags + `superroot.grsec_lock`); rode
 `ROKU_TARGET=<id> ROKU_HOST=<tv> bash tools/install_manager.sh`. O build
 comparado é o sufixo do `build` do alvo contra `/etc/build-info` da TV; o kernel
 é comparado com `head -1 /proc/version`. Sem correspondência, o botão fica
 bloqueado.
+
+## 1.2 Ativação automática no startup do Miragem
+
+O superroot **não** depende de clique manual no fluxo normal do Miragem. No
+startup, depois de obter root (uid=0, shell 2222), o bootstrap (`tools/auto_root.py`
+via `tools/install_manager.sh`) chama o gerenciador para aplicar o superroot
+usando o alvo carregado de `kernels.json`:
+
+1. `POST /api/superroot/apply/lock/<grsec_lock>` — **modo rápido** (3 corridas:
+   `grsec_lock`, `chroot_caps`, `chroot_deny_sysctl`; o resto por `echo`), usando
+   `superroot.grsec_lock` do alvo;
+2. fallback `POST /api/superroot/apply/races` — **uma corrida por flag**, se o
+   modo rápido não estiver habilitado (`lock_optional`) ou falhar.
+
+O `srpatch` é persistido em **`/nvram/miragem/srpatch`** (sobrevive ao reboot) e
+restaurado para `/tmp/srpatch` no start do `miragemd`, então o apply funciona sem
+reenvio do PC. A operação é **idempotente** (pula flags já em 0) e devolve
+`ok:false` / `mode:"blocked"` se o alvo não tiver bloco `superroot`, se o
+kernel/build não conferir ou se o endereço de `grsec_lock` divergir (§1.1).
+
+O estado do grsecurity é **por boot**: nada persiste entre reinícios, e o
+superroot é **reaplicado a cada start** do Miragem depois do root. O bootstrap
+multi-app/NDK depende do superroot e também é automatizado quando o Miragem
+inicia. O uso manual abaixo (§3) continua disponível para diagnóstico e
+validação passo a passo.
 
 ## 2. O que é desligado (H536X / 15.0.4.5537)
 
@@ -139,13 +171,18 @@ mknod c 1 3          0
 chroot               ok
 ```
 
-## 5. Portar para outro kernel (obrigatório junto com o root)
+## 5. Portar para outro kernel (superroot é OBRIGATÓRIO junto com o root)
 
 O `srpatch` usa os mesmos endereços absolutos do GhostLock — então **portar o
-GhostLock agora é duas coisas**:
+GhostLock agora é duas coisas obrigatórias** (um port só é completo e válido
+com as duas):
 
 1. os offsets do `task_struct`/`cred`/`fs` (root);
-2. os endereços das flags do **grsec** (superroot), que mudam por build.
+2. os endereços das flags do **grsec** (superroot), que mudam por build —
+   incluindo `grsec_lock` e a base do bloco, com evidência. Superroot não é
+   opcional: o Miragem precisa dele para o bootstrap multi-app/NDK (`mount`,
+   `/proc` completo etc.) e o gerenciador recusa alvos sem `superroot`
+   (§1.1).
 
 Como achar no kernel novo (sem KASLR):
 
@@ -157,8 +194,9 @@ Como achar no kernel novo (sem KASLR):
 - preencha o bloco `superroot` em [`kernels.json`](../kernels.json) com os
   endereços/offsets e teste **um por um** numa TV própria.
 
-Sem os endereços do bloco grsec, o root funciona e o superroot não — e um
-endereço errado pode derrubar a TV (a corrida já é instável por si).
+Sem os endereços do bloco grsec, o root funciona e o superroot não — o port é
+inválido e o gerenciador bloqueia (`ok:false`, `mode:"blocked"`). Um endereço
+errado pode derrubar a TV (a corrida já é instável por si).
 
 ## 6. Integração no gerenciador (implementada)
 
