@@ -3,8 +3,8 @@
 Status: **Miragem NDK validado ao vivo na TV** (H536X `192.168.18.76`,
 Roku OS 15.0.4.5537, root+superroot `F=0 L=0 M=0`, 2026-12-17), sem
 DRM/Widevine, assinatura/JWT, firmware/flash ou reboot. Pacote
-`store/packages/miragem-ndk.zip`: 2 294 158 B, 21 arquivos, md5
-`a78272445920bc305f8c10c0a80aea11`; instalado em `696684`→`696684mir`.
+`store/packages/miragem-ndk.zip`: 2 293 189 B, 21 arquivos, md5
+`19a58726c1b02faa8fc70fd2e07d49f7`; instalado em `696684`→`696684mir`.
 
 ## 1. Miragem NDK (`apps/miragem-ndk/`)
 
@@ -21,9 +21,20 @@ BrightScript mínimo (`source/main.brs`: espera 8 s → `CreateObject("roNDK")`
   `RokuInputContext_*`): Cima/Baixo/Esq/Dir navega, OK/Play confirma, Info
   mostra dica, Back encerra, Home é do sistema. No exit mata helpers, limpa
   fb1 (duas páginas) e solta o DirectFB.
-- **UI:** tela nativa simples com 2 entradas — `Miragem NDK` (status do
+- **UI:** tela nativa com 2 entradas — `Miragem NDK` (status do
   processo/fb/uid) e `Loja / Gerenciador` (portal :8090 / `tools/apps.sh`) +
-  barra de status.
+  barra de status. Textos em fonte 5x7 ampliada (escalas 3–6, sem textos de
+  7/14 px), alto contraste, bordas 2–3 px e glifo `|` correto (a versão
+  anterior tinha texto minúsculo que parecia borrado na TV e `?` no lugar de
+  `|`).
+- **Helper de vídeo (DirectFB):** `bin/miragem_display_helper` (cópia do
+  `doom_display_helper`) lê o fb1 visível e copia para uma surface DirectFB 1.4
+  `system=roku` (IPC Compositor layer). O binário é compilado com headers musl
+  (`off_t` 64 bits) e linkado à glibc ARM; `mmap` da glibc espera `off_t`
+  32 bits e retornava `EINVAL` (helper morria zumbi; a TV ficava preta mesmo
+  com fb1 desenhado). A fonte/binary usam o símbolo `mmap64` da glibc;
+  validado ao vivo com helper vivo e `DOOM_DISPLAY_HELPER_READY`/surface e
+  layer 1280×720.
 - **Manifest:** `id=miragem`, `title=Miragem`, ícones/splash de
   `apps/miragem-roku/images`, `ndk_app_path=/bin/miragem_ndk`.
 - **Build/pacote (PC):**
@@ -95,7 +106,7 @@ de repos fica em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`)
 - **`miragem`** (`kind:"ndk"`, `package:"miragem-ndk.zip"`,
   `url:"packages/miragem-ndk.zip"`, `target:"auto"`): o zip fica em
   `store/packages/miragem-ndk.zip` (cópia de `apps/miragem-ndk/dist/`,
-  md5 `a78272445920bc305f8c10c0a80aea11`) e é auto-instalado pelo
+  md5 `19a58726c1b02faa8fc70fd2e07d49f7`) e é auto-instalado pelo
   `miragem_bootstrap.sh` ao iniciar o Miragem (`apps.sh install miragem`,
   slot seguro `696778`→`696778mir` ou outro disponível, sem substituir apps;
   `remove` restaura o slot original). O fluxo validado ao vivo incluiu

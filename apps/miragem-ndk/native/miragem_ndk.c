@@ -40,16 +40,16 @@
 /* ------------------------------------------------------------------ */
 /* Cores ARGB (layout igual ao doom_ndk: 0xFFRRGGBB no uint32_t)       */
 /* ------------------------------------------------------------------ */
-#define C_BG_TOP    0xFF121528u
-#define C_BG_BOT    0xFF070912u
-#define C_CARD      0xFF191E38u
-#define C_CARD_EDGE 0xFF2B3260u
-#define C_SEL_BG    0xFF2A3168u
-#define C_ACCENT    0xFFB79CFFu
-#define C_ACCENT2   0xFF7DE2C3u
-#define C_TEXT      0xFFF5F2FFu
-#define C_TEXT_DIM  0xFFB8BEDFu
-#define C_MUTED     0xFF7B82A8u
+#define C_BG_TOP    0xFF10172Cu
+#define C_BG_BOT    0xFF05070Fu
+#define C_CARD      0xFF161C34u
+#define C_CARD_EDGE 0xFF303A6Eu
+#define C_SEL_BG    0xFF342B78u
+#define C_ACCENT    0xFFC2ABFFu
+#define C_ACCENT2   0xFF7FF0CFu
+#define C_TEXT      0xFFFFFFFFu
+#define C_TEXT_DIM  0xFFDDE3FAu
+#define C_MUTED     0xFFA6AECEu
 #define C_DARKTEXT  0xFF0B0E1Au
 
 static uint32_t g_canvas[UI_W * UI_H];
@@ -72,7 +72,7 @@ static unsigned g_last_key = 0;
 /* estado da UI */
 static int g_sel = 0;
 static int g_ok_count = 0;
-static char g_toast[160] = "CIMA/BAIXO NAVEGA - OK CONFIRMA - BACK ENCERRA";
+static char g_toast[160] = "CIMA/BAIXO - OK - BACK SAI";
 
 /* ------------------------------------------------------------------ */
 /* Fonte 5x7 embutida (colunas, bit0 = linha de cima)                  */
@@ -168,6 +168,14 @@ static void fill_rect(int x, int y, int w, int h, uint32_t color)
     }
 }
 
+static void stroke_rect(int x, int y, int w, int h, int t, uint32_t color)
+{
+    fill_rect(x, y, w, t, color);
+    fill_rect(x, y + h - t, w, t, color);
+    fill_rect(x, y, t, h, color);
+    fill_rect(x + w - t, y, t, h, color);
+}
+
 static void fill_vgradient(uint32_t top, uint32_t bot)
 {
     for (int y = 0; y < UI_H; y++) {
@@ -184,6 +192,11 @@ static void draw_text(int x, int y, int scale, uint32_t color, const char *s)
     for (; *s; s++) {
         unsigned char ch = (unsigned char)*s;
         if (ch >= 'a' && ch <= 'z') ch = (unsigned char)(ch - 'a' + 'A');
+        if (ch == '|') {
+            fill_rect(cx + 2 * scale, y, scale, 7 * scale, color);
+            cx += 6 * scale;
+            continue;
+        }
         if (ch < 32 || ch > 95) ch = '?';
         const uint8_t *g = FONT5X7[ch - 32];
         for (int col = 0; col < 5; col++) {
@@ -372,8 +385,8 @@ static const char *MENU_TITLE[MAX_TILES] = {
     "LOJA / GERENCIADOR",
 };
 static const char *MENU_SUB[MAX_TILES] = {
-    "APP NATIVO ARMv7 VIA RONDK",
-    "PORTAL :8090 - TOOLS/APPS.SH",
+    "APP NATIVO VIA RONDK",
+    "PORTAL :8090 - APPS.SH",
 };
 static const char *DETAIL_HEAD[MAX_TILES] = {
     "MIRAGEM NDK - APP ATIVO",
@@ -381,20 +394,20 @@ static const char *DETAIL_HEAD[MAX_TILES] = {
 };
 static const char *DETAIL_BODY[MAX_TILES][6] = {
     {
-        "PROCESSO NATIVO VIA RONDK",
-        "RENDER DIRETO NO FB1 1280X720",
-        "CAMADA DIRECTFB 1.4 SYSTEM=ROKU",
-        "ENTRADA REMOTA VIA LIBROKUNDK",
-        "CIMA/BAIXO NAVEGA - OK CONFIRMA",
-        "BACK ENCERRA - HOME VOLTA A HOME",
+        "APP NATIVO VIA RONDK",
+        "RENDER DIRETO NO FB1",
+        "DIRECTFB 1.4 SYSTEM=ROKU",
+        "INPUT VIA LIBROKUNDK",
+        "CIMA/BAIXO NAVEGA",
+        "OK CONFIRMA - BACK SAI",
     },
     {
-        "ABRA O GERENCIADOR NA TV :8090",
-        "OU USE TOOLS/APPS.SH NO PC",
-        "SE O APP NAO APARECER, SELECIONE",
-        "OUTRO SLOT/ALVO NO GERENCIADOR",
-        "REPOSITORIOS DA LOJA: INDEX.JSON",
-        "REINSTALE SEM REBOOT/FLASH",
+        "ABRA O PORTAL :8090",
+        "OU TOOLS/APPS.SH NO PC",
+        "TROQUE O SLOT NO GERENCIADOR",
+        "LOJA: INDEX.JSON DE REPOS",
+        "INSTALE SEM REBOOT/FLASH",
+        "REPOSITORIOS EM :8090",
     },
 };
 
@@ -403,58 +416,55 @@ static void render_ui(void)
     fill_vgradient(C_BG_TOP, C_BG_BOT);
 
     /* cabecalho */
-    fill_rect(72, 56, 10, 116, C_ACCENT);
-    draw_text(104, 52, 5, C_TEXT, "MIRAGEM");
-    draw_text(108, 142, 2, C_TEXT_DIM, "APPS NATIVOS E LOJA DA TV");
-    draw_text(924, 64, 2, C_ACCENT2, "NDK ARMv7");
-    draw_text(908, 100, 1, C_MUTED, "DIRECTFB 1.4 - SYSTEM=ROKU");
-    draw_text(908, 120, 1, C_MUTED, "MIRAGEM-NDK 1.0.0");
+    fill_rect(64, 36, 14, 104, C_ACCENT);
+    draw_text(100, 34, 6, C_TEXT, "MIRAGEM");
+    draw_text(102, 104, 3, C_TEXT_DIM, "APPS NATIVOS E LOJA DA TV");
+    draw_text(1036, 48, 3, C_ACCENT2, "NDK ARM V7");
+    draw_text(856, 88, 3, C_TEXT_DIM, "DIRECTFB 1.4 - ROKU");
 
     /* card esquerdo: menu */
-    fill_rect(72, 212, 520, 372, C_CARD);
-    fill_rect(72, 212, 520, 2, C_CARD_EDGE);
-    fill_rect(72, 582, 520, 2, C_CARD_EDGE);
-    draw_text(96, 232, 2, C_MUTED, "APPS");
+    fill_rect(64, 190, 536, 366, C_CARD);
+    stroke_rect(64, 190, 536, 366, 2, C_CARD_EDGE);
+    draw_text(88, 202, 3, C_ACCENT2, "APPS");
 
     for (int i = 0; i < MAX_TILES; i++) {
-        int y = 274 + i * 100;
+        int y = 236 + i * 146;
         int selected = (i == g_sel);
         if (selected) {
-            fill_rect(88, y - 8, 488, 86, C_SEL_BG);
-            fill_rect(88, y - 8, 6, 86, C_ACCENT);
+            fill_rect(80, y, 504, 132, C_SEL_BG);
+            stroke_rect(80, y, 504, 132, 2, C_ACCENT);
+            fill_rect(80, y, 10, 132, C_ACCENT);
         } else {
-            fill_rect(88, y - 8, 488, 86, C_CARD);
-            fill_rect(88, y + 69, 488, 1, C_CARD_EDGE);
+            fill_rect(80, y, 504, 132, C_CARD);
+            stroke_rect(80, y, 504, 132, 2, C_CARD_EDGE);
         }
-        draw_text(112, y + 4, 3, selected ? C_TEXT : C_TEXT_DIM, MENU_TITLE[i]);
-        draw_text(112, y + 42, 1, selected ? C_ACCENT2 : C_MUTED, MENU_SUB[i]);
+        draw_text(108, y + 20, 4, selected ? C_TEXT : C_TEXT_DIM, MENU_TITLE[i]);
+        draw_text(108, y + 78, 3, selected ? C_ACCENT2 : C_MUTED, MENU_SUB[i]);
     }
 
     /* card direito: detalhes */
-    fill_rect(620, 212, 588, 372, C_CARD);
-    fill_rect(620, 212, 588, 2, C_CARD_EDGE);
-    fill_rect(620, 582, 588, 2, C_CARD_EDGE);
-    fill_rect(620, 212, 8, 372, C_ACCENT2);
-    draw_text(656, 232, 2, C_MUTED, "DETALHES");
-    draw_text(656, 270, 3, C_TEXT, DETAIL_HEAD[g_sel]);
-    fill_rect(656, 308, 520, 2, C_CARD_EDGE);
+    fill_rect(632, 190, 584, 366, C_CARD);
+    stroke_rect(632, 190, 584, 366, 2, C_CARD_EDGE);
+    fill_rect(632, 190, 8, 366, C_ACCENT2);
+    draw_text(664, 200, 3, C_MUTED, "DETALHES");
+    draw_text(664, 236, 3, C_TEXT, DETAIL_HEAD[g_sel]);
+    fill_rect(664, 278, 524, 3, C_CARD_EDGE);
     for (int i = 0; i < 6; i++) {
         uint32_t col = (i == 0) ? C_ACCENT2 : C_TEXT_DIM;
-        draw_text(656, 330 + i * 38, 2, col, DETAIL_BODY[g_sel][i]);
+        draw_text(664, 300 + i * 38, 3, col, DETAIL_BODY[g_sel][i]);
     }
 
     /* barra de status */
-    fill_rect(72, 604, 1136, 76, 0xFF14182Fu);
-    fill_rect(72, 604, 1136, 2, C_CARD_EDGE);
-    char line[240];
+    fill_rect(64, 574, 1152, 122, 0xFF141A30u);
+    stroke_rect(64, 574, 1152, 122, 2, C_CARD_EDGE);
+    char line[260];
     snprintf(line, sizeof(line),
-             "PID %d | UID %d | FB %dx%d | PAGINAS %d | EVENTOS %u | OK %d",
-             (int)getpid(), (int)getuid(), g_fb_w, g_fb_h, g_fb_pages, g_events,
-             g_ok_count);
-    draw_text(96, 618, 2, C_TEXT, line);
-    draw_text(96, 650, 1, C_ACCENT2, g_toast);
-    draw_text(72, 690, 1, C_MUTED,
-              "MIRAGEM NDK - ROOT+SUPERROOT PARA RONDK - SEM DRM/ASSINATURA - USO LOCAL");
+             "PID %d | UID %d | FB %dx%d | PAGINAS %d",
+             (int)getpid(), (int)getuid(), g_fb_w, g_fb_h, g_fb_pages);
+    draw_text(88, 590, 3, C_TEXT, line);
+    snprintf(line, sizeof(line), "EVENTOS %u | OK %d | %s",
+             g_events, g_ok_count, g_toast);
+    draw_text(88, 636, 3, C_ACCENT2, line);
 
     fb_present();
 }
@@ -475,27 +485,27 @@ static void handle_key(unsigned km, int down)
         case 0x1: /* up */
         case 0x4: /* left */
             g_sel = (g_sel + MAX_TILES - 1) % MAX_TILES;
-            set_toast("CIMA/BAIXO NAVEGA - OK CONFIRMA - BACK ENCERRA");
+            set_toast("CIMA/BAIXO - OK - BACK SAI");
             render_ui();
             break;
         case 0x2: /* down */
         case 0x8: /* right */
             g_sel = (g_sel + 1) % MAX_TILES;
-            set_toast("CIMA/BAIXO NAVEGA - OK CONFIRMA - BACK ENCERRA");
+            set_toast("CIMA/BAIXO - OK - BACK SAI");
             render_ui();
             break;
         case 0x10: /* ok/select */
         case 0x20: /* play */
             g_ok_count++;
             if (g_sel == 0)
-                set_toast("OK: MIRAGEM NDK ATIVO - USE A LOJA PARA INSTALAR APPS");
+                set_toast("MIRAGEM NDK ATIVO");
             else
-                set_toast("OK: LOJA/GERENCIADOR - ABRA O PORTAL :8090 OU TOOLS/APPS.SH");
+                set_toast("LOJA: PORTAL :8090");
             render_ui();
             break;
         case 0x200: /* info */
             g_ok_count++;
-            set_toast("INFO: RENDER VIA DIRECTFB ROKU - ENTRADA VIA LIBROKUNDK");
+            set_toast("DIRECTFB ROKU + LIBROKUNDK");
             render_ui();
             break;
         case 0x100: /* back */
@@ -597,7 +607,7 @@ int main(int argc, char **argv)
     spawn_display_helper();
     usleep(120000);
     spawn_input_helper();
-    set_toast("CIMA/BAIXO NAVEGA - OK CONFIRMA - BACK ENCERRA");
+    set_toast("CIMA/BAIXO - OK - BACK SAI");
     render_ui();
 
     time_t last_redraw = time(NULL);

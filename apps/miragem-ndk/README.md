@@ -100,7 +100,7 @@ ROKU_HOST=192.168.18.76 bash tools/apps.sh remove miragem
 ## Teste ao vivo (2026-12-17, Roku OS 15.0.4.5537)
 
 - H536X `192.168.18.76`, root+superroot (`F=0 L=0 M=0`), sem reboot/flash.
-- Instalado em `696684`→`696684mir` (`md5 a78272445920bc305f8c10c0a80aea11`);
+- Instalado em `696684`→`696684mir` (`md5 19a58726c1b02faa8fc70fd2e07d49f7`);
   com AuthToken original a tela `MiragemErrorScene` aparece; com o patch de
   vtable `roNDK` fica válido e `ndk.Start` sobe `miragem_ndk` (uid 500, ppid
   `Application`) + `miragem_display` + `roku_input_helper`.
@@ -108,6 +108,12 @@ ROKU_HOST=192.168.18.76 bash tools/apps.sh remove miragem
   D-pad mudou a seleção para "Loja / Gerenciador", OK atualizou o toast e o
   contador, Back encerrou (`MIRAGEM_NDK_EXIT_OK`/`EXIT_USER_NAV`) e voltou à
   Home limpa; Home do sistema matou os helpers sem resíduo de tela.
+- Correção da tela preta: o helper DirectFB (`doom_display_helper`/cópia no
+  pacote) chamava `mmap` da glibc ARM estando compilado com headers musl
+  (`off_t` 64 bits) → `mmap fb1: Invalid argument`, helper morria e a TV ficava
+  preta. Passou a chamar `mmap64` (surface/layer 1280×720, `READY` e
+  `state=R` no processo). A UI foi refeita com fonte 5x7 em escala ≥3 (textos
+  legíveis; sem `?` no `|`).
 - `apps.sh remove miragem` restaurou id/atributos/token/`pkg_path` originais
   em memória e limpou overlays/watcher; novo `install` + launch automático
   passou de novo (com o watcher, sem preparo manual).

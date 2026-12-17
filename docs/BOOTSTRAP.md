@@ -175,7 +175,9 @@ Para `install` o `apps.sh` na TV, com root + superroot:
   `/nvram/plugins` (view `777` para o plugin manager criar `.unloaded`),
   LinkDB overlay, retag de tema oculto, patch de AuthToken local, watcher de
   overlay exec, `roNDK` + `ndk.Start` com `miragem_ndk`/display/input,
-  D-pad/OK/Back/Home limpos, `remove` + `install` de novo + launch automático.
+  D-pad/OK/Back/Home limpos, `remove` + `install` de novo + launch automático;
+  helper DirectFB corrigido (`mmap64`, layer 1280×720) e UI nativa redesenhada
+  em escala ≥3 (legível na TV).
   Evidência: `docs/NDK-APPS.md`, `apps/miragem-ndk/README.md`, logs da TV
   (`/tmp/miragem/apps.log`, `.../plugin_console_logs/696684mir`,
   `/tmp/miragem/apps/ndk_overlay_watch.log`).

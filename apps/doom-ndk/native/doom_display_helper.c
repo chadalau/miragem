@@ -23,6 +23,14 @@
 #include <linux/fb.h>
 #include <directfb.h>
 
+/* O binario e' compilado com headers musl (off_t 64 bits) mas linkado a
+ * libc glibc ARM (cujo mmap usa off_t 32 bits). Chamar o simbolo mmap64 da
+ * glibc evita o descasamento de ABI que fazia o mmap do fb1 retornar EINVAL. */
+#ifdef mmap64
+#undef mmap64
+#endif
+extern void *mmap64(void *, size_t, int, int, int, long long);
+
 static volatile sig_atomic_t stop_flag = 0;
 static void on_sig(int s) { (void)s; stop_flag = 1; }
 
@@ -42,7 +50,7 @@ int main(int argc, char **argv)
     }
     int w = (int)vi.xres, h = (int)vi.yres, stride = (int)fi.line_length;
     size_t maplen = (size_t)fi.line_length * (size_t)vi.yres_virtual;
-    uint8_t *fbm = (uint8_t *)mmap(NULL, maplen, PROT_READ, MAP_SHARED, ffd, 0);
+    uint8_t *fbm = (uint8_t *)mmap64(NULL, maplen, PROT_READ, MAP_SHARED, ffd, 0);
     if (fbm == MAP_FAILED) {
         fprintf(stderr, "DOOM_DISPLAY_HELPER_ERR mmap fb1: %s\n", strerror(errno));
         close(ffd); return 1;

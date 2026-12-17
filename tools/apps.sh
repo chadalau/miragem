@@ -396,7 +396,7 @@ while :; do
         done
     done
     [ "$any_ndk" = "1" ] || exit 0
-    sleep 0.4
+    sleep 1
 done
 NDKWATCH
         chmod 755 "$SESS/ndk_overlay_watch.sh" 2>/dev/null || true
