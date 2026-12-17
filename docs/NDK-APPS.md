@@ -9,6 +9,13 @@ Miragem NDK não é mais auto-instalado pelo bootstrap — a instalação é man
 pela Loja/Apps ou `tools/apps.sh install miragem` (se houver `.meta`, o
 bootstrap reaplica no próximo start); sem isso ele não entra no boot.
 
+## 0. Método completo (NDK sem `dev`)
+
+O passo a passo técnico do que fez o NDK rodar em slot oculto — retag em
+memória, vtable fake do AuthToken (`hasPerm` → `0x4113c7b3`), `ndk_app_path`
+pelo merge do manifesto, watcher de overlay exec e helper DirectFB com
+`mmap64` — está em [`NDK-SEM-DEV.md`](NDK-SEM-DEV.md).
+
 ## 1. Miragem NDK (`apps/miragem-ndk/`)
 
 App nativo ARMv7 (musl estático) no padrão provado do Doom NDK, com wrapper
