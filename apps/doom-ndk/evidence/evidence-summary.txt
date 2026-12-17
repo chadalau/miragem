@@ -1,0 +1,25 @@
+Evidencias coletadas durante os testes na TV H536X 192.168.18.76 (15.0.4.5537):
+
+1) Processo nativo (GET http://192.168.18.76:45679/status):
+{"ok":true,"pid":8924,"ppid":2422,"uid":501,"euid":501,"exe":"/pkg_/bin/doom_ndk","wad":"/pkg_/doom1.wad","ipc_root":"/ipc/UI","pal_root":"/ipc/UI","frames":3516,"frame_seq":3516,"fps":51.7,"uptime_s":68,"port":45679,"last_key":"ok","fb":"320x200","conn_accepted":5,"http_requests":5,"frames_served":0,"last_req":"GET /status HTTP/1.1"}
+Amostras de fps: 47.8, 51.3, 51.6, 51.7, 52.0, 52.1, 55.0.
+
+2) Mapeamento ECP -> RokuInputContext -> last_key (todos testados):
+Right->right, Down->down, Left->left, Up->up, Select->ok,
+Play->play, Back->back, Fwd->fwd, Rev->rev, Info->info.
+
+3) Jogabilidade E1M1:
+- Back abriu menu principal (02-doom-main-menu.png)
+- Select selecionou New Game -> skill -> E1M1 (03-doom-e1m1-start.png)
+- Up 1.2s + Right 0.7s + Select 0.35s: andou, girou e atirou;
+  municao 50 -> 49 (04-doom-apos-up-right-select.png)
+- Info abriu automap E1M1 (05-doom-automap-info.png)
+- Rev+Left strafe e Fwd+Up corrida testados
+- Home: active-app=home, porta 45679 fechada, sem processos doom_ndk/helper
+
+4) Correcao do residuo na Home:
+console: DOOM_ROKU_FB_YOFF 0 -> 720
+Depois de limpar a pagina antiga na troca de yoffset, Home ficou limpa e
+identica apos navegar (06-home-sem-residuo.png).
+
+5) Arquivos de screenshot vieram de `screen.sh shot` (/dev/fb1 1280x720).

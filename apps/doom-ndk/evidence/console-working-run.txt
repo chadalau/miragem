@@ -1,0 +1,60 @@
+DOOM_NDK_MAIN_START
+DOOM_SCENE_INIT
+DOOM_NDK_TASK_WAIT
+DOOM_NDK_STATUS=aguardando patch NDK (8s)...
+DOOM_NDK_TASK_CREATE
+DOOM_NDK_RONDK_TYPE=roNDK
+DOOM_NDK_STATUS=roNDK OK; ndk.Start(doom_ndk)
+DOOM_NDK_START_BEGIN
+DOOM_ROKU_WAD=/pkg_/doom1.wad pid=13429 uid=501
+DOOM_ROKU_HTTP_LISTEN port=45679
+DOOM_ROKU_FB1 1280x720 virt_y=1440 stride=5120 bpp=32 yoff=0
+DOOM_ROKU_INPUT_HELPER pid=13455
+DOOM_ROKU_DG_INIT ppid=2422
+                           Doom Generic 0.1
+Z_Init: Init zone memory allocation daemon. 
+zone memory: 0x6e050040, 600000 allocated for zone
+Using . for configuration and saves
+V_Init: allocate screens.
+M_LoadDefaults: Load system defaults.
+    default file: /tmp/doomrc
+saving config in /tmp/doomrc
+        extra configuration file: /tmp/doomextra
+W_Init: Init WADfiles.
+ adding /pkg_/doom1.wad
+Using ./.savegame/ for savegames
+===========================================================================
+                            DOOM Shareware
+===========================================================================
+ Doom Generic is free software, covered by the GNU General Public
+ License.  There is NO warranty; not even for MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. You are welcome to change and distribute
+ copies under certain conditions. See the source for more information.
+===========================================================================
+I_Init: Setting up machine state.
+M_Init: Init miscellaneous info.
+R_Init: Init DOOM refresh daemon - ...................
+P_Init: Init Playloop state.
+S_Init: Setting up sound.
+D_CheckNetGame: Checking network game status.
+startskill 2  deathmatch: 0  startmap: 1  startepisode: 1
+player 1 of 1 (1 nodes)
+Emulating the behavior of the 'Doom 1.9' executable.
+HU_Init: Setting up heads up display.
+ST_Init: Init status bar.
+DOOM_ROKU_INPUT_HELPER_MSG=! ready pid=13455 uid=501
+I_InitGraphics: framebuffer: x_res: 320, y_res: 200, x_virtual: 320, y_virtual: 200, bpp: 8
+I_InitGraphics: framebuffer: RGBA: 0000, red_off: 0, green_off: 0, blue_off: 0, transp_off: 0
+I_InitGraphics: DOOM screen size: w x h: 320 x 200
+I_InitGraphics: Auto-scaling factor: 1
+DOOM_ROKU_FB_YOFF 0 -> 720
+12-17 01:31:25.903 [beacon.signal] |AppExitInitiate -----------> TimeBase(20170 ms)
+12-17 01:31:26.003 [bs.ndk.proc.exit] plugin=dev pid=30659 status=exit retval=2 user requested=1 process name='SdkLauncher' exit code=EXIT_USER_NAV
+12-17 01:31:26.056 [beacon.signal] |AppExitComplete -----------> Duration(154 ms)
+12-17 01:31:26.056 [beacon.header] __________________________________________
+12-17 01:31:26.056 [beacon.report] |AppLaunchInitiate ---------> TimeBase(0 ms), InstantOn
+12-17 01:31:26.056 [beacon.report] |AppSplashInitiate ---------> TimeBase(3 ms)
+12-17 01:31:26.056 [beacon.report] |AppSplashComplete ---------> Duration(72 ms)
+12-17 01:31:26.056 [beacon.report] |AppExitInitiate -----------> TimeBase(20170 ms)
+12-17 01:31:26.056 [beacon.report] |AppExitComplete -----------> Duration(154 ms)
+12-17 01:31:26.056 [beacon.footer] __________________________________________

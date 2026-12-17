@@ -1,0 +1,11 @@
+Estado final verificado (2026-12-17 ~01:32 -03):
+- active-app: tvinput.hdmi1 ("Xbox")
+- /nvram/incoming/dev.zip md5: da932bab0954b86d1483f732f16f2df3
+- manifest /tmp/plugin/BEAAAAfamXuk/pkg:/manifest: title=Canais (Launcher)
+- mod_cache dev.ccc (3547) e dev.mod (11089) originais restaurados
+- overlay /tmp/doom-ndk-pkg-dev desmontado (mount grep = 0)
+- GOTs SdkLauncher lidos via procwrite: pid 15868
+  0x1f3820=98160400 (0x00041698), 0x1f3bac=98160400 (0x00041698)
+- sem processos doom_ndk/roku_input_helper; porta 45679 fechada
+- temporarios removidos: /tmp/doom-ndk*, /tmp/patch_both*, procwrite,
+  ptraceput, got_orig_*, /tmp/tlibs.tgz, /tmp/fbtest, /tmp/roku_input_helper, /tmp/rih.*

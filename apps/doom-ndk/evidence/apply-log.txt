@@ -1,0 +1,7 @@
+== slot dev -> /tmp/plugin/BEAAAAfamXuk (overlay /tmp/doom-ndk-pkg-dev, pacote 2009802 bytes)
+== overlay montado; cache dev limpo
+== patch GOT RAM-only ativo (Whitelist::allow->1 e GetValue->GetTitle)
+== lancando dev via ECP
+--- aguardando engine nativa HTTP 45679 ---
+{"ok":true,"pid":13429,"ppid":2422,"uid":501,"euid":501,"exe":"/pkg_/bin/doom_ndk","wad":"/pkg_/doom1.wad","ipc_root":"/ipc/UI","pal_root":"/ipc/UI","frames":4,"frame_seq":4,"fps":0.0,"uptime_s":0,"port":45679,"last_key":"-","fb":"320x200","conn_accepted":1,"http_requests":1,"frames_served":0,"last_req":"GET /status HTTP/1.1"}
+--- pronto. Use: ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh restore dev ---

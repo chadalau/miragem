@@ -1,0 +1,7 @@
+title=Doom NDK
+subtitle=Doom nativo via roNDK
+major_version=1
+minor_version=0
+build_version=1
+ui_resolutions=hd
+ndk_app_path=/bin/doom_ndk
