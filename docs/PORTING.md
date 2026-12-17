@@ -79,8 +79,8 @@ superroot sozinho — o agente de auto-root (`tools/auto_root.py`) sobe o root
 `apply/races`) usando o alvo de `kernels.json`; o `srpatch` fica persistido em
 `/nvram/miragem/srpatch` (sobrevive ao reboot). O estado é **por boot**: nada
 persiste entre reinícios e o superroot é reaplicado a cada start. O bootstrap
-multi-app/NDK depende do superroot e também é automatizado quando o Miragem
-inicia. Os limites de segurança continuam os mesmos: sem flash/MTD/U-Boot, sem
+multi-app/NDK depende do superroot e, quando o Miragem inicia, reaplica
+somente apps já instalados no registro (não instala NDK automaticamente). Os limites de segurança continuam os mesmos: sem flash/MTD/U-Boot, sem
 burlar firmware/DRM, sem reboot sem aprovação do dono, permanecendo no 15.0.4
 (veja §6).
 

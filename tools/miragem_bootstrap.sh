@@ -10,9 +10,10 @@
 #   b) aplica superroot (manager apply/lock rapido, fallback races/direto)
 #      usando /nvram/miragem/srpatch -> /tmp/srpatch; nunca escreve particao;
 #   c) garante manager+helpers (install_manager.sh quando faltar), sincroniza
-#      apps.sh/store/binarios, instala automaticamente o Miragem NDK num slot
-#      seguro (multi-plugin, sem substituir apps) e reabilita os demais apps
-#      do registro (/nvram/miragem/apps/*.meta) via apps.sh na TV;
+#      apps.sh/store/binarios e reabilita os apps do registro
+#      (/nvram/miragem/apps/*.meta) via apps.sh na TV; NAO instala o Miragem
+#      NDK automaticamente (a instalacao e manual pela Loja/apps.sh; so roda
+#      de novo quem ja tem .meta);
 #   d) sobe o miragemd 8090 se nao estiver de pe e imprime um resumo.
 #
 # Variaveis: ROKU_HOST (obrigatorio), MIRAGEM_REPO (auto), ROKU_TARGET
@@ -503,9 +504,6 @@ def main():
             parts = line.split("|")
             if len(parts) >= 4 and parts[1]:
                 metas.append((parts[1], parts[2], parts[3]))
-    if not any(m[0] == "miragem" for m in metas):
-        metas.append(("miragem", "", "1"))
-        log("app miragem (NDK) sera instalado automaticamente (slot seguro/multi-plugin)")
     metas.sort(key=lambda x: (0 if x[0] == "miragem" else 1, x[0]))
     apps_ok = 0; apps_fail = 0
     for aid, slot, en in metas:

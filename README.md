@@ -83,7 +83,7 @@ não redistribui firmware nem código proprietário da Roku.
 | Root (GhostLock) | ✅ funciona no build do H536X |
 | Superroot (grsec off) | ✅ **obrigatório** para o Miragem/apps NDK — aplicado automaticamente no startup (por boot) |
 | Outros modelos com Ginga/15.0.4 | 🧩 só portar o GhostLock **+ superroot** para o kernel — `docs/PORTING.md` |
-| Loja/Apps (fonte padrão de apps) | ✅ **Loja/Apps** substitui Tweaks — catálogo em repositórios (`index.json`, como os tweaks); app inicial: **Miragem NDK** (auto-instalado no startup; YouTube: usar o **Playlet** já instalado, 693751) |
+| Loja/Apps (fonte padrão de apps) | ✅ **Loja/Apps** substitui Tweaks — catálogo em repositórios (`index.json`, como os tweaks); app inicial: **Miragem NDK** (instalação manual via Loja/apps.sh — não instala sozinho no boot; YouTube: usar o **Playlet** já instalado, 693751) |
 | Roku OS 16.0 | ❌ remove a cadeia de certificados usada no MITM |
 | Instalação sem PC | 🧪 em pesquisa — o loader ainda abre TCP para o host |
 
@@ -104,7 +104,7 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
 |---|---|
 | Root (uid=0) na TV | **Funciona** — GhostLock em `rt_mutex`, kernel 4.9.118 |
 | Superroot (grsec off) | **Obrigatório, funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; aplicado automaticamente no startup do Miragem (root + apply/lock rápido ou races; `srpatch` persistido em `/nvram/miragem/srpatch`); bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
-| Loja/Apps (fonte padrão de apps) | **Loja/Apps** substitui os Tweaks — catálogo em repositórios (`index.json`); **Miragem NDK** é instalado automaticamente no startup; YouTube sem app próprio (usar **Playlet** já instalado, `693751`) — dependem de root + superroot |
+| Loja/Apps (fonte padrão de apps) | **Loja/Apps** substitui os Tweaks — catálogo em repositórios (`index.json`); **Miragem NDK** é instalado manualmente pela Loja/`apps.sh` (o bootstrap não instala sozinho); YouTube sem app próprio (usar **Playlet** já instalado, `693751`) — dependem de root + superroot |
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
 | Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela ou gravação MP4 no PC (`tools/screen.sh`, `--record`; sem áudio; vídeo `fb0` não aparece) |

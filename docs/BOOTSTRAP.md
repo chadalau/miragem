@@ -27,12 +27,13 @@ quando o Miragem não foi iniciado.
      preciso; confirma `chroot_findtask=0`;
    - **c.** garante manager/helpers (`install_manager.sh` quando algum arquivo
      de `/tmp/miragem` falta), sincroniza `apps.sh`/store/helpers ARM em
-     `/tmp/miragem` e `/nvram/miragem`, prepara infraestrutura multi-plugin,
-     **instala automaticamente o Miragem NDK** (`apps.sh install miragem`, slot
-     seguro/auto `696778` → `696778mir`, sem substituir apps) se ainda não
-     estiver no registro, e reabilita **todos os apps do registro** com
-     `apps.sh install <id> [slot]` (Miragem primeiro). O `apps.sh install` de
-     app NDK também inicia o watcher root de overlay exec da sessão;
+     `/tmp/miragem` e `/nvram/miragem`, prepara infraestrutura multi-plugin
+     e reabilita **somente os apps já presentes no registro**
+     (`/nvram/miragem/apps/*.meta`) com `apps.sh install <id> [slot]`. O
+     **Miragem NDK não é mais instalado automaticamente**: instale manualmente
+     pela Loja/Apps ou `apps.sh install miragem [slot]`; o bootstrap só
+     reaplica se já existir `.meta`. O `apps.sh install` de app NDK inicia o
+     watcher root de overlay exec da sessão;
    - **d.** sobe o `miragemd` (8090) se não estiver de pé e imprime um resumo.
 3. **`tools/install_manager.sh`** e **`tools/start_servers.sh`** aceitam
    `--bootstrap` ou `MIRAGEM_BOOTSTRAP=1` para disparar o bootstrap quando o
@@ -155,10 +156,11 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - O `store/index.json` atual só referencia os pacotes; ele é copiado se
   existir, e pacotes encontrados em `store/packages/` ou `apps/*/dist/` são
   sincronizados para a TV. Sem pacote disponível, `install` dá erro claro (não
-  inventa formato). O default `miragem` (`target: auto`) usa
-  `696778` (tema oculto) → runtime `696778mir`, sem substituir `dev`/Doom nem
-  Playlet; se outro slot for escolhido no seletor, o retag/replace é só de
-  sessão (`remove` restaura os atributos originais). Apps já persistidos fora
+  inventa formato). Quando o `miragem` é instalado manualmente sem slot
+  (`target: auto`), usa `696778` (tema oculto) → runtime `696778mir`, sem
+  substituir `dev`/Doom nem Playlet; se outro slot for escolhido no seletor, o
+  retag/replace é só de sessão (`remove` restaura os atributos originais).
+  O bootstrap não cria esse `.meta` sozinho. Apps já persistidos fora
   deste fluxo (ex.: um `dev.zip` Doom instalado por `install_dev_channel.sh`)
   continuam sendo responsabilidade do fluxo que os instalou.
 

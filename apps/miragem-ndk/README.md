@@ -95,7 +95,9 @@ ROKU_HOST=192.168.18.76 bash tools/apps.sh remove miragem
 - **Persistência:** root/superroot/retag/patch/watcher são de sessão; os
   estados persistentes são pacotes/registro/backups em `/nvram/miragem/apps/`
   e o `srpatch`. Após reboot o `miragem_bootstrap.sh` reaplica e chama
-  `apps.sh install miragem` (que recria watcher e alvo de execução).
+  `apps.sh install miragem` (que recria watcher e alvo de execução). O
+  bootstrap **não instala** o Miragem NDK sozinho; sem `.meta` ele não é
+  adicionado ao boot (instalação manual pela Loja/`apps.sh`).
 
 ## Teste ao vivo (2026-12-17, Roku OS 15.0.4.5537)
 

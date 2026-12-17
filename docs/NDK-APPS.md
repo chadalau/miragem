@@ -4,7 +4,10 @@ Status: **Miragem NDK validado ao vivo na TV** (H536X `192.168.18.76`,
 Roku OS 15.0.4.5537, root+superroot `F=0 L=0 M=0`, 2026-12-17), sem
 DRM/Widevine, assinatura/JWT, firmware/flash ou reboot. Pacote
 `store/packages/miragem-ndk.zip`: 2 293 189 B, 21 arquivos, md5
-`19a58726c1b02faa8fc70fd2e07d49f7`; instalado em `696684`→`696684mir`.
+`19a58726c1b02faa8fc70fd2e07d49f7`. **Decisão do dono (2026-12-17):** o
+Miragem NDK não é mais auto-instalado pelo bootstrap — a instalação é manual
+pela Loja/Apps ou `tools/apps.sh install miragem` (se houver `.meta`, o
+bootstrap reaplica no próximo start); sem isso ele não entra no boot.
 
 ## 1. Miragem NDK (`apps/miragem-ndk/`)
 
@@ -106,11 +109,12 @@ de repos fica em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`)
 - **`miragem`** (`kind:"ndk"`, `package:"miragem-ndk.zip"`,
   `url:"packages/miragem-ndk.zip"`, `target:"auto"`): o zip fica em
   `store/packages/miragem-ndk.zip` (cópia de `apps/miragem-ndk/dist/`,
-  md5 `19a58726c1b02faa8fc70fd2e07d49f7`) e é auto-instalado pelo
-  `miragem_bootstrap.sh` ao iniciar o Miragem (`apps.sh install miragem`,
-  slot seguro `696778`→`696778mir` ou outro disponível, sem substituir apps;
-  `remove` restaura o slot original). O fluxo validado ao vivo incluiu
-  remove + reinstalação + launch automático pelo watcher.
+  md5 `19a58726c1b02faa8fc70fd2e07d49f7`). A instalação é **manual** pela
+  Loja/Apps ou `apps.sh install miragem` (slot seguro `696778`→`696778mir` ou
+  outro disponível, sem substituir apps; `remove` restaura o slot original).
+  O `miragem_bootstrap.sh` **não instala NDK automaticamente**: ele só reaplica
+  apps que já tenham `/nvram/miragem/apps/<id>.meta`. O fluxo validado ao vivo
+  incluiu install/remove/reinstalação + launch automático pelo watcher.
 - Nenhum pacote proprietário (837/557456) é copiado para o repo/loja.
 
 ## 4. Revalidação / reprodução

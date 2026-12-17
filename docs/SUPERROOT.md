@@ -71,8 +71,8 @@ kernel/build não conferir ou se o endereço de `grsec_lock` divergir (§1.1).
 
 O estado do grsecurity é **por boot**: nada persiste entre reinícios, e o
 superroot é **reaplicado a cada start** do Miragem depois do root. O bootstrap
-multi-app/NDK depende do superroot e também é automatizado quando o Miragem
-inicia. O uso manual abaixo (§3) continua disponível para diagnóstico e
+multi-app/NDK depende do superroot e, quando o Miragem inicia, reaplica
+somente apps já instalados no registro (não instala NDK automaticamente). O uso manual abaixo (§3) continua disponível para diagnóstico e
 validação passo a passo.
 
 ## 2. O que é desligado (H536X / 15.0.4.5537)
