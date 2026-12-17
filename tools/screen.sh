@@ -71,8 +71,15 @@ case "$CMD" in
     start)
         push_bin
         start_tv "$EXTRA"
-        echo "tvscreen: abrindo janela (Ctrl-C encerra; audio nao e transmitido; --control para teclado)"
-        trap 'stop_tv' EXIT INT TERM
+        LIVE_AUDIO="${SCREEN_AUDIO:-1}"
+        case " $* " in *" --record "*|*" --shot "*) LIVE_AUDIO=0 ;; esac
+        if [ "$LIVE_AUDIO" = "1" ]; then
+            if bash "$HERE/screen_audio.sh" start; then :; else
+                echo "aviso: audio ao vivo indisponivel (root/chroot/ALSA); seguindo so video" >&2
+            fi
+        fi
+        echo "tvscreen: abrindo janela (Ctrl-C encerra; audio TV->PC=${LIVE_AUDIO}; --control para teclado)"
+        trap 'bash "$HERE/screen_audio.sh" stop >/dev/null 2>&1 || true; stop_tv' EXIT INT TERM
         ROKU_HOST="$TV" SCREEN_PORT="$PORT" python3 "$VIEWER" --host "$TV" --port "$PORT" "$@"
         ;;
     shot)
@@ -85,12 +92,13 @@ case "$CMD" in
         exit "$RC"
         ;;
     stop)
+        bash "$HERE/screen_audio.sh" stop >/dev/null 2>&1 || true
         stop_tv
-        echo "fbserve encerrado na TV"
+        echo "fbserve/audio encerrados na TV"
         ;;
     *)
         echo "uso: ROKU_HOST=IP $0 {start [--control] [--scale N] [--tk] [--record out.mp4 [--duration S]] | shot <png> | stop}" >&2
-        echo "  SCREEN_BPP=16 (metade da banda) · SCREEN_SCALE=2 (fast) · SCREEN_FPS=30 · SCREEN_LZ4=1 · SCREEN_PORT=2331" >&2
+        echo "  SCREEN_BPP=16 · SCREEN_SCALE=2 (fast) · SCREEN_FPS=30 · SCREEN_LZ4=1 · SCREEN_AUDIO=1 (ao vivo) · SCREEN_PORT=2331" >&2
         exit 2
         ;;
 esac

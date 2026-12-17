@@ -190,3 +190,21 @@ H.264 + AAC (`-shortest`, cortando o offset de início do áudio). O MP4 final
 fica 1280x720 30 fps (upscale nearest de 640x360) com áudio; sem root na TV o
 script avisa e grava só vídeo. O chroot é desmontado/limpo ao final (se já
 estava montado, é reutilizado). O `screen.sh` normal continua só vídeo.
+
+## Espelho ao vivo com áudio (OBS / janela)
+
+`tools/screen.sh start` agora também espelha o **áudio da TV** por padrão
+(`SCREEN_AUDIO=1`): o áudio do ALSA `hw:0,1` é capturado no chroot Alpine,
+enviado por TCP (`2390`) e tocado no PC (`pw-play` ou `ffplay`). Assim dá para
+fazer *Window Capture* da janela do espelho + *Desktop Audio* no OBS (ou
+qualquer gravador de tela) sem arquivo intermediário. `SCREEN_AUDIO=0` desliga
+e deixa só vídeo; `SCREEN_AUDIO_PORT=2390` muda a porta. O áudio só liga com
+root ativo na TV (2222); sem root avisa e segue só vídeo. `tools/screen.sh
+stop` encerra vídeo e áudio; `--record` e `shot` não usam esse streaming (para
+arquivo use `tools/screen_record.sh`).
+
+Exemplo:
+```bash
+ROKU_HOST=192.168.18.76 bash tools/screen.sh start --control
+# janela no PC (ffplay/Tk) + áudio no PC; Ctrl-C encerra tudo
+```
