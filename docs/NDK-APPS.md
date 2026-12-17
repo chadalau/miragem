@@ -53,9 +53,11 @@ BrightScript mínimo (`source/main.brs`: espera 8 s → `CreateObject("roNDK")`
   substituir apps existentes; o slot/alvo pode ser escolhido no gerenciador
   (Loja/Apps) ou por `apps.sh install miragem <slot>` (backup/restore em
   memória). O teste do dono usou `696684`→`696684mir` (tema oculto “Hora
-  mágica: Outono”); no boot seguinte o alvo `auto` continua preferindo
-  `696778`→`696778mir`. `PluginOrder`/`HomeScreenVisibleTileOrder` são de
-  sessão via LinkDB overlay; nada disso persiste no `/nvram` real.
+  mágica: Outono”); como o `.meta` persistente guarda `slot=696684`, o
+  bootstrap pós-reboot reinstala nesse mesmo slot; numa instalação nova sem
+  `.meta` o alvo `auto` escolhe `696778`→`696778mir`.
+  `PluginOrder`/`HomeScreenVisibleTileOrder` são de sessão via LinkDB
+  overlay; nada disso persiste no `/nvram` real.
 - **Fallback de laboratório (não usado pela loja):**
   `bash apps/miragem-ndk/apply.sh apply|restore|status [slot=dev]` mantém o
   caminho antigo de overlay + GOT RAM-only no `SdkLauncher` para `dev`.
