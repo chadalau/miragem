@@ -18,9 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if defined(FEATURE_SOUND) && !defined(__DJGPP__)
-#include <SDL_mixer.h>
-#endif
+/* SDL_mixer include removido neste fork (modulo DG_sound_module proprio) */
 
 #include "config.h"
 #include "doomfeatures.h"

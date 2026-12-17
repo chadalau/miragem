@@ -89,17 +89,31 @@ do_apply() {
     [ -n "$dir" ] || die "slot dev nao achado em repository.data"
     local curmf
     curmf="$(tv "head -1 '$dir/pkg:/manifest'" | tr -d '\r' | grep -E '^title=' | tail -1)"
-    if [ "$curmf" = "title=Doom NDK" ]; then
-        die "overlay do Doom ja montado em $dir/pkg: (rode restore antes)"
+    if [ "$curmf" = "title=Doom" ]; then
+        info "Doom ja esta no dev ($dir); aplicando patch GOT RAM-only e lancando"
+        upload /tmp/procwrite "$NATIVE_POC/tools/procwrite"
+        upload /tmp/ptraceput "$NATIVE_POC/tools/ptraceput"
+        upload /tmp/patch_both.sh "$NATIVE_POC/tools/patch_both.sh"
+        tv 'chmod 755 /tmp/procwrite /tmp/ptraceput /tmp/patch_both.sh; rm -f /tmp/got_orig_*; nohup sh /tmp/patch_both.sh >/tmp/patch_both.log 2>&1 </dev/null & echo PATCH_STARTED' >/dev/null
+        sleep 1
+        ecp_post "/launch/dev" >/dev/null || echo "aviso: ECP launch retornou erro"
+        echo "--- aguardando engine nativa HTTP 45679 ---"
+        wait_native || true
+        echo "--- pronto. Use: ROKU_HOST=$TV bash $0 restore dev ---"
+        return 0
     fi
     stage="/tmp/opencode/doom-ndk-stage-dev"
     rm -rf "$stage"; mkdir -p "$stage/bin" "$stage/source" "$stage/components"
     cp "$HERE/manifest" "$stage/manifest"
     cp "$HERE/source/main.brs" "$stage/source/main.brs"
-    cp "$HERE/components/"*.xml "$HERE/components/"*.brs "$stage/components/"
+    mkdir -p "$stage/images"
+    cp "$HERE/images/"*.png "$stage/images/"
     cp "$HERE/bin/doom_ndk" "$stage/bin/doom_ndk"
     cp "$HERE/bin/roku_input_helper" "$stage/bin/roku_input_helper"
-    chmod 755 "$stage/bin/doom_ndk" "$stage/bin/roku_input_helper"
+    cp "$HERE/bin/doom_audio_helper" "$stage/bin/doom_audio_helper"
+    cp "$HERE/bin/doom_display_helper" "$stage/bin/doom_display_helper"
+    cp -a "$HERE/libDfb" "$stage/libDfb"
+    chmod 755 "$stage/bin/doom_ndk" "$stage/bin/roku_input_helper" "$stage/bin/doom_audio_helper" "$stage/bin/doom_display_helper"
     cp "$HERE/assets/doom1.wad" "$stage/doom1.wad"
     tgz="/tmp/opencode/doom-ndk-pkg-dev.tgz"
     tar -C "$stage" -czf "$tgz" .
@@ -107,7 +121,7 @@ do_apply() {
 
     info "slot dev -> $dir (overlay $remote, pacote $(stat -c%s "$tgz") bytes)"
     upload /tmp/doom-ndk-pkg-dev.tgz "$tgz"
-    tv "rm -rf '$remote'; mkdir -p '$remote'; tar xzf /tmp/doom-ndk-pkg-dev.tgz -C '$remote'; chown -R 0:0 '$remote'; chmod 755 '$remote/bin/doom_ndk' '$remote/bin/roku_input_helper'" >/dev/null
+    tv "rm -rf '$remote'; mkdir -p '$remote'; tar xzf /tmp/doom-ndk-pkg-dev.tgz -C '$remote'; chown -R 0:0 '$remote'; chmod 755 '$remote/bin/doom_ndk' '$remote/bin/roku_input_helper' '$remote/bin/doom_audio_helper' '$remote/bin/doom_display_helper'" >/dev/null
     local mf
     mf="$(tv "head -1 '$remote/manifest'" | tr -d '\r' | grep -E '^title=' | tail -1)"
     [ -n "$mf" ] || die "extract do pacote falhou (manifest ausente)"
@@ -120,7 +134,7 @@ do_apply() {
     tv "rm -rf /tmp/doom-ndk-backup-dev; mkdir -p /tmp/doom-ndk-backup-dev; cp -a /var/cache/cachefs/nopersist/mod_cache/dev.ccc /var/cache/cachefs/nopersist/mod_cache/dev.mod /tmp/doom-ndk-backup-dev/ 2>/dev/null; mount --bind '$remote' '$dir/pkg:' && rm -f /var/cache/cachefs/nopersist/mod_cache/dev.ccc /var/cache/cachefs/nopersist/mod_cache/dev.mod; true" >/dev/null
     sleep 0.3
     curmf="$(tv "head -1 '$dir/pkg:/manifest'" | tr -d '\r' | grep -E '^title=' | tail -1)"
-    [ "$curmf" = "title=Doom NDK" ] || die "bind mount falhou em $dir/pkg: (manifest='$curmf')"
+    [ "$curmf" = "title=Doom" ] || die "bind mount falhou em $dir/pkg: (manifest='$curmf')"
     info "overlay montado; cache dev limpo"
 
     tv 'rm -f /tmp/got_orig_* /tmp/patch_both.log; nohup sh /tmp/patch_both.sh >/tmp/patch_both.log 2>&1 </dev/null & echo PATCH_STARTED' >/dev/null
@@ -145,10 +159,12 @@ do_restore() {
     info "removendo patch GOT dos SdkLauncher vivos (voltando 0x00041698)"
     tv 'for p in /proc/[0-9]*; do c=$(tr "\0" " " < $p/cmdline 2>/dev/null); case "$c" in "sh /tmp/patch_both.sh "*) kill ${p##*/} 2>/dev/null;; esac; done; sleep 0.5; if [ -x /tmp/ptraceput ]; then for p in /proc/[0-9]*; do comm=$(cat $p/comm 2>/dev/null); [ "$comm" = "SdkLauncher" ] || continue; pid=${p##*/}; /tmp/ptraceput $pid 0x1f3820 0x00041698 >/dev/null 2>&1; /tmp/ptraceput $pid 0x1f3bac 0x00041698 >/dev/null 2>&1; done; fi; echo GOT_RESTORED' >/dev/null
 
-    if [ -n "$dir" ]; then
+    if [ -n "$dir" ] && tv "mount | grep -q 'tmpfs on $dir/pkg:' && echo YES" | grep -q YES; then
         info "desmontando overlay de $dir/pkg: e restaurando cache"
-        tv "i=0; while [ \$i -lt 4 ]; do h=\$(head -1 '$dir/pkg:/manifest' 2>/dev/null); [ \"\$h\" = \"title=Doom NDK\" ] || break; umount '$dir/pkg:' 2>/dev/null; i=\$((i+1)); done; cp -a /tmp/doom-ndk-backup-dev/dev.ccc /tmp/doom-ndk-backup-dev/dev.mod /var/cache/cachefs/nopersist/mod_cache/ 2>/dev/null; rm -rf '/tmp/doom-ndk-pkg-dev' /tmp/doom-ndk-pkg-dev.tgz /tmp/doom-ndk-backup-dev /tmp/patch_both.sh /tmp/got_orig_* /tmp/procwrite /tmp/ptraceput /tmp/patch_both.log" >/dev/null
+        tv "umount '$dir/pkg:' 2>/dev/null; cp -a /tmp/doom-ndk-backup-dev/dev.ccc /tmp/doom-ndk-backup-dev/dev.mod /var/cache/cachefs/nopersist/mod_cache/ 2>/dev/null; rm -rf '/tmp/doom-ndk-pkg-dev' /tmp/doom-ndk-pkg-dev.tgz /tmp/doom-ndk-backup-dev /tmp/patch_both.sh /tmp/got_orig_* /tmp/procwrite /tmp/ptraceput /tmp/patch_both.log" >/dev/null
         info "manifest apos restore: $(tv "head -1 '$dir/pkg:/manifest'" | tr -d '\r' | grep -E '^title=' | tail -1)"
+    elif [ -n "$dir" ]; then
+        info "sem overlay de sessao (dev base); mantendo pacote dev"
     fi
 
     if port_open 45679; then

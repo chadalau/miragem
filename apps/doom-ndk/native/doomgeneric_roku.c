@@ -92,6 +92,14 @@ static int s_in_fd = -1;
 static char s_in_buf[512];
 static int s_in_len = 0;
 static unsigned s_input_events = 0;
+extern void roku_audio_pump(void);
+extern unsigned long long roku_audio_bytes, roku_audio_frames, roku_audio_drops, roku_audio_started;
+extern unsigned long long roku_music_frames, roku_music_notes;
+extern int roku_opl_ready;
+extern unsigned int roku_music_peak;
+extern int roku_audio_helper_pid, roku_audio_active;
+static int s_display_pid = -1;
+static void display_stop(void);
 static int s_orig_ppid = -1;
 static unsigned s_parent_check = 0;
 static int s_prev_yoff = -1;
@@ -189,12 +197,21 @@ static void fb_clear(void)
     }
 }
 
+static void mark_exit(const char *name, int sig)
+{
+    char path[80];
+    snprintf(path, sizeof(path), "/tmp/%s_%d", name, sig);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) { ssize_t n = write(fd, "1\n", 2); (void)n; close(fd); }
+}
+
 static void on_term_signal(int sig)
 {
-    (void)sig;
+    display_stop();
     static const char msg[] = "DOOM_ROKU_SIGNAL_EXIT\n";
     ssize_t n = write(1, msg, sizeof(msg) - 1); (void)n;
     fb_clear();
+    mark_exit("doom_sig", sig);
     _exit(0);
 }
 
@@ -206,44 +223,44 @@ static void fb_draw(const uint8_t *fb, const uint8_t *pal)
         pal32[i] = 0xFF000000u | ((uint32_t)pal[i*3+0] << 16) |
                    ((uint32_t)pal[i*3+1] << 8) | (uint32_t)pal[i*3+2];
     }
-    struct fb_var_screeninfo vi;
-    if (ioctl(s_fb_fd, FBIOGET_VSCREENINFO, &vi)) return;
-    size_t base = (size_t)vi.yoffset * (size_t)s_fb_stride;
-    if (base + (size_t)s_fb_h * (size_t)s_fb_stride > s_fb_maplen) return;
-    if (s_prev_yoff >= 0 && (int)vi.yoffset != s_prev_yoff) {
-        size_t oldbase = (size_t)s_prev_yoff * (size_t)s_fb_stride;
-        if (oldbase + (size_t)s_fb_h * (size_t)s_fb_stride <= s_fb_maplen) {
-            memset(s_fb_map + oldbase, 0, (size_t)s_fb_h * (size_t)s_fb_stride);
-        }
-        s_yoff_changes++;
-        if (s_yoff_changes <= 3) {
-            fprintf(stdout, "DOOM_ROKU_FB_YOFF %d -> %u\n", s_prev_yoff, vi.yoffset);
-            fflush(stdout);
-        }
-    }
-    s_prev_yoff = (int)vi.yoffset;
+    size_t page_bytes = (size_t)s_fb_h * (size_t)s_fb_stride;
+    int pages = 1;
+    if (s_fb_maplen >= page_bytes * 2) pages = 2;
     int dh = s_fb_h;
     int dw = s_fb_w;
     if (dw == FB_W * 4) {
-        /* 1280x720: 4x horizontal exato, nearest vertical por rowmap */
+        /* 1280x720: converte cada linha-fonte 320 px uma vez (4x) e copia
+           para as DUAS paginas do double-buffer (yoffset 0 e yres). */
+        uint32_t rowbuf[FB_W * 4];
+        int prev_sy = -1;
         for (int y = 0; y < dh; y++) {
-            const uint8_t *src = fb + (int)s_fb_rowmap[y] * FB_W;
-            uint32_t *dst = (uint32_t *)(s_fb_map + base + (size_t)y * (size_t)s_fb_stride);
-            for (int x = 0; x < FB_W; x++) {
-                uint32_t c = pal32[src[x]];
-                dst[0] = c; dst[1] = c; dst[2] = c; dst[3] = c;
-                dst += 4;
+            int sy = (int)s_fb_rowmap[y];
+            if (sy != prev_sy) {
+                const uint8_t *src = fb + sy * FB_W;
+                uint32_t *dst = rowbuf;
+                for (int x = 0; x < FB_W; x++) {
+                    uint32_t c = pal32[src[x]];
+                    dst[0] = c; dst[1] = c; dst[2] = c; dst[3] = c;
+                    dst += 4;
+                }
+                prev_sy = sy;
             }
+            memcpy(s_fb_map + (size_t)y * (size_t)s_fb_stride, rowbuf, (size_t)s_fb_stride);
+            if (pages >= 2)
+                memcpy(s_fb_map + page_bytes + (size_t)y * (size_t)s_fb_stride, rowbuf, (size_t)s_fb_stride);
         }
     } else {
+        uint32_t rowbuf[1280];
         for (int y = 0; y < dh; y++) {
             const uint8_t *src = fb + (int)s_fb_rowmap[y] * FB_W;
-            uint32_t *dst = (uint32_t *)(s_fb_map + base + (size_t)y * (size_t)s_fb_stride);
             for (int x = 0; x < dw; x++) {
                 int sx = (x * FB_W) / dw;
                 if (sx >= FB_W) sx = FB_W - 1;
-                dst[x] = pal32[src[sx]];
+                rowbuf[x] = pal32[src[sx]];
             }
+            memcpy(s_fb_map + (size_t)y * (size_t)s_fb_stride, rowbuf, (size_t)dw * 4u);
+            if (pages >= 2)
+                memcpy(s_fb_map + page_bytes + (size_t)y * (size_t)s_fb_stride, rowbuf, (size_t)dw * 4u);
         }
     }
 }
@@ -284,6 +301,43 @@ static void input_spawn(void)
     fflush(stdout);
 }
 
+static void display_spawn(void)
+{
+    pid_t pid = fork();
+    if (pid < 0) { perror("doom_roku: fork display"); return; }
+    if (pid == 0) {
+        prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0);
+        setenv("LD_LIBRARY_PATH", "/pkg_/libDfb:/pkg_/lib:/lib:/usr/lib", 1);
+        setenv("DFBARGS", "module-dir=/pkg_/libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none", 1);
+        const char *paths[] = {
+            "/pkg_/bin/doom_display_helper",
+            "/pkg/bin/doom_display_helper",
+            "/pkg:/bin/doom_display_helper",
+            NULL
+        };
+        for (int i = 0; paths[i]; i++) execl(paths[i], "doom_display_helper", (char *)NULL);
+        fprintf(stderr, "doom_roku: exec display helper falhou: %s\n", strerror(errno));
+        _exit(127);
+    }
+    s_display_pid = (int)pid;
+    fprintf(stdout, "DOOM_ROKU_DISPLAY_HELPER pid=%d\n", (int)pid);
+    fflush(stdout);
+}
+
+static void display_stop(void)
+{
+    int pid = s_display_pid;
+    if (pid <= 0) return;
+    s_display_pid = -1;
+    kill(pid, SIGTERM);
+    int st;
+    for (int i = 0; i < 25; i++) {
+        pid_t r = waitpid(pid, &st, WNOHANG);
+        if (r == pid || r < 0) break;
+        usleep(10000);
+    }
+}
+
 static void handle_roku_key(int down, int km)
 {
     switch (km) {
@@ -311,6 +365,8 @@ static void input_poll(void)
         if (getppid() != s_orig_ppid) {
             fprintf(stdout, "DOOM_ROKU_PARENT_GONE -> clear fb\n");
             fflush(stdout);
+            mark_exit("doom_parent_gone", s_orig_ppid);
+            display_stop();
             fb_clear();
             _exit(0);
         }
@@ -468,14 +524,21 @@ static size_t build_status(char *out, size_t sz)
         "\"exe\":\"%s\",\"wad\":\"%s\",\"ipc_root\":\"%s\",\"pal_root\":\"%s\","
         "\"frames\":%u,\"frame_seq\":%u,\"fps\":%.1f,\"uptime_s\":%u,"
         "\"port\":%d,\"last_key\":\"%s\",\"fb\":\"%dx%d\","
-        "\"conn_accepted\":%u,\"http_requests\":%u,\"frames_served\":%u,\"last_req\":\"%s\"}\n",
+        "\"conn_accepted\":%u,\"http_requests\":%u,\"frames_served\":%u,\"last_req\":\"%s\","
+        "\"audio_active\":%d,\"audio_helper_pid\":%d,\"audio_ok\":%d,"
+        "\"audio_packets\":%llu,\"audio_bytes\":%llu,\"audio_drops\":%llu,"
+        "\"audio_sounds_started\":%llu,\"music_samples\":%llu,\"music_notes\":%llu,\"opl_ready\":%d,\"music_peak\":%u}\n",
         (int)getpid(), (int)getppid(), (int)getuid(), (int)geteuid(),
         exe, s_wad_path, ipc, pal,
         (unsigned)s_frames, (unsigned)s_frame_seq,
         age > 0 ? (double)s_frames / (double)age : 0.0, (unsigned)age,
         ROKU_PORT, s_last_key, FB_W, FB_H,
         (unsigned)s_conn_accepted, (unsigned)s_http_requests,
-        (unsigned)s_frame_served, s_last_req);
+        (unsigned)s_frame_served, s_last_req,
+        roku_audio_active, roku_audio_helper_pid,
+        (roku_audio_bytes > 0 && roku_audio_active) ? 1 : 0,
+        roku_audio_frames, roku_audio_bytes, roku_audio_drops, roku_audio_started,
+        roku_music_frames, roku_music_notes, roku_opl_ready, roku_music_peak);
     return (r > 0) ? (size_t)r : 0;
 }
 
@@ -862,6 +925,7 @@ void DG_Init(void)
     net_init();
     fb_init();
     input_spawn();
+    display_spawn();
     fprintf(stdout, "DOOM_ROKU_DG_INIT ppid=%d\n", s_orig_ppid);
     fflush(stdout);
 }
@@ -883,10 +947,12 @@ void DG_DrawFrame(void)
 
 void DG_SleepMs(uint32_t ms)
 {
+    roku_audio_pump();
     net_poll();
     if (s_quit) {
         fprintf(stdout, "DOOM_ROKU_QUIT frames=%u\n", (unsigned)s_frames);
         fflush(stdout);
+        display_stop();
         fb_clear();
         _exit(0);
     }
@@ -901,6 +967,7 @@ void DG_SleepMs(uint32_t ms)
 
 uint32_t DG_GetTicksMs(void)
 {
+    roku_audio_pump();
     net_poll();
     struct timeval tv;
     gettimeofday(&tv, NULL);
@@ -986,7 +1053,6 @@ int main(int argc, char **argv)
     nargv[nargc++] = "doom_ndk";
     nargv[nargc++] = "-iwad";
     nargv[nargc++] = (char *)wad;
-    nargv[nargc++] = "-nosound";
     nargv[nargc++] = "-config";
     nargv[nargc++] = "/tmp/doomrc";
     nargv[nargc++] = "-extraconfig";

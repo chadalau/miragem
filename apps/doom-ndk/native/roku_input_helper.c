@@ -26,6 +26,10 @@ extern int RokuInputContext_getEvent(RokuInputContext *ctx, void **ev_out);
 extern int RokuInputEvent_getType(void *ev);
 extern int RokuInputEvent_getKey(void *ev);
 extern void RokuInputEvent_release(void *ev);
+extern void RokuBNI_disableUI(void);
+extern void RokuBNI_enableUI(void);
+static volatile sig_atomic_t stop_flag = 0;
+static void on_sig(int s) { (void)s; stop_flag = 1; }
 
 int main(int argc, char **argv)
 {
@@ -38,8 +42,10 @@ int main(int argc, char **argv)
         printf("! create r=%d ctx=%p\n", r, (void *)ctx);
         return 1;
     }
-    printf("! ready pid=%d uid=%d\n", (int)getpid(), (int)getuid());
-    for (;;) {
+    signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGHUP, on_sig);
+    RokuBNI_disableUI();
+    printf("! ready pid=%d uid=%d ui=disabled\n", (int)getpid(), (int)getuid());
+    while (!stop_flag) {
         void *ev = NULL;
         int got;
         while ((got = RokuInputContext_getEvent(ctx, &ev)) > 0 && ev) {
@@ -53,5 +59,6 @@ int main(int argc, char **argv)
         }
         usleep(4000);
     }
+    RokuBNI_enableUI();
     return 0;
 }

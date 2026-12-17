@@ -1,232 +1,117 @@
-# Doom NDK na Roku TV (H536X, Roku OS 15.0.4.5537)
+# Doom NDK no canal dev — Roku TV H536X 15.0.4.5537 (atualizado 2026-12-17)
 
-Data: 2026-12-16/17 (horário local -03). Alvo: `192.168.18.76` (Philco
-PTV24G5YR2CP / H536X, 15.0.4.5537). Canal **dev** via overlay de sessão +
-patch RAM-only do `SdkLauncher` (`roNDK`), binário nativo ARMv7.
+## Resultado atual
 
-Código, build, ZIP e scripts: [`miragem-repo/apps/doom-ndk/`](../apps/doom-ndk/README.md).
-Cópia/notas e evidências: `roku/analysis/doom-ndk/`.
+**Doom real** (`doomgeneric` + `DOOM1.WAD` shareware 1.9) aparece em tela cheia
+na TV como canal **dev** (título **Doom**, versão 1.0.4, ícone/splash próprios),
+controlado pelo controle remoto, com **SFX + música OPL** e ~50–68 fps.
 
-## Resultado
+- Processo nativo: `/pkg_/bin/doom_ndk`, uid 501, WAD `/pkg_/doom1.wad`.
+- Status (`http://192.168.18.76:45679/status`): `frames`/`fps`,
+  `audio_active=1`, `audio_bytes`, `opl_ready=1`, `music_notes>0`,
+  `music_peak>0`, `last_key`.
+- `/query/apps`: `<app id="dev" version="1.0.4">Doom</app>`.
+- Estado do dev slot: overlay de sessão (ou pacote base se reiniciado) com
+  `/nvram/incoming/dev.zip` = `doom_dev.zip` md5
+  `e53632b61662a91259c8690d0967a87b` (backup original em
+  `/nvram/miragem/backup/dev-original`).
 
-**Doom real** (doomgeneric, 320x200 indexado, `DOOM1.WAD` shareware 1.9, md5
-`f0cefca49926d00903cf57551d901abe`) rodando como processo nativo NDK
-(`roNDK`/`ndk.Start`) no canal `dev`, **em tela cheia 1280x720**, controlado
-pelo **controle remoto da TV** (via `libRokuNDK.so`/`RokuInputContext`), com
-~48-55 fps de atualização de frame medidos no `/status` do engine.
+## Causa da tela preta e correção do vídeo
 
-- Processo observado: `exe=/pkg_/bin/doom_ndk`, `uid=501`, `cwd=/` no chroot
-  do plugin; `ROKU_NDK_IPC_ROOT=/ipc/UI`; WAD em `/pkg_/doom1.wad`.
-- Controle remoto: D-pad anda/gira, OK atira e confirma menus, Play usa/abre,
-  Rewind (segurar) = strafe, Forward (segurar) = correr, Info = automap,
-  Back = menu/pausa, Home = sai para a Tela Inicial.
-- Sem áudio (Doom `-nosound`; foco em render/input).
-- Foi validado na TV: launch pelo dev, menu principal, New Game → E1M1,
-  andar/girar/atirar (munição 50→49), automap, strafe/corrida, mapeamento de
-  todos os botões via ECP (equivalente ao remoto), Home encerrando o processo
-  nativo e **Home sem resíduo do Doom**.
-- Estado final restaurado: `dev` original (`title=Canais (Launcher)`),
-  `mod_cache/dev.{ccc,mod}` originais, GOTs do `SdkLauncher` de volta em
-  `0x00041698` (lido `98160400`), overlay desmontado, sem processos
-  `doom_ndk`/helper, active-app `tvinput.hdmi1` (Xbox),
-  `/nvram/incoming/dev.zip` md5 `da932bab0954b86d1483f732f16f2df3`.
+O `/dev/fb1` sempre teve os frames do Doom, mas a **UI BrightScript/SceneGraph**
+do wrapper cobria a camada visível; por isso a imagem só aparecia ao sair para
+Home (resto de fb1). Apps NDK reais (Ginga/Antena TV) desenham via **DirectFB
+1.4 com `system=roku`** (`libdirectfb_roku.so` → `Roku::CompositorIPC`), sem UI
+SceneGraph.
 
-## Arquitetura final (nativa, sem wrapper híbrido)
+Correção aplicada:
+- `source/main.brs` mínimo, sem `roSGScreen`/SceneGraph: `Main` espera 8 s pelo
+  patch GOT, cria `roNDK` e chama `ndk.Start("pkg:/bin/doom_ndk")`.
+- `bin/doom_display_helper` (ELF ARM glibc, linkado a `libdirectfb`) lê a página
+  visível de `/dev/fb1` (yoffset) e copia para uma surface DirectFB 1280x720
+  ARGB (`Flip` a ~40 fps). O Doom o inicia junto com input/audio; ele sai com
+  `PR_SET_PDEATHSIG=SIGTERM` (e `display_stop()` manda SIGTERM no exit).
+- `libDfb/` no pacote: `libdirectfb-1.4.so.2`, `libdirect-*.so`,
+  `libfusion-*.so`, `directfb-1.4-2/systems/libdirectfb_roku.so` e
+  `wm/libdirectfbwm_default.so` (do pacote Ginga da TV).
+- `DFBARGS="module-dir=/pkg_/libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none"`,
+  `LD_LIBRARY_PATH=/pkg_/libDfb:/pkg_/lib:/lib:/usr/lib`.
+- Mantida a limpeza de `/dev/fb1` no exit; Home fica limpa.
 
-```text
-canal dev (BrightScript mínimo)
-  source/main.brs -> DoomScene (fundo preto + Label status)
-    components/DoomNdkTask.brs (Task): wait(8s) -> CreateObject("roNDK")
-      -> ndk.Start("pkg:/bin/doom_ndk", [], ["DOOM_PORT=45679", ...])
-         |  (bloqueia a VM BrightScript enquanto o processo vive)
-         v
-  /pkg_/bin/doom_ndk  (estático musl ARMv7, doomgeneric CMAP256 320x200)
-    - display: /dev/fb1 mmap 1280x720 32bpp, fullscreen 4x/nearest
-    - input: fork/exec /pkg_/bin/roku_input_helper (pipe stdout)
-               -> libRokuNDK.so RokuInputContext_* -> eventos E down keymask
-    - debug: HTTP 0.0.0.0:45679 (/status, /frame8.bmp, /frame24.bmp,
-              /key?c=..&d=.., /raw?k=..&d=.., /quit)
-```
+## Controle (`roku_input_helper`)
 
-### Por que não houve wrapper BrightScript desenhando/encaminhando teclas
+`RokuInputContext_*` via `libRokuNDK.so`; keymasks: 0x1 up, 0x2 down, 0x4 left,
+0x8 right, 0x10 OK, 0x20 play, 0x40 rev, 0x80 fwd, 0x100 back, 0x200 info.
+Mapa: D-pad anda/gira; OK atira/confirma; Play usa/abre; Rewind = strafe;
+Forward = corre; Info = automap; Back = menu/pausa; Home sai.
 
-A primeira tentativa foi híbrida (Task NetTask baixando frames BMP por
-HTTP/socket e SceneGraph `Poster` + `onKeyEvent` enviando teclas por socket).
-Ela foi descartada após evidência na TV:
+## Áudio
 
-- Enquanto `ndk.Start` está executando o processo nativo, **a VM
-  BrightScript inteira fica bloqueada** (uma Task `wait`/Timer parou de
-  disparar; os logs de outras Tasks param em `DOOM_NDK_START_BEGIN`; só
-  voltam quando o nativo termina). Portanto não dá para outro Task BrightScript
-  ler frames ou teclas ao mesmo tempo.
-- Além disso, `roUrlTransfer`/`roStreamSocket` para loopback não foram
-  confiáveis nesse fluxo (conexões recusadas/bloqueadas no sandbox).
-- A solução limpa foi o próprio processo NDK desenhar e ler input direto,
-  usando recursos que existem no chroot do plugin: `/dev/fb1` (modo 666,
-  gravável pelo uid 501) e `/lib/libRokuNDK.so`.
+- SFX: `roku_start_sound` lê lumps `DS*` (PCM 8-bit ~11025 Hz) e mixa em
+  S16_LE 44.1 kHz estéreo; `doom_audio_helper` toca no ALSA `hw:0,1`
+  (`--period-size=2048 --buffer-size=8192`, equivalente ao aplay validado pelo
+  dono), via `libasound.so.2`; `LD_PRELOAD` não é usado.
+- Música: `native/doomopl/` — Nuked OPL3 (`opl3.c`), fila de callbacks,
+  `midifile`/`mus2mid` (MUS do WAD → MIDI temporário) e `i_oplmusic.c` do
+  Chocolate Doom (GENMIDI). Backend single-thread `opl_roku.c` renderiza dentro
+  de `roku_audio_pump` (sem SDL/thread), com `OPL_Init/WriteRegister/Callbacks`.
+  `OPL_InitRegisters`, `GENMIDI` carregado do WAD; `opl_ready=1` observado.
 
-### Render: `/dev/fb1` direto
+## Canal dev persistente / banner
 
-- `native/doomgeneric_roku.c` (`fb_init`/`fb_draw`): abre `/dev/fb1`
-  `O_RDWR`, `FBIOGET_VSCREENINFO`/`FBIOGET_FSCREENINFO` →
-  `1280x720, yres_virtual=1440, stride=5120, bpp=32`; `mmap` de
-  `stride*yres_virtual` (2 páginas). Zera o mapa no init (ambas as páginas).
-- A cada `DG_DrawFrame`, lê `vi.yoffset` por ioctl, pega o snapshot do
-  framebuffer 320x200 indexado (`DG_ScreenBuffer` com `-DCMAP256`) e da
-  paleta corrente (`colors[256]`, já com gamma do Doom), converte para
-  `0xFFRRGGBB` e escala para **1280x720 cheio** (4x horizontal exato, nearest
-  vertical via `rowmap[y] = y*200/720`).
-- **Limpeza/teardown (bug do resíduo na Home)**: foi observado no log
-  `DOOM_ROKU_FB_YOFF 0 -> 720` — o compositor troca o `yoffset` (double
-  buffer). A versão inicial desenhava só na página visível e, ao longo do
-  tempo, as duas páginas acumulavam frames do Doom; ao sair para Home uma
-  página antiga aparecia como faixa residual. Correção: sempre que o
-  `yoffset` muda, a página antiga é zerada (`memset` da região visível
-  anterior) antes de desenhar a nova, mantendo a página oculta preta. Também
-  há handlers de `SIGTERM/SIGINT/SIGHUP/SIGQUIT` que zeram o fb e saem, e
-  checagem de `getppid()` (caso o pai desapareça) que também zera o fb.
-  Validado: após Home, screenshot da Tela Inicial limpo e idêntico após
-  navegar na Home (`evidence/06-home-sem-residuo.png`), sem faixa do Doom.
-- O engine continua single-thread; o servidor HTTP de debug é drenado nos
-  mesmos pontos de poll do `doomgeneric` (`DG_GetTicksMs`/`DG_SleepMs`/
-  `DG_DrawFrame`), sem locks.
+- `manifest`: `title=Doom`, `subtitle=DOOM on Roku TV via NDK`,
+  `build_version=4`, `mm_icon_focus_{fhd,hd,sd}`, `splash_screen_{fhd,hd}`,
+  `splash_color=#0A0505`, `ui_resolutions=fhd,hd`, `supports_input_launch=1`,
+  `ndk_app_path=/bin/doom_ndk`.
+- `install_dev_channel.sh`: backup de `/nvram/incoming/dev.zip*` em
+  `/nvram/miragem/backup/dev-original/`; substitui `dev.zip` por
+  `doom_dev.zip`; atualiza `.metadata.json` (hash md5) e `.info.md5`; vide
+  `www-data:33`/644.
+- `revert_dev_channel.sh`: restaura backups em `/nvram/incoming`.
+- Em memória (`Application` pid 2422, `PluginAttributes` do dev): `title=Doom`,
+  `subtitle=DOOM on Roku TV via NDK`, `build_version=4`,
+  `splash_color=#0A0505` via patchtool (reflete em `/query/apps`); ícones/splash
+  vêm do pacote overlay / `dev.zip`.
+- Efeito no slot base após reboot não foi exercitado (sem reboot nesta
+  sessão); `apply.sh` detecta `title=Doom` no slot e só aplica patch GOT +
+  lança.
 
-### Input: `libRokuNDK.so` (`RokuInputContext_*`)
-
-`libRokuNDK.so` existe no chroot do plugin (`/lib/libRokuNDK.so`, também em
-`roku/analysis/native-poc/pc/libRokuNDK.so`) e exporta a API de input NDK:
-
-- `int RokuInputContext_create(RokuInputContext **out)` (retorna 0 e guarda o
-  ponteiro; `createWithFilter(out, filtro)` idem);
-- `int RokuInputContext_getEvent(RokuInputContext *ctx, void **ev_out)` —
-  aloca um evento de 72 bytes e retorna 1 se leu (chamar
-  `RokuInputEvent_release(ev)` depois); 0 se não há evento;
-- `RokuInputEvent_getType(ev)` (`0`=keyup, `1`=keydown),
-  `RokuInputEvent_getKey(ev)`/`getButton(ev)` (bitmask), `getSource`,
-  `getController`, `getTimestamp`, etc.
-
-Como o Doom é estático musl e a `libRokuNDK.so` é glibc/C++ do Roku, foi
-criado um **helper dinâmico pequeno** (`bin/roku_input_helper`, 7,5 KB, ELF
-ARM ligado às libs glibc do TV via `crt1.o` do Debian cross + libs extraídas
-do TV, interpreter `/lib/ld-linux.so.3`, RPATH `/lib:/usr/lib`). O Doom o
-executa como filho (`fork`+`execl("/pkg_/bin/roku_input_helper")`, `dup2` do
-stdout num pipe, `PR_SET_PDEATHSIG=SIGKILL`), herda chroot/uid/env. O helper
-imprime linhas `E <down> <keymask>`; o Doom lê o pipe sem bloqueio e mapeia:
-
-| Botão remoto | keymask `RokuInputEvent_getKey` | Ação no Doom |
-|---|---|---|
-| Up | `0x1` | `KEY_UPARROW` (andar frente / menu) |
-| Down | `0x2` | `KEY_DOWNARROW` (andar trás / menu) |
-| Left | `0x4` | `KEY_LEFTARROW` ou `KEY_STRAFE_L` (se Rewind segurado) |
-| Right | `0x8` | `KEY_RIGHTARROW` ou `KEY_STRAFE_R` (se Rewind segurado) |
-| OK / Select | `0x10` | `KEY_FIRE` + `KEY_ENTER` (atira no jogo, confirma em menu) |
-| Play | `0x20` | `KEY_USE` (usar/abrir portas) |
-| Rewind | `0x40` | segurar = modificador de strafe |
-| Forward | `0x80` | segurar = correr (`KEY_RSHIFT`) |
-| Back | `0x100` | `KEY_ESCAPE` (menu/pausa; consumido no Scene para não fechar o app) |
-| Info (`*`) | `0x200` | `KEY_TAB` (automap) |
-
-Mapeamento validado na TV enviando ECP `/keypress/<Tecla>`:
-`Right->right, Down->down, Left->left, Up->up, Select->ok, Play->play,
-Back->back, Fwd->fwd, Rev->rev, Info->info` (via `last_key` do `/status`).
-O ECP gera os mesmos eventos que o controle físico no `RokuInputContext`.
-
-### Servidor HTTP de debug (porta 45679)
-
-Continua no binário para evidências/testes do PC: `GET /status` (JSON com
-pid/uid/exe/wad/frames/fps/last_key/conns), `/frame8.bmp` (BMP 8-bit 320x200,
-65.078 B), `/frame24.bmp` (BMP 24-bit 192.054 B), `/key?c=up&d=1`,
-`/raw?k=<keycode>&d=1`, `/quit`. O app não depende dele para render/input.
-
-## Patch RAM-only e reversão (`apply.sh`)
-
-- **Overlay de sessão**: empacota app (manifest, source, components,
-  `bin/doom_ndk`, `bin/roku_input_helper`, `doom1.wad`) em tar.gz, envia via
-  2323, extrai em `/tmp/doom-ndk-pkg-dev`, `chown root:root` (grsecurity TPE
-  bloqueava exec de arquivo uid 1000 com `err: 13 Permission denied` no
-  `ndk.Start`), faz `mount --bind` sobre o `pkg:` do slot `dev` (slot
-  descoberto dinamicamente em `repository.data`: nesta sessão
-  `/tmp/plugin/BEAAAAfamXuk`), salva `dev.{ccc,mod}` em
-  `/tmp/doom-ndk-backup-dev` e limpa os caches para o app reler o pacote.
-- **Patch GOT RAM-only** (herdado do `native-poc`): `patch_both.sh` via
-  `procwrite`/`ptraceput` grava, só em RAM, `0x1f3820` (`Whitelist::allow`)
-  → `0x0004808f` (`movs r0,#1; bx lr`) e `0x1f3bac`
-  (`PluginAttributes::GetValue`) → `0x418b96b1` (`GetTitle`) no(s)
-  `SdkLauncher` durante a janela de 8 s da Task.
-- **restore**: ECP Home (mata app/processo nativo/helper), restaura os GOTs
-  para `0x00041698` nos `SdkLauncher` vivos, `umount` do `pkg:`, devolve
-  `dev.ccc`/`dev.mod` originais, remove temporários e relança
-  `tvinput.hdmi1` (ou `RESTORE_INPUT=...` vazio para não lançar).
-- Não toca `/nvram/incoming/dev.zip` (md5 conferido antes/depois
-  `da932bab0954b86d1483f732f16f2df3`), LinkDB, rootfs, nem outros plugins.
-
-Comandos:
+## Scripts
 
 ```bash
-cd /home/teogabriel/roku-2
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh apply dev
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh status
 ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh restore dev
+ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
+ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/revert_dev_channel.sh
 ```
 
-## Testes e evidências na TV (2026-12-16/17)
+`apply.sh`: se `manifest` do dev já é `title=Doom`, faz patch GOT RAM-only e
+lança; se ainda é o dev original, monta overlay de sessão (copia
+manifest/source/bin/libDfb/WAD/images), limpa cache, inicia `patch_both.sh`
+(`SdkLauncher` GOT `0x1f3820`→`0x0004808f`, `0x1f3bac`→`0x418b96b1`) e lança.
+`restore.sh` (action restore) fecha app, restaura GOT `0x00041698`, desmonta
+somente o overlay `tmpfs` se existir, devolve caches e relança a entrada
+(configurável por `RESTORE_INPUT`).
 
-1. **Launch/patch**: `roNDK` criado, `ndk.Start` OK; console 8085 mostra
-   `DOOM_ROKU_WAD=/pkg_/doom1.wad pid=... uid=501`,
-   `DOOM_ROKU_FB1 1280x720 virt_y=1440 stride=5120 bpp=32 yoff=0`,
-   `DOOM_ROKU_INPUT_HELPER pid=...`,
-   `DOOM_ROKU_INPUT_HELPER_MSG=! ready pid=... uid=501`.
-   (`evidence/console-working-run.txt`)
-2. **Tela cheia**: screenshots `fbserve` da TV:
-   - `evidence/01-doom-fullscreen-1280x720.png` (frame 1280x720 sem barras,
-     demo/título em gameplay);
-   - `evidence/02-doom-main-menu.png` (Back abre menu principal);
-   - `evidence/03-doom-e1m1-start.png` (Select/OK → New Game → skill →
-     E1M1);
-   - `evidence/04-doom-apos-up-right-select.png` (Up 1,2 s + Right 0,7 s +
-     Select 0,35 s: andou, girou, atirou; munição 50→49);
-   - `evidence/05-doom-automap-info.png` (Info → automap E1M1).
-3. **Controle**: tabela de ECP acima; strafe (Rewind+Left) e corrida
-   (Forward+Up) testados; Back retorna ao menu sem fechar o app; Home sai
-   para a Home e encerra `doom_ndk` e `roku_input_helper` (porta 45679 fecha,
-   sem processos restantes).
-4. **Resíduo na Home (corrigido)**: log mostrou `DOOM_ROKU_FB_YOFF 0 -> 720`;
-   com a limpeza da página antiga no flip do `yoffset`, Home ficou limpa
-   (`evidence/06-home-sem-residuo.png`) e permaneceu idêntica após navegar
-   na Home.
-   *Nota*: `01-doom-fullscreen-1280x720.png` e `06-home-sem-residuo.png`
-   são do build final (tela cheia + limpeza da página oculta); as imagens
-   `02`–`05` são do teste de menus/controle imediatamente anterior à
-   mudança para tela cheia (mesmo engine/mapeamento de botões).
-5. **Performance**: `/status` do engine na TV marcou `fps` ~47,8–52,1
-   (ex.: `frames=3516, uptime_s=68, fps=51,7`) para frames 320x200
-   renderizados em 1280x720 no fb1; lógica do Doom em 35 Hz. Sem áudio.
-6. **Estado final verificado**: ver `roku/analysis/doom-ndk/evidence/estado-final.txt`.
+## Testes/evidências
 
-## Limitações / observações
+- Build atual: `fps` 52–68; `opl_ready=1`, `music_notes=77`,
+  `music_peak=3240` após 10 s; `audio_bytes=1.8 MB`; `audio_sounds_started=17`.
+- Vídeo/controle: validados na TV em 2026-12-17 (Doom visível durante o app
+  com DirectFB; Home limpa; controles por ECP/remoto).
+- `evidence/` mantém capturas/logs da etapa anterior (fb1 cru) e serve de
+  histórico; o teste visual atual foi confirmado pelo dono na TV.
+- `/nvram/incoming/dev.zip` md5 `e53632b61662a91259c8690d0967a87b`;
+  `/query/apps` dev 1.0.4 Doom.
+- WAD shareware 1.9 `f0cefca49926d00903cf57551d901abe` (uso local; não
+  redistribuir publicamente). OPL3/MIDI player derivado de Chocolate Doom
+  (GPLv2); DirectFB/libDfb copiados do firmware da TV para interop local.
 
-- **Root + patch RAM no dev**: o `dev` side-loaded não é aceito pelo
-  `Whitelist::allow(Feature::NDK)` e não tem `m.ndk_app_path`; o `apply.sh`
-  depende de root/superroot (2222/2323) e do patch GOT de sessão. Sem root
-  ativo não há como lançar/instalar via esse caminho; o PoC anterior mostrou
-  que slot `282116` roda sem patch, mas foi evitado por instrução do dono
-  (não mexer em outros plugins).
-- **VM BrightScript bloqueada** durante `ndk.Start`: o Scene fica congelado
-  (fundo preto + espera de 8 s antes do nativo); não é possível UI
-  BrightScript simultânea nem overlay de HUD.
-- **Display direto em fb1**: depende do framebuffer/compositor da TV
-  (`/dev/fb1`, 32bpp, double buffer); a limpeza da página oculta no flip do
-  `yoffset` eliminou o resíduo na Home. Se o compositor mudar de formato,
-  `fb_draw` cai no caminho nearest genérico (só 32bpp; 16bpp é ignorado).
-- **Helper dinâmico**: `bin/roku_input_helper` depende das libs glibc/Roku
-  NDK do firmware (`ld-linux.so.3`, `libRokuNDK.so`, `libstdc++.so.6` em
-  `/lib` e `/usr/lib` do chroot do plugin). O binário pronto vai no ZIP/repo;
-  rebuild precisa do sysroot descrito em `native/build_input_helper.sh`.
-- **Áudio**: desligado (`-nosound`), sem saída de som.
-- **WAD**: shareware 1.9 da id Software (licença shareware, uso local;
-  não redistribuir em repo público). Engine doomgeneric é GPLv2.
-- **Save/config**: Doom usa `/tmp` do chroot (`/tmp/doomrc`, `.savegame`),
-  que é tmpfs do plugin e não persiste entre sessões/reboots.
-- **TV**: após o teste final o estado foi restaurado (dev original, HDMI1);
-  o app pode ser relançado com `apply.sh apply dev` enquanto houver root
-  ativo. Se a TV reiniciar, o root some e o overlay/patch de sessão também.
+## Limitações
+
+- Dev side-load continua exigindo root ativo + patch GOT RAM-only de sessão
+  para `roNDK` (não persiste sem root). Após reboot rode `apply.sh apply dev`.
+- Não foi feito reboot para validar o slot dev recém-gravado (instrução do
+  dono); arquivos/metadata deixados consistentes para o próximo boot.
+- Música é OPL emulado (sem áudio amostrado/CD); saves em `/tmp` do plugin não
+  persistem entre sessões; sem áudio em outros devices além de `hw:0,1`.
