@@ -101,7 +101,7 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
 | Superroot (grsec off) | **Funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
-| Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela no PC (`tools/screen.sh`; sem áudio; vídeo `fb0` não aparece) |
+| Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela ou gravação MP4 no PC (`tools/screen.sh`, `--record`; sem áudio; vídeo `fb0` não aparece) |
 | Shell root | **Funciona** — PTY em TCP 2222, cliente `tools/tvsh` |
 | Instalador USB (app Ginga) | **Funciona** com o PC na mesma rede rodando os servidores |
 | Gerenciador (8090) | **Funciona** — status, tvsh on/off, plugins, dev mode, app custom (ZIP) e DLNA |
