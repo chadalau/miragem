@@ -211,6 +211,12 @@ def run_ffplay(host, port, scale):
     print("tvscreen: %dx%d %dbpp, tiles %d, fbserve %d fps -> ffplay" %
           (w, h, bpp, tile, fps))
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    sync_path = os.environ.get("TVSCREEN_SYNC_FILE")
+    if sync_path:
+        try:
+            open(sync_path, "w").write("%.6f\n" % time.time())
+        except Exception:
+            pass
     frame = new_frame(w, h, bpp)
     time.sleep(0.25)
     if proc.poll() is not None:
@@ -346,6 +352,12 @@ def run_record(host, port, path, fps_out=30, duration=None, out_scale=0):
           (w, h, bpp, tile, fps, path, fps_out,
            (", %gs" % duration) if duration else ""))
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    sync_path = os.environ.get("TVSCREEN_SYNC_FILE")
+    if sync_path:
+        try:
+            open(sync_path, "w").write("%.6f\n" % time.time())
+        except Exception:
+            pass
     frame = new_frame(w, h, bpp)
     lock = threading.Lock()
     stop = {"v": False}
@@ -400,6 +412,11 @@ def run_record(host, port, path, fps_out=30, duration=None, out_scale=0):
         except Exception:
             proc.terminate()
     elapsed = max(time.time() - start, 0.001)
+    if sync_path:
+        try:
+            open(sync_path, "a").write("%.6f\n" % time.time())
+        except Exception:
+            pass
     print("tvscreen: gravado %s (%.1fs, %d frames, %.1f fps; recebidos %d, %.1f fps)" %
           (path, elapsed, n, n / elapsed, recv_n[0], recv_n[0] / elapsed))
 

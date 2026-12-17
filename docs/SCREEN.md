@@ -173,3 +173,20 @@ Observação: gravar direto na TV pelo chroot Alpine + ffmpeg é possível em
 tese, mas o `ffmpeg` do chroot não estava validado para capturar o fb1 double
 buffer e a codificação x264 no ARM da TV tende a ser mais lenta; para gravar o
 jogo o caminho recomendado é o espelho LZ4 acima (o PC codifica em x264).
+
+## Gravar vídeo + áudio (`tools/screen_record.sh`)
+
+O `screen.sh --record` grava só vídeo. Para gravar **com áudio da TV**:
+
+```bash
+ROKU_HOST=192.168.18.76 bash tools/screen_record.sh ~/doom_av.mp4 --duration 60
+```
+
+Como funciona: com root ativo (2222), monta o chroot Alpine do pendrive
+(`/media/RW/ext1:/alpine/alpine.img` em `/tmp/alp`), captura o playback loopback
+do ALSA `hw:0,1` (`ffmpeg -f alsa -i hw:0,1` → WAV 48 kHz estéreo), grava o
+vídeo pelo espelho LZ4 (`screen.sh start --record ...`) e no PC faz o mux
+H.264 + AAC (`-shortest`, cortando o offset de início do áudio). O MP4 final
+fica 1280x720 30 fps (upscale nearest de 640x360) com áudio; sem root na TV o
+script avisa e grava só vídeo. O chroot é desmontado/limpo ao final (se já
+estava montado, é reutilizado). O `screen.sh` normal continua só vídeo.
