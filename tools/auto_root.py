@@ -103,7 +103,7 @@ def maybe_install(tv, why):
         if install_busy[0] or installed_for_root[0]:
             return
         now = time.time()
-        if now - last_install_attempt[0] < 10.0:
+        if now - last_install_attempt[0] < 60.0:
             return
         install_busy[0] = True
         last_install_attempt[0] = now
@@ -157,18 +157,22 @@ def install_manager(tv):
         log('install_manager rc=%d' % p.returncode)
         if p.stdout: log('install_manager out: ' + p.stdout[-800:])
         if p.stderr: log('install_manager err: ' + p.stderr[-800:])
-        # espera o miragemd abrir 0.0.0.0:8090 antes de considerar OK
-        for _ in range(12):
-            if p.returncode == 0 and port_up(8090, tv):
-                ok = True
-                break
-            time.sleep(0.5)
+        ok = (p.returncode == 0)
+        if ok:
+            seen = False
+            for _ in range(12):
+                if port_up(8090, tv):
+                    seen = True
+                    break
+                time.sleep(0.5)
+            if not seen:
+                log('aviso: manager 8090 ainda nao respondeu do PC; seguindo (nao reinstalar em loop)')
     except Exception as e:
         log('install_manager erro: %r' % (e,))
     if ok:
         start_bootstrap(tv)
     else:
-        log('install_manager nao confirmou manager 8090; vai tentar de novo')
+        log('install_manager falhou rc!=0; tenta de novo em cooldown')
     return ok
 
 

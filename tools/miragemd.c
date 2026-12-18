@@ -2135,7 +2135,7 @@ static void api_apps(int c){
     status_to_json(out, rc1, sjs, sizeof sjs);
     {
         char *argv_l[] = { (char *)APPS_SH, "list-slots", NULL };
-        rc2 = exec_capture(argv_l, out, sizeof out, 15000);
+        rc2 = exec_capture(argv_l, out, sizeof out, 30000);
     }
     slots_to_json(out, sljs, sizeof sljs);
     snprintf(body, sizeof body,
@@ -2154,7 +2154,7 @@ static void api_apps_slots(int c){
                      "\"msg\":\"apps.sh ausente (rode install_manager.sh)\",\"slots\":[]}");
         return;
     }
-    rc = exec_capture(argv_l, out, sizeof out, 15000);
+    rc = exec_capture(argv_l, out, sizeof out, 30000);
     slots_to_json(out, sljs, sizeof sljs);
     snprintf(resp, sizeof resp, "{\"ok\":%s,\"rc\":%d,\"slots\":%s}",
              rc == 0 ? "true" : "false", rc, sljs);
@@ -2257,6 +2257,19 @@ static void handle(int c){
     char *q = strchr(target, '?');
     char *query = NULL;
     if(q){ *q = 0; query = q + 1; }
+
+    /* CORS preflight (manager no Ginga/file:// falando com 127.0.0.1:8090).
+     * Precisa responder antes do roteamento: os endpoints POST nao tem OPTIONS. */
+    if(!strcmp(method, "OPTIONS")){
+        const char *r = "HTTP/1.1 204 No Content\r\n"
+                        "Access-Control-Allow-Origin: *\r\n"
+                        "Access-Control-Allow-Methods: GET,POST,OPTIONS\r\n"
+                        "Access-Control-Allow-Headers: Content-Type\r\n"
+                        "Access-Control-Allow-Private-Network: true\r\n"
+                        "Access-Control-Max-Age: 86400\r\n"
+                        "Content-Length: 0\r\nConnection: close\r\n\r\n";
+        send(c,r,strlen(r),0); close(c); return;
+    }
 
     /* API */
     if(!strncmp(target, "/api/", 5)){
@@ -2363,13 +2376,6 @@ static void handle(int c){
         }
         if(!strncmp(a, "screen/", 7)) {
             api_screen_action(c, a + 7); close(c); return;
-        }
-        if(!strcmp(method, "OPTIONS")){
-            const char *r = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
-                            "Access-Control-Allow-Methods: GET,POST,OPTIONS\r\n"
-                            "Access-Control-Allow-Headers: Content-Type\r\n"
-                            "Content-Length: 0\r\nConnection: close\r\n\r\n";
-            send(c,r,strlen(r),0); close(c); return;
         }
         api_action(c, a);
         close(c); return;

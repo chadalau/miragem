@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#302538">
+<link rel="icon" href="data:,">
 <title>Miragem</title>
 <style>
 @font-face{font-family:'Parisienne';font-style:normal;font-weight:400;font-display:swap;
@@ -107,6 +108,64 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.45;
   white-space:pre-wrap;word-break:break-word;max-height:38vh;overflow:auto}
 .dot.warn{background:#c9a227;box-shadow:0 0 0 3px rgba(201,162,39,.16)}
+
+/* Loja: detalhes do app, escolha de slot e feedback */
+.store-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.store-toolbar .hint{margin:0;padding:0}
+.store-app-row{cursor:pointer}
+.store-app-row:hover{background:rgba(255,255,255,.32)}
+.store-app-row .rt .pill{letter-spacing:.12em;font-size:10px;padding:3px 9px;vertical-align:middle}
+.store-feedback{border-color:rgba(163,80,95,.45);background:rgba(255,240,242,.55)}
+.store-feedback .rt{color:#7d3545}
+.store-feedback .rs{color:rgba(55,42,64,.72);word-break:break-word}
+.modal-backdrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  padding:clamp(12px,3vw,42px);background:rgba(34,22,44,.56);box-sizing:border-box}
+.modal-backdrop.on{display:flex}
+.modal{width:100%;max-width:780px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;
+  color:var(--ink);border-radius:22px;border:1px solid rgba(255,255,255,.92);
+  background:linear-gradient(160deg,rgba(252,247,251,.985),rgba(239,233,247,.985));
+  box-shadow:0 34px 90px -32px rgba(28,16,38,.72),0 2px 0 rgba(255,255,255,.65) inset}
+.modal-head{flex:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+  padding:clamp(16px,2vw,24px) clamp(18px,2.2vw,28px) 13px;border-bottom:1px solid rgba(55,42,64,.09)}
+.modal-head .rc{min-width:0;flex:1}
+.modal-title{margin:0;font-size:clamp(20px,2.1vw,27px);font-weight:600;line-height:1.16;letter-spacing:-.01em;word-break:break-word}
+.modal-sub{margin:5px 0 0;font-size:clamp(11px,1.05vw,13px);color:var(--soft);line-height:1.4;word-break:break-word}
+.modal-body{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;
+  padding:clamp(13px,1.7vw,20px) clamp(18px,2.2vw,28px)}
+.modal-body p{margin:0}
+.modal-actions{flex:0 0 auto;display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:clamp(12px,1.6vw,18px) clamp(18px,2.2vw,28px);border-top:1px solid rgba(55,42,64,.09);
+  background:rgba(255,255,255,.36)}
+.store-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.store-pills .pill{letter-spacing:.12em;font-size:10.5px;padding:3px 9px;background:rgba(255,255,255,.55)}
+.store-desc{font-size:clamp(13px,1.2vw,15px);line-height:1.55;color:var(--ink)}
+.store-subtitle{font-size:clamp(13px,1.15vw,14px);line-height:1.45;color:var(--soft)}
+.store-warning,.store-note{padding:11px 14px;border-radius:12px;font-size:clamp(12px,1.08vw,13.5px);line-height:1.5;word-break:break-word}
+.store-warning{background:rgba(255,235,238,.82);border:1px solid rgba(163,80,95,.32);color:#743343}
+.store-note{background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.7);color:var(--soft)}
+.store-kv{display:grid;grid-template-columns:minmax(104px,160px) 1fr;gap:7px 16px;font-size:clamp(12px,1.05vw,13.5px);
+  padding:12px 14px;border-radius:13px;background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.65)}
+.store-kv .k{color:var(--faint)}
+.store-kv .v{color:var(--ink);word-break:break-word;white-space:pre-wrap}
+.modal .btn{border-color:rgba(55,42,64,.2);background:rgba(255,255,255,.84);min-width:112px;text-align:center}
+.modal .btn.warn{color:#7d3545;border-color:rgba(163,80,95,.42);background:rgba(255,238,241,.9)}
+.modal .btn.focus{border-color:#7f5b95;background:#fff;box-shadow:0 0 0 4px rgba(127,91,149,.24),0 8px 20px -10px rgba(60,40,70,.55)}
+.slot-item{cursor:pointer;gap:12px;padding-top:11px;padding-bottom:11px}
+.slot-item .slot-mark{flex:0 0 18px;font-size:15px;color:rgba(55,42,64,.3);text-align:center}
+.slot-item.sel{background:rgba(255,255,255,.62);border-color:rgba(255,255,255,.95)}
+.slot-item.sel .slot-mark{color:#6f4d85}
+.slot-item.disabled{opacity:.48;cursor:default}
+.slot-item .rt{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.slot-item .rt .pill{letter-spacing:.1em;font-size:10px;padding:2px 8px}
+.slot-item .rs{word-break:break-word}
+.modal .row.focus{border-color:#9d7ab0;background:#fff;box-shadow:0 0 0 4px rgba(127,91,149,.2),0 8px 22px -12px rgba(60,40,70,.5)}
+@media (max-width:720px){
+  .modal{max-height:94vh;border-radius:18px}
+  .store-kv{grid-template-columns:1fr;gap:2px}
+  .store-kv .v{margin-bottom:7px}
+  .modal-actions{justify-content:stretch}
+  .modal .btn{flex:1 1 auto}
+}
 </style>
 </head>
 <body>
@@ -187,22 +246,22 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
             <button class="btn" id="b-store-repo-add" data-i18n="store_repo_add">Adicionar</button>
           </div>
         </div>
-        <div class="rows">
-          <div class="row">
-            <div class="rc">
-              <div class="rt" data-i18n="store_target_title">Aplicativo alvo / substituir slot</div>
-              <div class="rs" data-i18n="store_target_sub">Usado ao instalar ou trocar um app. Inclui apps ocultos na Home.</div>
-            </div>
-            <select class="inp" id="store-slot" style="min-width:210px"></select>
-            <button class="btn" id="b-store-refresh" data-i18n="store_refresh">Atualizar</button>
-          </div>
+        <div class="store-toolbar">
+          <p class="hint" id="store-state" aria-live="polite">—</p>
+          <button class="btn" id="b-store-refresh" data-i18n="store_refresh">Atualizar</button>
         </div>
         <div class="rows" id="store-list"></div>
+        <div class="row store-feedback" id="store-feedback" style="display:none" aria-live="polite">
+          <div class="rc">
+            <div class="rt" id="store-feedback-msg"></div>
+            <div class="rs" id="store-feedback-detail"></div>
+          </div>
+          <button class="btn" id="b-store-retry" data-i18n="store_retry">Tentar de novo</button>
+        </div>
         <p class="eyebrow" style="margin-top:10px" data-i18n="store_installed_eyebrow">Apps instalados / personalizados</p>
         <div class="rows" id="store-installed"></div>
         <pre class="logs" id="store-out" style="display:none"></pre>
         <p class="hint" data-i18n="store_warn">Só adicione repositórios confiáveis: apps rodam como root na TV.</p>
-        <p class="hint" id="store-state">—</p>
       </section>
 
       <section class="view" data-view="system">
@@ -305,6 +364,38 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
 </div>
 <div class="toast" id="toast"></div>
 
+<div class="modal-backdrop" id="store-detail-modal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="store-detail-title">
+    <div class="modal-head">
+      <div class="rc">
+        <h2 class="modal-title" id="store-detail-title"></h2>
+        <div class="store-pills" id="store-detail-pills"></div>
+      </div>
+    </div>
+    <div class="modal-body" id="store-detail-body"></div>
+    <div class="modal-actions" id="store-detail-actions"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="store-slot-modal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="store-slot-title">
+    <div class="modal-head">
+      <div class="rc">
+        <h2 class="modal-title" id="store-slot-title"></h2>
+        <p class="modal-sub" id="store-slot-sub"></p>
+      </div>
+    </div>
+    <div class="modal-body">
+      <p class="store-desc" id="store-slot-help"></p>
+      <div class="rows" id="store-slot-list" role="radiogroup"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="store-slot-install" type="button"></button>
+      <button class="btn" id="store-slot-cancel" type="button"></button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
@@ -318,6 +409,10 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
              store:null, storeApps:[], storeMeta:null, storeLoaded:false, storeLoading:false, storeBusy:false,
              storeRepos:null, storeReposBusy:false, storeOffline:false, storeMsg:'', storeLastOut:'', appSlots:[], appInstalled:{}, appStatus:null,
              appHelper:null, appMsg:'',
+             storeLastErr:'', storeFail:null, storeAction:null,
+             modal:null, modalAppId:null, slotPick:'', modalZone:'actions',
+             modalListIdx:0, modalBtnIdx:0, slotsLoading:false, storeReloadPending:false,
+             appsLoading:false, appsPromise:null, appsReloadPending:false,
              sysTab:'dash', sysinfo:null, diag:null, logs:null, logId:null };
   var lang = 'pt';
   try{ lang = localStorage.getItem('miragem.lang') || 'pt'; }catch(e){}
@@ -339,7 +434,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       diag_run:"Rodar diagnóstico", diag_summary:"Resumo", logs_pick:"Escolha um log",
       logs_refresh:"Atualizar", op_fail:"falhou",
       store_eyebrow:"Loja", store_title:"Loja de apps",
-      store_sub:"Repositórios de apps (index.json). Escolha um app alvo/slot para substituir quando necessário.",
+      store_sub:"Repositórios de apps (index.json). Clique em um app para ver detalhes e escolher onde instalar.",
       store_repos_eyebrow:"Repositórios da loja",
       store_add_repo:"Adicionar repositório", store_add_sub:"URL do index.json da loja (https ou http local)",
       store_repo_name:"Nome", store_repo_url:"https://.../index.json",
@@ -350,7 +445,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_warn:"Só adicione repositórios confiáveis: apps rodam como root na TV.",
       store_target_title:"Aplicativo alvo / substituir slot",
       store_target_sub:"Usado ao instalar ou trocar um app. Inclui apps ocultos na Home.",
-      store_slot_auto:"Automático (padrão do app)", store_hidden:"oculto",
+      store_slot_auto:"Automático (slot oculto seguro)", store_hidden:"oculto",
       store_refresh:"Atualizar", store_loading:"carregando a loja…",
       store_empty:"Nenhum app nos repositórios/catálogo da loja.",
       store_missing:"nenhum repositório respondeu e catálogo local ausente (/tmp/miragem/store/index.json)",
@@ -362,6 +457,38 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_installing:"instalando app…", store_removing:"removendo app e restaurando…",
       store_installed_ok:"app instalado", store_removed_ok:"app removido / restaurado",
       store_fail:"falha na loja",
+      store_details:"Detalhes", store_cancel:"Cancelar", store_retry:"Tentar de novo",
+      store_details_eyebrow:"Detalhes do app",
+      store_install_title:"Instalar {name}", store_remove_title:"Remover {name}", store_reinstall:"Instalar novamente",
+      store_slot_pick_sub:"Escolha onde instalar",
+      store_slot_pick_help:"Selecione Automático para usar um slot oculto seguro, ou escolha um canal/app existente para substituir e restaurar depois no remove. Slots protegidos e em uso ficam bloqueados.",
+      store_slot_auto_desc:"Escolhe automaticamente um slot oculto seguro (recomendado).",
+      store_slot_auto_pill:"recomendado", store_slot_recommended:"recomendado", store_slot_safe:"seguro",
+      store_slot_protected:"protegido (bloqueado)", store_slot_used_by:"em uso por {app}",
+      store_slot_id:"id: {id}",
+      store_kind_theme:"tema", store_kind_screensaver:"screensaver", store_kind_app:"app",
+      store_kind_ndk:"ndk", store_kind_plugin:"plugin", store_kind_custom:"app custom",
+      store_slots_loading:"carregando canais/slots…",
+      store_slots_empty:"Nenhum slot encontrado. Use Automático ou tente Atualizar.",
+      store_warning:"Aviso", store_target_hint:"Dica de alvo", store_desc_label:"Descrição",
+      store_no_description:"Sem descrição.",
+      store_status_label:"Estado", store_id_label:"ID", store_version_label:"Versão",
+      store_kind_label:"Tipo", store_author_label:"Autor", store_entry_label:"Entrada",
+      store_target_label:"Alvo", store_package_label:"Pacote", store_size_label:"Tamanho",
+      store_md5_label:"MD5", store_download_label:"Download", store_repo_label:"Repositório",
+      store_root_label:"Root", store_yes:"sim", store_no:"não",
+      store_pkg_empty:"pacote vazio",
+      store_pkg_uploading_named:"Baixando e enviando o pacote de {name}…",
+      store_pkg_fallback_named:"Falha ao baixar/enviar o pacote de {name}: {err}. Tentando usar o pacote local na TV…",
+      store_installing_named:"Instalando {name}…",
+      store_removing_named:"Removendo {name} e restaurando o slot…",
+      store_installed_ok_named:"{name} instalado", store_removed_ok_named:"{name} removido / restaurado",
+      store_already_installed:"já estava instalado",
+      store_install_fail_named:"Falha ao instalar {name}: {err}",
+      store_remove_fail_named:"Falha ao remover {name}: {err}",
+      store_net_error:"erro de rede ao falar com o serviço local (fetch/CORS)",
+      store_pkg_both_failed:"download/upload falhou ({pkg}); pacote local também falhou ({local})",
+      store_retry_hint:"Use \"Tentar de novo\" ou verifique o repositório/conexão.",
       store_helper_missing:"apps.sh ausente na TV (rode install_manager.sh)",
       store_summary:"{apps} app(s) · {installed} instalado(s) · {slots} slot(s)",
       store_catalog:"{name} · atualizado {updated}",
@@ -434,7 +561,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       diag_run:"Run diagnostics", diag_summary:"Summary", logs_pick:"Pick a log",
       logs_refresh:"Refresh", op_fail:"failed",
       store_eyebrow:"Store", store_title:"App store",
-      store_sub:"App repositories (index.json). Pick a target app/slot to replace when needed.",
+      store_sub:"App repositories (index.json). Click an app to see details and choose where to install.",
       store_repos_eyebrow:"Store repositories",
       store_add_repo:"Add repository", store_add_sub:"Store index.json URL (https or local http)",
       store_repo_name:"Name", store_repo_url:"https://.../index.json",
@@ -445,7 +572,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_warn:"Only add trusted repositories: apps run as root on the TV.",
       store_target_title:"Target app / replace slot",
       store_target_sub:"Used when installing or swapping an app. Includes apps hidden from Home.",
-      store_slot_auto:"Automatic (app default)", store_hidden:"hidden",
+      store_slot_auto:"Automatic (safe hidden slot)", store_hidden:"hidden",
       store_refresh:"Refresh", store_loading:"loading store…",
       store_empty:"No apps in the repositories/store catalog.",
       store_missing:"no repository answered and local catalog missing (/tmp/miragem/store/index.json)",
@@ -457,6 +584,38 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_installing:"installing app…", store_removing:"removing app and restoring…",
       store_installed_ok:"app installed", store_removed_ok:"app removed / restored",
       store_fail:"store failed",
+      store_details:"Details", store_cancel:"Cancel", store_retry:"Try again",
+      store_details_eyebrow:"App details",
+      store_install_title:"Install {name}", store_remove_title:"Remove {name}", store_reinstall:"Reinstall",
+      store_slot_pick_sub:"Choose where to install",
+      store_slot_pick_help:"Select Automatic to use a safe hidden slot, or pick an existing channel/app to replace (restored later on remove). Protected or in-use slots are locked.",
+      store_slot_auto_desc:"Automatically picks a safe hidden slot (recommended).",
+      store_slot_auto_pill:"recommended", store_slot_recommended:"recommended", store_slot_safe:"safe",
+      store_slot_protected:"protected (locked)", store_slot_used_by:"in use by {app}",
+      store_slot_id:"id: {id}",
+      store_kind_theme:"theme", store_kind_screensaver:"screensaver", store_kind_app:"app",
+      store_kind_ndk:"ndk", store_kind_plugin:"plugin", store_kind_custom:"custom app",
+      store_slots_loading:"loading channels/slots…",
+      store_slots_empty:"No slots found. Use Automatic or try Refresh.",
+      store_warning:"Warning", store_target_hint:"Target hint", store_desc_label:"Description",
+      store_no_description:"No description.",
+      store_status_label:"Status", store_id_label:"ID", store_version_label:"Version",
+      store_kind_label:"Kind", store_author_label:"Author", store_entry_label:"Entry",
+      store_target_label:"Target", store_package_label:"Package", store_size_label:"Size",
+      store_md5_label:"MD5", store_download_label:"Download", store_repo_label:"Repository",
+      store_root_label:"Root", store_yes:"yes", store_no:"no",
+      store_pkg_empty:"empty package",
+      store_pkg_uploading_named:"Downloading and uploading the package for {name}…",
+      store_pkg_fallback_named:"Failed to download/upload the package for {name}: {err}. Trying the local package on the TV…",
+      store_installing_named:"Installing {name}…",
+      store_removing_named:"Removing {name} and restoring the slot…",
+      store_installed_ok_named:"{name} installed", store_removed_ok_named:"{name} removed / restored",
+      store_already_installed:"already installed",
+      store_install_fail_named:"Failed to install {name}: {err}",
+      store_remove_fail_named:"Failed to remove {name}: {err}",
+      store_net_error:"network error talking to the local service (fetch/CORS)",
+      store_pkg_both_failed:"download/upload failed ({pkg}); local package also failed ({local})",
+      store_retry_hint:"Use \"Try again\" or check the repository/connection.",
       store_helper_missing:"apps.sh missing on the TV (run install_manager.sh)",
       store_summary:"{apps} app(s) · {installed} installed · {slots} slot(s)",
       store_catalog:"{name} · updated {updated}",
@@ -527,7 +686,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       diag_run:"Ejecutar diagnóstico", diag_summary:"Resumen", logs_pick:"Elige un log",
       logs_refresh:"Actualizar", op_fail:"falló",
       store_eyebrow:"Tienda", store_title:"Tienda de apps",
-      store_sub:"Repositorios de apps (index.json). Elige una app/slot objetivo para reemplazar cuando sea necesario.",
+      store_sub:"Repositorios de apps (index.json). Haz clic en una app para ver los detalles y elegir dónde instalarla.",
       store_repos_eyebrow:"Repositorios de la tienda",
       store_add_repo:"Añadir repositorio", store_add_sub:"URL del index.json de la tienda (https o http local)",
       store_repo_name:"Nombre", store_repo_url:"https://.../index.json",
@@ -538,7 +697,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_warn:"Añade solo repositorios confiables: las apps corren como root en la TV.",
       store_target_title:"App objetivo / reemplazar slot",
       store_target_sub:"Se usa al instalar o cambiar una app. Incluye apps ocultas en Inicio.",
-      store_slot_auto:"Automático (predeterminado de la app)", store_hidden:"oculta",
+      store_slot_auto:"Automático (slot oculto seguro)", store_hidden:"oculta",
       store_refresh:"Actualizar", store_loading:"cargando tienda…",
       store_empty:"No hay apps en los repositorios/catálogo de la tienda.",
       store_missing:"ningún repositorio respondió y falta el catálogo local (/tmp/miragem/store/index.json)",
@@ -550,6 +709,38 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       store_installing:"instalando app…", store_removing:"quitando app y restaurando…",
       store_installed_ok:"app instalada", store_removed_ok:"app quitada / restaurada",
       store_fail:"fallo en la tienda",
+      store_details:"Detalles", store_cancel:"Cancelar", store_retry:"Reintentar",
+      store_details_eyebrow:"Detalles de la app",
+      store_install_title:"Instalar {name}", store_remove_title:"Quitar {name}", store_reinstall:"Instalar de nuevo",
+      store_slot_pick_sub:"Elige dónde instalar",
+      store_slot_pick_help:"Selecciona Automático para usar un slot oculto seguro, o elige un canal/app existente para reemplazar (se restaura al quitar). Los slots protegidos o en uso están bloqueados.",
+      store_slot_auto_desc:"Elige automáticamente un slot oculto seguro (recomendado).",
+      store_slot_auto_pill:"recomendado", store_slot_recommended:"recomendado", store_slot_safe:"seguro",
+      store_slot_protected:"protegido (bloqueado)", store_slot_used_by:"en uso por {app}",
+      store_slot_id:"id: {id}",
+      store_kind_theme:"tema", store_kind_screensaver:"screensaver", store_kind_app:"app",
+      store_kind_ndk:"ndk", store_kind_plugin:"plugin", store_kind_custom:"app custom",
+      store_slots_loading:"cargando canales/slots…",
+      store_slots_empty:"No se encontraron slots. Usa Automático o intenta Actualizar.",
+      store_warning:"Aviso", store_target_hint:"Consejo de destino", store_desc_label:"Descripción",
+      store_no_description:"Sin descripción.",
+      store_status_label:"Estado", store_id_label:"ID", store_version_label:"Versión",
+      store_kind_label:"Tipo", store_author_label:"Autor", store_entry_label:"Entrada",
+      store_target_label:"Objetivo", store_package_label:"Paquete", store_size_label:"Tamaño",
+      store_md5_label:"MD5", store_download_label:"Descarga", store_repo_label:"Repositorio",
+      store_root_label:"Root", store_yes:"sí", store_no:"no",
+      store_pkg_empty:"paquete vacío",
+      store_pkg_uploading_named:"Descargando y enviando el paquete de {name}…",
+      store_pkg_fallback_named:"Fallo al descargar/enviar el paquete de {name}: {err}. Intentando usar el paquete local en la TV…",
+      store_installing_named:"Instalando {name}…",
+      store_removing_named:"Quitando {name} y restaurando el slot…",
+      store_installed_ok_named:"{name} instalada", store_removed_ok_named:"{name} quitada / restaurada",
+      store_already_installed:"ya estaba instalada",
+      store_install_fail_named:"Fallo al instalar {name}: {err}",
+      store_remove_fail_named:"Fallo al quitar {name}: {err}",
+      store_net_error:"error de red al hablar con el servicio local (fetch/CORS)",
+      store_pkg_both_failed:"descarga/envío falló ({pkg}); el paquete local también falló ({local})",
+      store_retry_hint:"Usa \"Reintentar\" o revisa el repositorio/conexión.",
       store_helper_missing:"falta apps.sh en la TV (ejecuta install_manager.sh)",
       store_summary:"{apps} app(s) · {installed} instalada(s) · {slots} slot(s)",
       store_catalog:"{name} · actualizado {updated}",
@@ -609,6 +800,14 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   };
   if (!STR[lang]) lang = 'pt';
   function T(k){ return (STR[lang] && STR[lang][k]) || STR.pt[k] || k; }
+  function Tf(k, vars){
+    var s = T(k);
+    if(!vars) return s;
+    Object.keys(vars).forEach(function(n){
+      s = s.split('{' + n + '}').join(vars[n] == null ? '' : String(vars[n]));
+    });
+    return s;
+  }
   function applyLang(){
     document.documentElement.lang = lang;
     $$('[data-i18n]').forEach(function(el){ el.textContent = T(el.getAttribute('data-i18n')); });
@@ -620,6 +819,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     if (st.sysinfo) renderSysinfo(st.sysinfo);
     if (st.diag) renderDiag(st.diag);
     if (st.storeLoaded || st.storeOffline || st.storeLoading) renderStore();
+    if (st.modal) renderModal();
   }
   function setLang(l){
     if (!STR[l]) return;
@@ -1014,22 +1214,71 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   }
   function escHtml(s){ return String(s||'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   /* Loja / apps */
+  function decodeJsonText(s){
+    s = String(s == null ? '' : s);
+    if(s.indexOf('\\') < 0) return s;
+    return s.replace(/\\u([0-9a-fA-F]{4})/g, function(_, h){ return String.fromCharCode(parseInt(h, 16)); })
+            .replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t')
+            .replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  function slotClean(s){ return decodeJsonText(s).replace(/^\s+|\s+$/g, ''); }
   function slotText(s){
-    if(typeof s === 'string') return s;
+    if(typeof s === 'string') return slotClean(s);
     var v = String(s.value || ''), l = String(s.label || v);
     if(l && l !== v && l.indexOf(v) !== 0) l = v + ' — ' + l;
     if(s.hidden) l += ' · ' + T('store_hidden');
     return l || v;
   }
+  function slotKindText(kind){
+    kind = String(kind || '').replace(/^\s+|\s+$/g, '');
+    if(!kind) return '';
+    if(kind.indexOf('custom') === 0){
+      var rest = kind.split(':')[1] || '';
+      return T('store_kind_custom') + (rest ? ' · ' + rest : '');
+    }
+    if(kind === 'theme') return T('store_kind_theme');
+    if(kind === 'screensaver') return T('store_kind_screensaver');
+    if(kind === 'app') return T('store_kind_app');
+    if(kind === 'ndk') return T('store_kind_ndk');
+    if(kind === 'plugin') return T('store_kind_plugin');
+    return kind;
+  }
+  function slotBadges(s){
+    var badges = [], k = slotKindText(s && s.kind);
+    if(k) badges.push(k);
+    if(s && s.ndk && !s.kind) badges.push(T('store_kind_ndk'));
+    if(s && s.hidden) badges.push(T('store_hidden'));
+    if(s && s.recommended) badges.push(T('store_slot_recommended'));
+    if(s && s.safe) badges.push(T('store_slot_safe'));
+    if(s && s.protected) badges.push(T('store_slot_protected'));
+    if(s && s.used_by) badges.push(Tf('store_slot_used_by', { app:s.used_by }));
+    return badges;
+  }
   function normalizeSlots(x){
     var out = [], seen = {};
-    function add(val, label, hidden){
+    function add(val, label, hidden, meta){
       val = String(val == null ? '' : val).replace(/^\s+|\s+$/g, '');
       if(!val) return;
       var key = val.split(/\s+/)[0];
       if(!/^[A-Za-z0-9._-]{1,63}$/.test(key) || seen[key]) return;
       seen[key] = true;
-      out.push({ value:key, label:(label != null ? String(label) : val), hidden:!!hidden });
+      var title = slotClean(label != null && label !== '' ? label : key);
+      var item = { value:key, label:title || key, title:title || key, hidden:!!hidden };
+      if(meta && typeof meta === 'object'){
+        if(meta.name != null && slotClean(meta.name)) item.title = slotClean(meta.name);
+        else if(meta.title != null && slotClean(meta.title)) item.title = slotClean(meta.title);
+        if(meta.kind != null && meta.kind !== '') item.kind = slotClean(meta.kind);
+        if(meta.used_by != null && meta.used_by !== '') item.used_by = slotClean(meta.used_by);
+        ['ndk', 'safe', 'recommended', 'protected'].forEach(function(k){
+          if(meta[k] !== undefined) item[k] = !!meta[k];
+        });
+        if(meta.hidden !== undefined){
+          item.hidden = (meta.hidden === true || meta.hidden === 1 || meta.hidden === '1' ||
+                         meta.visible === false || meta.HomeVisible === false);
+        }
+      }
+      item.label = item.title;
+      out.push(item);
     }
     function walk(v){
       if(v == null) return;
@@ -1058,7 +1307,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         var direct = v.id || v.slot || v.plugin || v.app || v.value || v.package;
         if(!container && direct != null && (typeof direct === 'string' || typeof direct === 'number')){
           var dlab = v.name || v.title || v.label || v.description || '';
-          add(direct, dlab || direct, isHidden(v));
+          add(direct, dlab || direct, isHidden(v), v);
           return;
         }
         var arr = v.slots || v.plugins || v.apps || v.targets || v.available;
@@ -1070,7 +1319,7 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
           } else if(it && typeof it === 'object'){
             var val = it.id || it.slot || it.plugin || it.app || it.value || it.package || k;
             var lab = it.name || it.title || it.label || it.description || '';
-            add(val, lab || val, isHidden(it));
+            add(val, lab || val, isHidden(it), it);
           }
         });
         return;
@@ -1166,26 +1415,72 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       st.appSlots = normalizeSlots(status.slots || status.available_slots || status.targets);
     }
   }
+  function findStoreApp(id){
+    var arr = st.storeApps || [];
+    id = String(id == null ? '' : id);
+    for(var i = 0; i < arr.length; i++){
+      if(arr[i] && String(arr[i].id) === id) return arr[i];
+    }
+    return null;
+  }
+  function appInstInfo(id){
+    var map = st.appInstalled || {};
+    id = String(id == null ? '' : id);
+    return map[id] || null;
+  }
+  function appNameFor(id, fallback){
+    var app = findStoreApp(id);
+    if(app && (app.name || app.title)) return String(app.name || app.title);
+    var inf = appInstInfo(id);
+    if(inf && typeof inf === 'object'){
+      var nm = inf.name || inf.title || inf.app || inf.id;
+      if(nm && String(nm) !== String(id)) return String(nm);
+    }
+    if(fallback) return String(fallback);
+    return String(id == null ? '' : id);
+  }
+  function errText(e){
+    var m = (e && e.message) ? String(e.message) : String(e || '');
+    m = m.replace(/^\s+|\s+$/g, '');
+    if(!m) m = 'erro';
+    if(/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)){
+      return T('store_net_error') + ' (' + m + ')';
+    }
+    return m;
+  }
+  function fmtSize(n){
+    n = Number(n || 0);
+    if(!(n > 0)) return '';
+    if(n >= 1048576) return (n / 1048576).toFixed(2) + ' MB (' + String(Math.round(n)) + ' B)';
+    if(n >= 1024) return (n / 1024).toFixed(1) + ' KB (' + String(Math.round(n)) + ' B)';
+    return String(Math.round(n)) + ' B';
+  }
+  function parseActionOutput(r){
+    var raw = '';
+    if(r && typeof r === 'object'){
+      if(typeof r.output === 'string' && r.output) raw = r.output;
+      else if(r.output != null && typeof r.output === 'object') raw = JSON.stringify(r.output);
+      else if(r.msg) raw = String(r.msg);
+      else if(r.error) raw = String(r.error);
+    }
+    if(!raw) raw = r ? JSON.stringify(r) : '';
+    var msg = raw;
+    var already = false;
+    try{
+      var j = JSON.parse(raw);
+      if(j && typeof j === 'object'){
+        if(j.error) msg = String(j.error);
+        else if(j.msg) msg = String(j.msg);
+        if(j.already) already = true;
+      }
+    }catch(e){}
+    msg = msg.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    return { raw:raw, msg:msg, already:already };
+  }
   function renderStore(){
     var list = $('#store-list'), inst = $('#store-installed'), state = $('#store-state'),
-        sel = $('#store-slot'), out = $('#store-out');
+        out = $('#store-out');
     if(!list) return;
-    if(sel){
-      var prev = sel.value || '';
-      sel.innerHTML = '';
-      var auto = document.createElement('option');
-      auto.value = ''; auto.textContent = T('store_slot_auto');
-      sel.appendChild(auto);
-      (st.appSlots || []).forEach(function(s){
-        var o = document.createElement('option');
-        o.value = s.value; o.textContent = slotText(s);
-        sel.appendChild(o);
-      });
-      var has = false;
-      (st.appSlots || []).forEach(function(s){ if(s.value === prev) has = true; });
-      sel.value = has ? prev : '';
-      sel.disabled = !!st.storeBusy;
-    }
     var apps = st.storeApps || [];
     var instMap = st.appInstalled || {};
     var instIds = Object.keys(instMap);
@@ -1208,6 +1503,35 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     var badRepos = (st.storeRepos || []).filter(function(r){ return r && r._err; }).length;
     if(badRepos && !st.storeBusy) msg += ' · ' + T('store_repo_fail') + ' (' + badRepos + ')';
     if(state) state.textContent = msg || '—';
+    var fb = $('#store-feedback'), fbMsg = $('#store-feedback-msg'),
+        fbDet = $('#store-feedback-detail'), fbRetry = $('#b-store-retry');
+    if(fb){
+      if(st.storeBusy){
+        fb.style.display = 'flex';
+        fbMsg.textContent = st.storeMsg || T('store_loading');
+        fbDet.textContent = st.storeAction && st.storeAction.id ? ('id: ' + st.storeAction.id) : '';
+        if(fbRetry){ fbRetry.style.display = 'none'; fbRetry.disabled = true; }
+      } else if(st.storeLastErr){
+        fb.style.display = 'flex';
+        var fn = (st.storeFail && st.storeFail.name) || '';
+        var fop = st.storeFail ? st.storeFail.op : 'install';
+        fbMsg.textContent = Tf(fop === 'remove' ? 'store_remove_fail_named' : 'store_install_fail_named',
+          { name:fn, err:st.storeLastErr });
+        fbDet.textContent = st.storeLastOut
+          ? String(st.storeLastOut).replace(/\s+/g, ' ').slice(0, 600)
+          : T('store_retry_hint');
+        if(fbRetry){
+          fbRetry.style.display = st.storeFail ? '' : 'none';
+          fbRetry.disabled = !st.storeFail;
+          fbRetry.textContent = T('store_retry');
+        }
+      } else {
+        fb.style.display = 'none';
+        fbMsg.textContent = '';
+        fbDet.textContent = '';
+        if(fbRetry){ fbRetry.style.display = 'none'; fbRetry.disabled = false; }
+      }
+    }
     if(out){
       if(st.storeLastOut){ out.style.display = 'block'; out.textContent = st.storeLastOut; }
       else { out.style.display = 'none'; out.textContent = ''; }
@@ -1221,7 +1545,9 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       apps.forEach(function(app){
         if(!app || !app.id) return;
         var isInst = !!instMap[app.id];
-        var d = document.createElement('div'); d.className = 'row';
+        var d = document.createElement('div'); d.className = 'row store-app-row';
+        d.setAttribute('data-app', String(app.id));
+        d.setAttribute('role', 'button');
         var title = '<div class="rt">' + escHtml(app.name || app.id) +
           ' <span class="pill">' + escHtml(app.version || '—') + '</span>' +
           (app.kind ? ' <span class="pill">' + escHtml(app.kind) + '</span>' : '') +
@@ -1238,10 +1564,11 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         b.className = 'btn' + (isInst ? ' warn' : '');
         b.textContent = isInst ? T('store_remove') : T('store_install');
         b.disabled = !!st.storeBusy;
-        b.addEventListener('click', function(){
-          if(isInst) storeAction('remove', app.id);
-          else storeAction('install', app.id);
+        b.addEventListener('click', function(ev){
+          if(ev && ev.stopPropagation) ev.stopPropagation();
+          openStoreDetail(app.id);
         });
+        d.addEventListener('click', function(){ openStoreDetail(app.id); });
         d.appendChild(b);
         list.appendChild(d);
       });
@@ -1255,22 +1582,261 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       } else {
         instIds.forEach(function(id){
           var info = instMap[id];
-          var d = document.createElement('div'); d.className = 'row';
+          var d = document.createElement('div'); d.className = 'row store-app-row';
+          d.setAttribute('data-app', String(id));
+          d.setAttribute('role', 'button');
           var det = entryDetails(info);
-          d.innerHTML = '<div class="rc"><div class="rt">' + escHtml(id) +
+          d.innerHTML = '<div class="rc"><div class="rt">' + escHtml(appNameFor(id)) +
             ' <span class="pill">' + T('store_installed') + '</span></div>' +
-            '<div class="rs">' + escHtml(det || '—') + '</div></div>';
+            '<div class="rs">' + escHtml(id) + (det ? ' · ' + escHtml(det) : '') + '</div></div>';
           var b = document.createElement('button');
-          b.className = 'btn warn';
-          b.textContent = T('store_remove');
+          b.className = 'btn';
+          b.textContent = T('store_details');
           b.disabled = !!st.storeBusy;
-          b.addEventListener('click', function(){ storeAction('remove', id); });
+          b.addEventListener('click', function(ev){
+            if(ev && ev.stopPropagation) ev.stopPropagation();
+            openStoreDetail(id);
+          });
+          d.addEventListener('click', function(){ openStoreDetail(id); });
           d.appendChild(b);
           inst.appendChild(d);
         });
       }
     }
+    if(st.modal) renderModal();
     if(st.sysinfo) renderSysinfo(st.sysinfo);
+  }
+  function modalFocusEls(){
+    if(st.modal === 'detail'){
+      return $$('#store-detail-actions .btn').filter(function(e){ return !e.disabled; });
+    }
+    if(st.modal === 'slot'){
+      if(st.modalZone === 'list'){
+        return $$('#store-slot-list .slot-item').filter(function(e){ return !e.classList.contains('disabled'); });
+      }
+      return $$('#store-slot-modal .modal-actions .btn').filter(function(e){ return !e.disabled; });
+    }
+    return [];
+  }
+  function modalIdx(){
+    if(st.modal === 'detail' || st.modalZone === 'actions') return st.modalBtnIdx || 0;
+    return st.modalListIdx || 0;
+  }
+  function setModalIdx(n){
+    if(st.modal === 'detail' || st.modalZone === 'actions') st.modalBtnIdx = n;
+    else st.modalListIdx = n;
+  }
+  function makeSlotRow(val, title, desc, badges, disabled, selected){
+    var d = document.createElement('div');
+    d.className = 'row slot-item' + (selected ? ' sel' : '') + (disabled ? ' disabled' : '');
+    d.setAttribute('data-slot', String(val == null ? '' : val));
+    d.setAttribute('role', 'radio');
+    d.setAttribute('aria-checked', selected ? 'true' : 'false');
+    if(disabled) d.setAttribute('aria-disabled', 'true');
+    var mark = '<span class="slot-mark" aria-hidden="true">' + (selected ? '●' : '○') + '</span>';
+    var pills = (badges && badges.length) ? badges.map(function(b){
+      return ' <span class="pill">' + escHtml(b) + '</span>';
+    }).join('') : '';
+    var titleHtml = '<div class="rt">' + escHtml(title) + pills + '</div>';
+    var descHtml = desc ? '<div class="rs">' + escHtml(desc) + '</div>' : '';
+    d.innerHTML = mark + '<div class="rc">' + titleHtml + descHtml + '</div>';
+    if(!disabled){
+      d.addEventListener('click', function(){ selectSlotForModal(val); });
+    }
+    return d;
+  }
+  function renderStoreDetailModal(){
+    var id = st.modalAppId, app = findStoreApp(id) || { id:id };
+    if(!app.id) app.id = id;
+    var inf = appInstInfo(id), installed = !!inf;
+    var name = appNameFor(id, app.name || app.title || app.id || id);
+    var titleEl = $('#store-detail-title'), pillsEl = $('#store-detail-pills'),
+        bodyEl = $('#store-detail-body'), actionsEl = $('#store-detail-actions');
+    if(!titleEl || !bodyEl || !actionsEl) return;
+    titleEl.textContent = name;
+    var pills = [];
+    if(app.version) pills.push('<span class="pill">' + escHtml(app.version) + '</span>');
+    if(app.kind) pills.push('<span class="pill">' + escHtml(app.kind) + '</span>');
+    if(app.experimental) pills.push('<span class="pill">' + escHtml(T('store_experimental')) + '</span>');
+    pills.push('<span class="pill">' + escHtml(T(installed ? 'store_installed' : 'store_available')) + '</span>');
+    if(pillsEl) pillsEl.innerHTML = pills.join('');
+    var html = [];
+    if(app.subtitle) html.push('<p class="store-subtitle">' + escHtml(app.subtitle) + '</p>');
+    if(app.description) html.push('<p class="store-desc">' + escHtml(app.description) + '</p>');
+    if(app.warning) html.push('<div class="store-warning"><strong>' + escHtml(T('store_warning')) +
+      ':</strong> ' + escHtml(app.warning) + '</div>');
+    if(app.target_hint) html.push('<div class="store-note"><strong>' + escHtml(T('store_target_hint')) +
+      ':</strong> ' + escHtml(app.target_hint) + '</div>');
+    var kv = [];
+    function addKv(k, v){
+      if(v === undefined || v === null || String(v) === '') return;
+      kv.push({ k:k, v:String(v) });
+    }
+    var status = T(installed ? 'store_installed' : 'store_available');
+    if(installed){
+      var det = entryDetails(inf);
+      if(det) status += ' · ' + det;
+    }
+    addKv(T('store_status_label'), status);
+    addKv(T('store_id_label'), id);
+    if(app.version) addKv(T('store_version_label'), app.version);
+    if(app.kind){
+      var kt = slotKindText(app.kind);
+      addKv(T('store_kind_label'), kt === app.kind ? kt : (kt + ' (' + app.kind + ')'));
+    }
+    if(app.author) addKv(T('store_author_label'), app.author);
+    if(app.entry) addKv(T('store_entry_label'), app.entry);
+    if(app.target) addKv(T('store_target_label'), app.target);
+    var pkg = app.package || (inf && (inf.package || inf.path)) || app.url || '';
+    if(pkg) addKv(T('store_package_label'), pkg);
+    if(app.size) addKv(T('store_size_label'), fmtSize(app.size));
+    if(app.md5) addKv(T('store_md5_label'), app.md5);
+    var dl = app._pkgUrl || (/^https?:\/\//i.test(String(app.url || '')) ? app.url : '');
+    if(dl) addKv(T('store_download_label'), dl);
+    if(app._repoName || app._repoUrl){
+      addKv(T('store_repo_label'), (app._repoName ? app._repoName + ' · ' : '') + (app._repoUrl || ''));
+    }
+    if(app.requires_root) addKv(T('store_root_label'), T('store_yes'));
+    if(kv.length){
+      html.push('<div class="store-kv">' + kv.map(function(x){
+        return '<div class="k">' + escHtml(x.k) + '</div><div class="v">' + escHtml(x.v) + '</div>';
+      }).join('') + '</div>');
+    }
+    bodyEl.innerHTML = html.join('');
+    actionsEl.innerHTML = '';
+    function mkAction(idName, cls, label, fn){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (cls ? ' ' + cls : '');
+      b.id = idName;
+      b.textContent = label;
+      b.disabled = !!st.storeBusy;
+      b.addEventListener('click', fn);
+      actionsEl.appendChild(b);
+    }
+    if(installed){
+      mkAction('store-detail-reinstall', '', T('store_reinstall'), function(){ openSlotModal(id); });
+      mkAction('store-detail-remove', 'warn', T('store_remove'), function(){
+        closeModal();
+        storeAction('remove', id, '', name);
+      });
+    } else {
+      mkAction('store-detail-install', '', T('store_install'), function(){ openSlotModal(id); });
+    }
+    mkAction('store-detail-cancel', '', T('store_cancel'), function(){ closeModal(); });
+  }
+  function renderStoreSlotModal(){
+    var id = st.modalAppId, app = findStoreApp(id) || { id:id };
+    var name = appNameFor(id, app.name || app.title || app.id || id);
+    var titleEl = $('#store-slot-title'), subEl = $('#store-slot-sub'),
+        helpEl = $('#store-slot-help'), list = $('#store-slot-list');
+    if(!titleEl || !list) return;
+    titleEl.textContent = Tf('store_install_title', { name:name });
+    var sub = [String(id)];
+    if(app.version) sub.push(app.version);
+    if(app.kind) sub.push(slotKindText(app.kind));
+    if(subEl) subEl.textContent = sub.join(' · ');
+    if(helpEl) helpEl.textContent = T('store_slot_pick_help');
+    list.innerHTML = '';
+    list.appendChild(makeSlotRow('', T('store_slot_auto'), T('store_slot_auto_desc'),
+      [T('store_slot_auto_pill')], false, st.slotPick === ''));
+    var slots = st.appSlots || [];
+    if(!slots.length){
+      var em = document.createElement('div'); em.className = 'empty';
+      em.textContent = st.slotsLoading ? T('store_slots_loading') : T('store_slots_empty');
+      list.appendChild(em);
+    } else {
+      slots.forEach(function(s){
+        var title = s.title || s.label || s.value;
+        var disabled = !!(s.protected || s.used_by);
+        var desc = Tf('store_slot_id', { id:s.value });
+        list.appendChild(makeSlotRow(s.value, title, desc, slotBadges(s),
+          disabled, st.slotPick === s.value));
+      });
+    }
+    var bi = $('#store-slot-install'), bc = $('#store-slot-cancel');
+    if(bi){ bi.textContent = T('store_install'); bi.disabled = !!st.storeBusy; }
+    if(bc) bc.textContent = T('store_cancel');
+  }
+  function renderModal(){
+    var d = $('#store-detail-modal'), s = $('#store-slot-modal');
+    if(!d || !s) return;
+    if(st.modal === 'detail'){
+      d.classList.add('on'); d.setAttribute('aria-hidden', 'false');
+    } else {
+      d.classList.remove('on'); d.setAttribute('aria-hidden', 'true');
+    }
+    if(st.modal === 'slot'){
+      s.classList.add('on'); s.setAttribute('aria-hidden', 'false');
+    } else {
+      s.classList.remove('on'); s.setAttribute('aria-hidden', 'true');
+    }
+    if(st.modal === 'detail') renderStoreDetailModal();
+    else if(st.modal === 'slot') renderStoreSlotModal();
+    paint();
+  }
+  function openStoreDetail(id){
+    id = String(id == null ? '' : id);
+    if(!id || st.storeBusy) return;
+    st.modalAppId = id;
+    st.modal = 'detail';
+    st.modalZone = 'actions';
+    st.slotPick = '';
+    st.modalListIdx = 0;
+    st.modalBtnIdx = appInstInfo(id) ? 2 : 0;
+    renderModal();
+  }
+  function openSlotModal(id){
+    id = String(id == null ? '' : id);
+    if(!id || st.storeBusy) return;
+    st.modalAppId = id;
+    st.modal = 'slot';
+    st.slotPick = '';
+    st.modalZone = 'list';
+    st.modalListIdx = 0;
+    st.modalBtnIdx = 0;
+    renderModal();
+    if(!st.appSlots.length && !st.slotsLoading && !st.storeLoading && !st.appsLoading) loadSlots();
+  }
+  function closeModal(){
+    if(!st.modal) return;
+    st.modal = null;
+    st.modalZone = 'actions';
+    st.modalListIdx = 0;
+    st.modalBtnIdx = 0;
+    var d = $('#store-detail-modal'), s = $('#store-slot-modal');
+    if(d){ d.classList.remove('on'); d.setAttribute('aria-hidden', 'true'); }
+    if(s){ s.classList.remove('on'); s.setAttribute('aria-hidden', 'true'); }
+    paint();
+  }
+  function selectSlotForModal(val){
+    if(st.storeBusy) return;
+    st.slotPick = String(val == null ? '' : val);
+    st.modalZone = 'list';
+    renderModal();
+    var els = modalFocusEls();
+    for(var i = 0; i < els.length; i++){
+      if(els[i].getAttribute('data-slot') === st.slotPick){
+        st.modalListIdx = i;
+        paint();
+        break;
+      }
+    }
+  }
+  function loadSlots(){
+    if(st.slotsLoading) return Promise.resolve();
+    st.slotsLoading = true;
+    if(st.modal === 'slot') renderModal();
+    return api('/api/apps/slots').then(function(j){
+      st.slotsLoading = false;
+      var slots = normalizeSlots(j && j.slots);
+      if(slots.length) st.appSlots = slots;
+      if(st.storeLoaded) renderStore();
+      else if(st.modal) renderModal();
+    }).catch(function(){
+      st.slotsLoading = false;
+      if(st.modal) renderModal();
+    });
   }
   function storeRepoBase(url){
     var clean = String(url || '').replace(/[?#].*$/, '');
@@ -1331,8 +1897,37 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
         renderStoreRepos();
       });
   }
+  function startAppsReq(){
+    if(st.appsLoading && st.appsPromise) return st.appsPromise;
+    st.appsLoading = true;
+    var p = api('/api/apps').then(function(inf){
+      st.storeOffline = false;
+      processAppsInfo(inf);
+      return inf;
+    }).catch(function(){
+      processAppsInfo(null);
+      return null;
+    }).then(function(inf){
+      st.appsLoading = false;
+      st.appsPromise = null;
+      renderStore();
+      if(st.appsReloadPending){
+        st.appsReloadPending = false;
+        return loadStore(true);
+      }
+      if(st.modal === 'slot' && !st.appSlots.length && !st.slotsLoading && !st.storeLoading){
+        loadSlots();
+      }
+      return inf;
+    });
+    st.appsPromise = p;
+    return p;
+  }
   function loadStore(force){
-    if(st.storeLoading && !force) return Promise.resolve();
+    if(st.storeLoading){
+      if(force) st.storeReloadPending = true;
+      return Promise.resolve();
+    }
     st.storeLoading = true;
     var state = $('#store-state');
     if(state && !st.storeLoaded) state.textContent = T('store_loading');
@@ -1345,16 +1940,13 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       return st.storeRepos;
     });
     /* /api/apps roda apps.sh na TV (lento): nao bloqueia a lista da loja */
-    var appsReq = api('/api/apps').then(function(inf){
-      st.storeOffline = false;
-      processAppsInfo(inf);
-      renderStore();
-      return inf;
-    }).catch(function(){
-      processAppsInfo(null);
-      renderStore();
-      return null;
-    });
+    var appsReq;
+    if(st.appsLoading && st.appsPromise){
+      appsReq = st.appsPromise;
+      if(force) st.appsReloadPending = true;
+    } else {
+      appsReq = startAppsReq();
+    }
     var localReq = api('/api/store').catch(function(){ return null; });
     return Promise.all([reposReq, localReq]).then(function(res){
       var repos = res[0] || [], local = res[1];
@@ -1407,99 +1999,146 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       });
     }).catch(function(){
       st.storeLoading = false;
-      st.storeOffline = true;
       st.storeLoaded = true;
+      st.storeOffline = true;
       renderStore();
+    }).then(function(){
+      if(st.storeReloadPending){
+        st.storeReloadPending = false;
+        return loadStore(true);
+      }
     });
   }
-  function storeAction(op, id){
+  function storePkgTransfer(app, id, name){
+    st.storeMsg = Tf('store_pkg_uploading_named', { name:name });
+    renderStore();
+    return fetch(app._pkgUrl, { cache:'no-store' }).then(function(r){
+      if(!r.ok) throw new Error('HTTP ' + r.status + (r.statusText ? ' ' + r.statusText : ''));
+      return r.blob();
+    }).then(function(blob){
+      if(!blob || blob.size < 4) throw new Error(T('store_pkg_empty'));
+      return api('/api/store/package/' + encodeURIComponent(id), {
+        method:'POST',
+        headers:{ 'Content-Type':'text/plain' },
+        body:new Blob([blob], { type:'text/plain' })
+      });
+    }).then(function(up){
+      if(!up || up.ok === false) throw new Error((up && (up.msg || up.error)) || T('store_pkg_fail'));
+      return up;
+    }).catch(function(e){
+      var err = new Error(errText(e));
+      err._localFallback = true;
+      throw err;
+    });
+  }
+  function storeCallInstall(op, id, slot){
+    var url = '/api/apps/' + op + '/' + encodeURIComponent(id);
+    var opt = { method:'POST', headers:{ 'Content-Type':'application/x-www-form-urlencoded' } };
+    if(op === 'install' && slot){
+      url += '?slot=' + encodeURIComponent(slot);
+      opt.body = 'slot=' + encodeURIComponent(slot);
+    }
+    return api(url, opt).then(function(r){
+      var parsed = parseActionOutput(r);
+      if(!r || r.ok === false){
+        var err = new Error(parsed.msg || T('store_fail'));
+        err.raw = parsed.raw;
+        throw err;
+      }
+      return { r:r, raw:parsed.raw, already:parsed.already };
+    }, function(e){
+      throw new Error(errText(e));
+    });
+  }
+  function storeAction(op, id, slot, appName){
     if(st.storeBusy) return;
-    var sel = $('#store-slot');
-    var slot = (sel && sel.value) ? sel.value : '';
+    id = String(id == null ? '' : id);
+    slot = slot ? String(slot) : '';
     if(op === 'install' && slot && !/^[A-Za-z0-9._-]{1,63}$/.test(slot)){
       toast(T('store_fail'));
       return;
     }
+    var name = appName || appNameFor(id, id);
+    var app = (op === 'install') ? findStoreApp(id) : null;
     st.storeBusy = true;
-    st.storeMsg = T(op === 'install' ? 'store_installing' : 'store_removing');
+    st.storeAction = { op:op, id:id, slot:slot, name:name };
+    st.storeFail = null;
+    st.storeLastErr = '';
     st.storeLastOut = '';
+    st.storeMsg = Tf(op === 'install' ? 'store_installing_named' : 'store_removing_named', { name:name });
+    if(st.modal) closeModal();
     renderStore();
-    function findApp(){
-      var arr = st.storeApps || [];
-      for(var i = 0; i < arr.length; i++){
-        if(arr[i] && arr[i].id === id) return arr[i];
-      }
-      return null;
-    }
-    function callInstall(){
-      var url = '/api/apps/' + op + '/' + encodeURIComponent(id);
-      var opt = { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'} };
-      if(op === 'install' && slot){
-        url += '?slot=' + encodeURIComponent(slot);
-        opt.body = 'slot=' + encodeURIComponent(slot);
-      }
-      return api(url, opt).then(function(r){
-        var out = '';
-        if(r && typeof r === 'object'){
-          if(typeof r.output === 'string' && r.output) out = r.output;
-          else if(r.msg) out = String(r.msg);
-          else if(r.error) out = String(r.error);
-        }
-        if(!out) out = r ? JSON.stringify(r) : '';
-        st.storeLastOut = out;
-        var ok = r && r.ok !== false;
-        if(ok) toast(T(op === 'install' ? 'store_installed_ok' : 'store_removed_ok') + ' · ' + id);
-        else toast(T('store_fail') + (out ? ': ' + out.replace(/\s+/g, ' ').slice(0, 120) : ''));
-        st.storeBusy = false;
-        st.storeMsg = '';
-        return loadStore(true);
-      });
-    }
-    var app = (op === 'install') ? findApp() : null;
+    var work;
     if(op === 'install' && app && app._pkgUrl && /^https?:\/\//i.test(app._pkgUrl)){
-      st.storeMsg = T('store_pkg_uploading');
-      renderStore();
-      fetch(app._pkgUrl, {cache:'no-store'}).then(function(r){
-        if(!r.ok) throw new Error('HTTP ' + r.status);
-        return r.blob();
-      }).then(function(blob){
-        if(!blob || blob.size < 4) throw new Error('pacote vazio');
-        return api('/api/store/package/' + encodeURIComponent(id), {
-          method:'POST',
-          headers:{'Content-Type':'application/octet-stream'},
-          body: blob
-        });
-      }).then(function(up){
-        if(!up || up.ok === false) throw new Error((up && up.msg) || 'upload falhou');
-        return callInstall();
-      }).catch(function(e){
-        st.storeBusy = false;
-        st.storeMsg = '';
-        st.storeLastOut = (e && e.message) ? String(e.message) : '';
-        toast(T('store_pkg_fail') + ((e && e.message) ? (': ' + e.message) : ''));
+      work = storePkgTransfer(app, id, name).then(function(){
+        st.storeMsg = Tf('store_installing_named', { name:name });
         renderStore();
+        return storeCallInstall(op, id, slot);
+      }).catch(function(e){
+        if(e && e._localFallback){
+          var pkgErr = (e && e.message) ? String(e.message) : errText(e);
+          st.storeMsg = Tf('store_pkg_fallback_named', { name:name, err:pkgErr });
+          renderStore();
+          return storeCallInstall(op, id, slot).catch(function(e2){
+            var localErr = (e2 && e2.message) ? String(e2.message) : errText(e2);
+            var err = new Error(Tf('store_pkg_both_failed', { pkg:pkgErr, local:localErr }));
+            err.raw = (e2 && e2.raw) ? e2.raw : '';
+            throw err;
+          });
+        }
+        throw e;
       });
-      return;
+    } else {
+      work = storeCallInstall(op, id, slot);
     }
-    callInstall().catch(function(e){
+    work.then(function(res){
       st.storeBusy = false;
       st.storeMsg = '';
-      st.storeLastOut = (e && e.message) ? String(e.message) : '';
-      st.storeOffline = true;
-      toast(T('store_fail'));
+      st.storeAction = null;
+      st.storeLastErr = '';
+      st.storeFail = null;
+      st.storeLastOut = (res && res.raw) ? res.raw : '';
+      var r = res && res.r;
+      var okMsg = Tf(op === 'install' ? 'store_installed_ok_named' : 'store_removed_ok_named', { name:name });
+      if((res && res.already) || (r && r.already)) okMsg += ' · ' + T('store_already_installed');
+      toast(okMsg);
+      renderStore();
+      return loadStore(true);
+    }).catch(function(e){
+      var m = (e && e.message) ? String(e.message) : errText(e);
+      st.storeBusy = false;
+      st.storeMsg = '';
+      st.storeAction = null;
+      st.storeLastErr = m;
+      st.storeFail = { op:op, id:id, slot:slot, name:name };
+      if(e && e.raw) st.storeLastOut = e.raw;
+      var failMsg = Tf(op === 'install' ? 'store_install_fail_named' : 'store_remove_fail_named',
+        { name:name, err:m });
+      toast(failMsg.length > 240 ? failMsg.slice(0, 237) + '…' : failMsg);
       renderStore();
     });
+  }
+  function retryStoreAction(){
+    if(st.storeBusy || !st.storeFail) return;
+    var f = st.storeFail;
+    st.storeFail = null;
+    st.storeLastErr = '';
+    storeAction(f.op, f.id, f.slot, f.name);
   }
 
   function load(){
     api('/api/status').then(function(s){ st.api = true; renderStatus(s); paint(); })
       .catch(function(){ st.api = false; offline(); });
     api('/api/plugins').then(renderPlugins).catch(function(){});
+    base_config_status();
+    if(!st.storeLoaded && !st.storeLoading) loadStore();
+  }
+  function base_config_status(){
+    if(st.view !== 'about') return;
     loadSuperroot();
     loadZipapp();
     loadDlna();
     loadScreen();
-    if(!st.storeLoaded && !st.storeLoading) loadStore();
   }
   function offline(){
     $('#api-state').textContent = T('api_offline');
@@ -1519,6 +2158,15 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   }
   function paint(){
     $$('.focus').forEach(function(e){ e.classList.remove('focus'); });
+    if(st.modal){
+      var m = modalFocusEls();
+      if(!m.length) return;
+      var mi = Math.max(0, Math.min(m.length - 1, modalIdx()));
+      setModalIdx(mi);
+      m[mi].classList.add('focus');
+      try{ m[mi].scrollIntoView({block:'nearest'}); }catch(e){}
+      return;
+    }
     if(zone === 'nav'){
       var n = navEls(); if(!n.length) return;
       ni = Math.max(0, Math.min(n.length-1, ni));
@@ -1543,8 +2191,9 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       if(idx >= 0) ni = idx;
     }
     paint();
-    if(v === 'store') loadStore(true);
+    if(v === 'store' && !st.storeLoading && !st.appsLoading) loadStore(true);
     else if(v === 'system') sysShow('dash', true);
+    if(v === 'about') base_config_status();
   }
   function enterContent(){
     if(!contentEls().length) return;
@@ -1557,14 +2206,47 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     if(b) b.click();
   }
 
+  function handleModalKey(down, up, left, right, ok, back){
+    if(back){ closeModal(); return; }
+    var els = modalFocusEls();
+    if(!els.length) return;
+    if(st.modal === 'detail'){
+      var n = els.length, i = Math.max(0, Math.min(st.modalBtnIdx || 0, n - 1));
+      if(ok){ els[i].click(); return; }
+      if(down || right) i = (i + 1) % n;
+      else if(up || left) i = (i - 1 + n) % n;
+      st.modalBtnIdx = i;
+      paint();
+      return;
+    }
+    if(st.modalZone === 'list'){
+      var count = els.length, li = Math.max(0, Math.min(st.modalListIdx || 0, count - 1));
+      if(ok){ els[li].click(); return; }
+      if(down){ st.modalListIdx = (li + 1) % count; paint(); }
+      else if(up){ st.modalListIdx = (li - 1 + count) % count; paint(); }
+      else if(right){ st.modalZone = 'actions'; st.modalBtnIdx = 0; paint(); }
+      return;
+    }
+    var btns = $$('#store-slot-modal .modal-actions .btn').filter(function(e){ return !e.disabled; });
+    if(!btns.length) return;
+    var bn = btns.length, bi = Math.max(0, Math.min(st.modalBtnIdx || 0, bn - 1));
+    if(ok){ btns[bi].click(); return; }
+    if(left){ st.modalZone = 'list'; paint(); return; }
+    if(right || down) bi = (bi + 1) % bn;
+    else if(up) bi = (bi - 1 + bn) % bn;
+    st.modalBtnIdx = bi;
+    paint();
+  }
+
   document.addEventListener('keydown', function(ev){
     var k = ev.key || '', c = ev.keyCode;
     var down=(k==='ArrowDown'||c===40), up=(k==='ArrowUp'||c===38);
     var right=(k==='ArrowRight'||c===39), left=(k==='ArrowLeft'||c===37);
     var ok=(k==='Enter'||k===' '||c===13);
-    var back=(k==='Escape'||c===461||k==='BrowserBack');
+    var back=(k==='Escape'||c===27||c===461||k==='BrowserBack');
     if(!down && !up && !right && !left && !ok && !back) return;
     ev.preventDefault();
+    if(st.modal){ handleModalKey(down, up, left, right, ok, back); return; }
     if(back){
       if(zone === 'content'){ zone='nav'; paint(); }
       else if(st.view !== 'home'){ setView('home'); }
@@ -1617,6 +2299,25 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
     loadStore(true);
     toast(T('toast_updated'));
   });
+  var bSlotInstall = $('#store-slot-install');
+  if(bSlotInstall) bSlotInstall.addEventListener('click', function(){
+    if(st.modal !== 'slot' || st.storeBusy) return;
+    var id = st.modalAppId;
+    var slot = st.slotPick ? String(st.slotPick) : '';
+    var name = appNameFor(id);
+    closeModal();
+    storeAction('install', id, slot, name);
+  });
+  var bSlotCancel = $('#store-slot-cancel');
+  if(bSlotCancel) bSlotCancel.addEventListener('click', function(){ closeModal(); });
+  var bStoreRetry = $('#b-store-retry');
+  if(bStoreRetry) bStoreRetry.addEventListener('click', function(ev){
+    if(ev && ev.stopPropagation) ev.stopPropagation();
+    retryStoreAction();
+  });
+  $$('.modal-backdrop').forEach(function(b){
+    b.addEventListener('click', function(ev){ if(ev.target === b) closeModal(); });
+  });
   var bStoreRepoAdd = $('#b-store-repo-add');
   if(bStoreRepoAdd) bStoreRepoAdd.addEventListener('click', function(){
     var nm = ($('#store-repo-name') && $('#store-repo-name').value || '').trim();
@@ -1656,7 +2357,11 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
 
   applyLang();
   setView('home'); paint(); load();
-  setInterval(function(){ if(st.api !== false) load(); }, 5000);
+  setInterval(function(){
+    if(st.api === false) return;
+    if(st.modal || st.storeBusy || st.storeLoading || st.appsLoading || st.slotsLoading) return;
+    load();
+  }, 5000);
 })();
 </script>
 </body>
