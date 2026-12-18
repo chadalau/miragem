@@ -310,7 +310,10 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
   "use strict";
   var $ = function(s){ return document.querySelector(s); };
   var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  var API = '';
+  /* Ginga carrega o app do pendrive (file:// ou origem propria): precisa falar
+     com o miragemd da TV em 127.0.0.1:8090. Se a pagina veio do proprio
+     miragemd (:8090, ex. aberta pelo PC em http://IP:8090), usa relativo. */
+  var API = (location.port === '8090') ? '' : 'http://127.0.0.1:8090';
   var st = { view:'home', status:null, plugins:[], api:null, zipapp:null, dlna:null, screen:null,
              store:null, storeApps:[], storeMeta:null, storeLoaded:false, storeLoading:false, storeBusy:false,
              storeRepos:null, storeReposBusy:false, storeOffline:false, storeMsg:'', storeLastOut:'', appSlots:[], appInstalled:{}, appStatus:null,
@@ -1341,19 +1344,20 @@ pre.logs{margin:0;padding:12px 14px;border-radius:12px;background:rgba(30,22,36,
       if(!st.storeRepos) st.storeRepos = [];
       return st.storeRepos;
     });
-    return Promise.all([
-      reposReq,
-      api('/api/apps').catch(function(e){ return { __err:true, which:'apps', message:(e && e.message) || '' }; }),
-      api('/api/store').catch(function(){ return null; })
-    ]).then(function(res){
-      var repos = res[0] || [], inf = res[1], local = res[2];
-      if(inf && inf.__err){
-        st.storeOffline = true;
-        processAppsInfo(null);
-      } else {
-        st.storeOffline = false;
-        processAppsInfo(inf);
-      }
+    /* /api/apps roda apps.sh na TV (lento): nao bloqueia a lista da loja */
+    var appsReq = api('/api/apps').then(function(inf){
+      st.storeOffline = false;
+      processAppsInfo(inf);
+      renderStore();
+      return inf;
+    }).catch(function(){
+      processAppsInfo(null);
+      renderStore();
+      return null;
+    });
+    var localReq = api('/api/store').catch(function(){ return null; });
+    return Promise.all([reposReq, localReq]).then(function(res){
+      var repos = res[0] || [], local = res[1];
       var jobs = repos.filter(function(r){ return r && r.enabled && r.url; }).map(function(r){
         r._err = '';
         return fetch(r.url, {cache:'no-store'}).then(function(resp){

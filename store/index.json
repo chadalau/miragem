@@ -1,24 +1,47 @@
 {
   "schema": 1,
-  "name": "Miragem Store",
-  "description": "Loja de apps customizados do Miragem para a TV (instalados via gerenciador/apps.sh).",
-  "updated": "2026-12-17",
+  "name": "Miragem Apps",
+  "description": "Loja experimental/PoC do Miragem: apps NDK ruins/instaveis (Doom e Miragem NDK) hospedados no GitHub. Rodam so na sua TV, com root+superroot e por sua conta e risco.",
+  "updated": "2026-12-18",
   "apps": [
+    {
+      "id": "doom",
+      "name": "Doom NDK",
+      "subtitle": "Doom em NDK — PoC experimental e meio ruim",
+      "description": "App RUIM/experimental (PoC): port do Doom (doomgeneric + DOOM1.WAD) em NDK via roNDK/SdkLauncher. Pesado (~5 MB de ZIP), so roda com root+superroot e o patch do Miragem; sem save persistente, sem multiplayer/online e pode travar ou ficar lento. Instale num slot oculto seguro ou num app existente que voce nao usa (reversivel com remove/restore).",
+      "warning": "Experimental/PoC. Root+superroot obrigatorios. Pode travar, comer RAM e baguncar a sessao; nada de flash/MTD. Use slot oculto ou app que voce nao usa.",
+      "version": "1.0.4",
+      "kind": "ndk",
+      "package": "doom.zip",
+      "url": "packages/doom.zip",
+      "size": 5029278,
+      "md5": "1f362d8604a447bcf786130a12ac7e0f",
+      "target": "auto",
+      "target_hint": "multi-plugin: por padrao escolhe um slot oculto seguro; no seletor da Loja/apps.sh voce pode apontar para um app existente (ex. dev) que ele e retagado em RAM e restaurado no remove",
+      "entry": "bin/doom_ndk",
+      "author": "Miragem",
+      "experimental": true,
+      "requires_root": true
+    },
     {
       "id": "miragem",
       "name": "Miragem NDK",
-      "description": "Miragem como app nativo NDK (roNDK/SdkLauncher): status, loja e controle no proprio canal, com renderizador DirectFB e input Roku.",
+      "subtitle": "Miragem em NDK nativo — experimental e limitado",
+      "description": "App RUIM/experimental (PoC): Miragem como app nativo NDK (roNDK/SdkLauncher) com UI propria simples/feia, sem YouTube (use o Playlet 693751) e Loja basica. Requer root+superroot; entra em slot oculto seguro ou num app existente escolhido no seletor, sem substituir apps de sistema (reversivel com remove).",
+      "warning": "Experimental/PoC. Root+superroot obrigatorios. UI limitada, sem YouTube e sem DRM; pode quebrar a sessao. Instale so na sua TV e por sua conta e risco.",
       "version": "0.1.0",
       "kind": "ndk",
       "package": "miragem-ndk.zip",
       "url": "packages/miragem-ndk.zip",
+      "size": 2293189,
+      "md5": "19a58726c1b02faa8fc70fd2e07d49f7",
       "target": "auto",
-      "target_hint": "multi-plugin: adiciona como app novo em slot seguro (ex. 696778 -> 696778mir) sem substituir apps existentes; outro slot pode ser escolhido no seletor",
+      "target_hint": "multi-plugin: por padrao escolhe um slot oculto seguro (ex. 696778 -> 696778mir); no seletor da Loja/apps.sh pode escolher outro slot/app existente, reversivel no remove",
       "entry": "bin/miragem_ndk",
       "author": "Miragem",
       "experimental": true,
       "requires_root": true
     }
   ],
-  "notes": "YouTube: use o app Playlet ja instalado na TV (693751, 0.47.2); nao ha app ad-free proprio no Miragem (sem patch DRM/ELF)."
+  "notes": "Apps ruins/experimentais (PoC), sem DRM/assinatura/firmware. Root+superroot sao obrigatorios e de sessao (resetam no reboot). YouTube: use o app Playlet ja instalado (693751). Nada de flash/MTD/U-Boot. Repositorio: https://github.com/teogabrielofc/miragem-apps Repositorio da loja: https://github.com/teogabrielofc/miragem-apps (index.json em https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json)."
 }

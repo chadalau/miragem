@@ -44,7 +44,7 @@ quando o Miragem não foi iniciado.
    tools/apps.sh ...`, que envia o script/helpers/pacote e executa na TV):
    O catálogo vem de repositórios (`index.json`, como o repo de Tweaks):
    `miragemd` guarda a lista em `/nvram/miragem/store/repos.conf` (default
-   `https://raw.githubusercontent.com/teogabrielofc/miragem/main/store/index.json`)
+   `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`)
    e expõe `GET/POST /api/store/repos`; a UI busca o `index.json` de cada repo
    habilitado (https ou http local), baixa o pacote pelo Chromium e envia para
    `POST /api/store/package/<id>` (`/tmp/miragem/store/packages/<id>.zip`) antes

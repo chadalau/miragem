@@ -49,8 +49,8 @@
 #define STORE_DIR  "/nvram/miragem/store"
 #define STORE_REPOS STORE_DIR "/repos.conf"
 #define STORE_PKGS "/tmp/miragem/store/packages"
-#define STORE_DEF_NAME "Miragem Store"
-#define STORE_DEF_URL  "https://raw.githubusercontent.com/teogabrielofc/miragem/main/store/index.json"
+#define STORE_DEF_NAME "Miragem Apps"
+#define STORE_DEF_URL  "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
 
 static int g_port = DEF_PORT;
 static char g_dir[512] = DEF_DIR;

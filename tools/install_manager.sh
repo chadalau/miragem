@@ -139,6 +139,21 @@ for z in /tmp/miragem/store/packages/*.zip; do
   cp -f "$z" /nvram/miragem/store/packages/ 2>/dev/null || true
   chmod 644 "/nvram/miragem/store/packages/${z##*/}" 2>/dev/null || true
 done
+# Loja de apps dentro do gerenciador: garante o repo Miragem Apps no repos.conf
+# (migra o default antigo do repo miragem; preserva repos customizados)
+REPOS=/nvram/miragem/store/repos.conf
+NEWURL="https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
+mkdir -p /nvram/miragem/store
+if [ -f "$REPOS" ]; then
+  if ! grep -q "miragem-apps/main/index.json" "$REPOS" 2>/dev/null; then
+    grep -v "raw.githubusercontent.com/teogabrielofc/miragem/main/store/index.json" "$REPOS" > "$REPOS.tmp" 2>/dev/null || true
+    mv -f "$REPOS.tmp" "$REPOS" 2>/dev/null || rm -f "$REPOS.tmp"
+    printf "\n1|Miragem Apps|%s\n" "$NEWURL" >> "$REPOS"
+  fi
+else
+  printf "1|Miragem Apps|%s\n" "$NEWURL" > "$REPOS"
+fi
+chmod 644 "$REPOS" 2>/dev/null || true
 for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); [ "$c" = "miragemd" ] && kill ${p#/proc/} 2>/dev/null; done
 sleep 1
 nohup /tmp/miragem/miragemd -a 0.0.0.0 -p 8090 -d /tmp/miragem/www >/tmp/miragem/miragemd.log 2>&1 &

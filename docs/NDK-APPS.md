@@ -108,7 +108,7 @@ Achados mantidos como referência (leitura apenas, sem copiar segredos):
 
 A loja segue o modelo de repositórios do Tweaks: a UI do gerenciador busca o
 `index.json` de cada repo habilitado (default
-`https://raw.githubusercontent.com/teogabrielofc/miragem/main/store/index.json`,
+`https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`,
 ou um `http://PC:porta/index.json` local), baixa o pacote pelo Chromium e envia
 para `POST /api/store/package/<id>` antes de chamar `apps.sh install`. A lista
 de repos fica em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`).

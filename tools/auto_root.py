@@ -6,7 +6,11 @@ CMDF = '/tmp/opencode/auto_root.cmd'
 LOGF = '/tmp/opencode/auto_root.log'
 lock = threading.Lock()
 ran = [0.0]  # timestamp da ultima tentativa
-installed = [False]
+state_lock = threading.Lock()
+root_prev = [False]
+installed_for_root = [False]
+install_busy = [False]
+last_install_attempt = [0.0]
 watch_started = [False]
 tv_ip = [os.environ.get('ROKU_HOST', '')]
 BOOTSTRAP_LOG = '/tmp/opencode/miragem_bootstrap.log'
@@ -91,15 +95,46 @@ def start_bootstrap(tv):
     threading.Thread(target=wait_boot, args=(proc,), daemon=True).start()
 
 
-def watch_root():
-    """Independente do agente: espera a 2222 da TV e instala os helpers."""
-    while not installed[0]:
-        tv = tv_ip[0]
-        if tv and port_up(2222, tv):
-            installed[0] = True
-            log('2222 da TV (%s) subiu; instalando gerenciador/helpers' % tv)
-            install_manager(tv)
+def maybe_install(tv, why):
+    """Roda install_manager uma vez por sessao de root (re-arma no reboot)."""
+    if not tv:
+        return
+    with state_lock:
+        if install_busy[0] or installed_for_root[0]:
             return
+        now = time.time()
+        if now - last_install_attempt[0] < 10.0:
+            return
+        install_busy[0] = True
+        last_install_attempt[0] = now
+    log('2222 da TV (%s) ativa (%s); instalando gerenciador/helpers' % (tv, why))
+    def _run():
+        ok = False
+        try:
+            ok = install_manager(tv)
+        finally:
+            with state_lock:
+                installed_for_root[0] = bool(ok)
+                install_busy[0] = False
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def watch_root():
+    """Monitora a 2222 para sempre: re-instala a cada novo root/reboot."""
+    while True:
+        tv = tv_ip[0]
+        up = bool(tv and port_up(2222, tv))
+        with state_lock:
+            prev = root_prev[0]
+            root_prev[0] = up
+            if not up:
+                installed_for_root[0] = False
+        if up and not prev:
+            maybe_install(tv, 'subiu')
+        elif not up and prev:
+            log('2222 da TV caiu (reboot/root fechou); aguardando novo root')
+        elif up and not installed_for_root[0]:
+            maybe_install(tv, 'retry')
         time.sleep(1)
 
 
@@ -108,22 +143,33 @@ def install_manager(tv):
     if not script:
         log('install_manager nao encontrado (defina MIRAGEM_REPO)')
         start_bootstrap(tv)
-        return
+        return False
     if not tv:
         log('install_manager: IP da TV desconhecido')
-        return
+        return False
     log('install_manager: %s (TV %s)' % (script, tv))
     env = dict(os.environ); env['ROKU_HOST'] = tv
     env['MIRAGEM_NO_BOOTSTRAP'] = '1'
+    ok = False
     try:
         p = subprocess.run(['bash', script], env=env, capture_output=True,
                            text=True, timeout=240)
         log('install_manager rc=%d' % p.returncode)
         if p.stdout: log('install_manager out: ' + p.stdout[-800:])
         if p.stderr: log('install_manager err: ' + p.stderr[-800:])
+        # espera o miragemd abrir 0.0.0.0:8090 antes de considerar OK
+        for _ in range(12):
+            if p.returncode == 0 and port_up(8090, tv):
+                ok = True
+                break
+            time.sleep(0.5)
     except Exception as e:
         log('install_manager erro: %r' % (e,))
-    start_bootstrap(tv)
+    if ok:
+        start_bootstrap(tv)
+    else:
+        log('install_manager nao confirmou manager 8090; vai tentar de novo')
+    return ok
 
 
 def port_up(port, host='127.0.0.1'):
@@ -185,12 +231,11 @@ def handle(c, a):
             if not os.path.exists('/tmp/opencode/root_shell_up'):
                 open('/tmp/opencode/root_shell_up','w').write(time.strftime('%H:%M:%S'))
                 log('root shell 2222 is up')
-            if not installed[0]:
-                installed[0] = True
-                threading.Thread(target=install_manager, args=(tv_ip[0],), daemon=True).start()
+            maybe_install(tv_ip[0], 'agent')
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('0.0.0.0', PORT)); s.listen(8)
 log(f'listening {PORT}')
+threading.Thread(target=watch_root, daemon=True).start()
 while True:
     try: c, a = s.accept()
     except Exception: continue
