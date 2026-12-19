@@ -130,6 +130,26 @@ def _tcp_open(h, port, timeout=0.6):
 _probe_cache = {}
 
 
+def ssh_banner(hostname=None, port=None, timeout=1.0):
+    """True se a porta responder com banner SSH (sem autenticar)."""
+    h = hostname or host()
+    p = ssh_port() if port is None else int(port)
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        if s.connect_ex((h, p)) != 0:
+            return False
+        d = s.recv(4)
+        return d.startswith(b"SSH-")
+    except Exception:
+        return False
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+
+
 def ssh_probe(hostname=None, port=None, timeout=4):
     """True se o SSH da TV aceitar a chave do PC (comando remoto ':' ok)."""
     h = hostname or host()

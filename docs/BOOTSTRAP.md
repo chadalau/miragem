@@ -78,7 +78,7 @@ quando o Miragem não foi iniciado.
 | `/nvram/miragem/store/packages/` | pacotes do catálogo disponíveis offline |
 | `/nvram/miragem/bin/` | helpers ARM persistentes (`patchtool`, `pluglist`, `attrdump`, `procwrite`, `ptraceput`) |
 | `/nvram/miragem/srpatch` | binário do superroot persistido |
-| `/nvram/miragem/ssh/` | Dropbear + `sftp-server`/`scp` + `start.sh` + host key + `authorized_keys` (ver `docs/SSH.md`) |
+| `/nvram/miragem/ssh/` | Dropbear + `sftp-server`/`scp`/`cryptpw` + `start.sh` + host key + `authorized_keys` + `shadow` (hash da senha root; default `miragem`) — ver `docs/SSH.md` |
 | `/nvram/miragem/apps.sh`, `/nvram/miragem/miragem_bootstrap.sh` | cópias persistidas dos scripts |
 | `/tmp/miragem/apps.sh` | script executado pelo `miragemd` (8090) |
 | `/tmp/miragem/bootstrap.log`, `/tmp/miragem/apps.log` | logs da TV |

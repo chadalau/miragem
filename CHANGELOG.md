@@ -9,10 +9,18 @@ corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 ### Adicionado
 
 - **SSH/SCP/SFTP na TV**: Dropbear 2026.95 estático (musl ARMv7) na porta **22**
-  com autenticação somente por chave pública, host key Ed25519 gerada e
+  com autenticação por **chave pública** (opcional, sem prompt para as
+  ferramentas) e **senha root** (senha default **`miragem`**, hash SHA-512
+  `$6$` em `/nvram/miragem/ssh/shadow` via patch próprio do Dropbear — sem
+  alterar `/etc/passwd`/`/etc/shadow` da Roku), host key Ed25519 gerada e
   persistida na TV, e servidores mínimos de **SFTP v3** (`scp` moderno/`sftp`)
   e **SCP legado** (`scp -O`). Binários, fontes, patch de build, licença e
   script reproduzível em `tools/ssh/`; detalhes em `docs/SSH.md`.
+- **Troca de senha prática**: `tools/ssh_setup.sh --password 'nova'` (ou
+  `ROKU_SSH_PASSWORD=...`), que persiste o novo hash em
+  `/nvram/miragem/ssh/shadow` sem sobrescrever senha custom em reinstalações, e
+  comando na TV `sh /nvram/miragem/ssh/start.sh --set-password 'nova'`
+  (helper `cryptpw.arm`). Sem reiniciar o Dropbear para aplicar.
 - Persistência em `/nvram/miragem/ssh` (binários/chaves/`start.sh`), restauração
   em `/tmp/miragem/ssh` e início automático via `tools/ssh_setup.sh` chamado
   por `install_manager.sh`, `miragem_bootstrap.sh` e `start_servers.sh`.

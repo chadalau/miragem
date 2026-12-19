@@ -77,9 +77,12 @@ avise os mantenedores.
 
 ## 7. Segurança operacional
 
-- O **SSH (porta 22, Dropbear)** usa somente chave pública (sem senha; host
-  key gerada na própria TV; chaves públicas do PC em `authorized_keys`; nenhuma
-  chave privada é distribuída neste repositório). As portas legadas **2222**
+- O **SSH (porta 22, Dropbear)** aceita chave pública (chaves públicas do PC em
+  `authorized_keys`; nenhuma chave privada é distribuída neste repositório) ou
+  **senha root** — a senha default **`miragem`** é fraca e deve ser trocada
+  (`tools/ssh_setup.sh --password` ou `start.sh --set-password`); só o hash
+  SHA-512 fica em `/nvram/miragem/ssh/shadow`, nunca a senha em texto; a host
+  key é gerada na própria TV. As portas legadas **2222**
   (shell PTY) e **2323** (comando/transferência) continuam sem autenticação
   enquanto `bindsh`/`ra6` rodam (fallback/root inicial). Mantenha a TV e o PC
   em rede confiável, sem exposição à internet, prefira o SSH e desligue os

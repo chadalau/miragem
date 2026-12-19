@@ -28,5 +28,12 @@ No Windows, dentro de `Desktop\pastas\miragem\repo`:
   root o menu avisa. Para instalar/renovar a chave pública na TV:
   `ROKU_HOST=<TV> bash tools/ssh_setup.sh` (no Linux/WSL) — detalhes em
   `docs/SSH.md`.
+- **Login manual no Windows:** `ssh root@<TV>`, `scp` e `sftp` (OpenSSH do
+  Windows/Git) funcionam digitando a senha root; a senha default é **`miragem`**.
+  Para trocar pelo Windows:
+  `ssh root@<TV> "sh /nvram/miragem/ssh/start.sh --set-password 'novasenha'"`
+  (ou use `tools/ssh_setup.sh --password` no Linux/WSL). As ferramentas do menu
+  continuam usando a chave pública sem prompt (o `ssh_setup.sh` envia
+  `%USERPROFILE%\.ssh\id_*.pub` quando executado no Windows/Git Bash).
 - Para gravar arquivo direto (sem OBS) continue usando no Linux
   `tools/screen_record.sh`; no Windows o foco é o espelho ao vivo para OBS.

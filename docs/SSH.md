@@ -5,11 +5,17 @@ uso cotidiano do shell cru `2222` (`bindsh`) e do agente de upload `2323`
 (`ra6`) pelas ferramentas do PC:
 
 ```sh
-ssh root@192.168.18.76 'id; uname -a'
+ssh root@192.168.18.76 'id; uname -a'     # aceita chave pública ou senha root (default: miragem)
 scp arquivo.bin root@192.168.18.76:/tmp/arquivo.bin
 scp -O arquivo.bin root@192.168.18.76:/tmp/arquivo.bin   # protocolo legado
 sftp root@192.168.18.76                                   # subsystem sftp
 ```
+
+Quem não tem chave pública configurada no PC pode simplesmente digitar a
+senha root (default **`miragem`**; troque com `tools/ssh_setup.sh --password`
+ou `sh /nvram/miragem/ssh/start.sh --set-password`, veja abaixo). Quem tem
+chave em `authorized_keys` entra sem prompt; os scripts do PC usam
+`BatchMode=yes` (chave) e nunca ficam pedindo senha.
 
 As ferramentas do repo continuam com a mesma interface (`ROKU_HOST=...`):
 
@@ -31,20 +37,33 @@ ser forçado com `ROKU_TRANSPORT=raw`) — veja a seção *Fallback legado*.
 | `dropbearkey` | `tools/ssh/dropbearkey.arm` | gera host key Ed25519 na TV |
 | SFTP server (`miragem_sftp.c`) | `tools/ssh/sftp-server.arm` | SFTP v3 mínimo (~58 KB) |
 | SCP server (`miragem_scp.c`) | `tools/ssh/scp.arm` | lado servidor p/ `scp -O` (~54 KB) |
+| `cryptpw` (`miragem_cryptpw.c`) | `tools/ssh/cryptpw.arm` | gera hash `$6$` da senha root na TV (~63 KB) |
 | Patch/fonte de build | `tools/ssh/dropbear-musl.patch`, `dropbear_localoptions.h`, `build_dropbear.sh` | reproduzível; baixa o tarball fixado e confere SHA-256 |
 | Licença Dropbear | `tools/ssh/LICENSE-Dropbear` | copiada do tarball (MIT-like) |
-| Instalador PC | `tools/ssh_setup.sh` | envia/persiste binários+chaves e sobe |
+| Instalador PC | `tools/ssh_setup.sh` | envia/persiste binários+chaves+senha e sobe; `--password` troca a senha |
 | Script TV | `tools/ssh/start_ssh.sh` | vira `/nvram/miragem/ssh/start.sh` |
-| Binários/script persistidos | `/nvram/miragem/ssh/` | sobrevive ao `/tmp`/reboot (root continua por boot) |
+| Binários/script/chaves/senha persistidos | `/nvram/miragem/ssh/` | inclui `shadow` (`root:$6$...`); sobrevive ao `/tmp`/reboot (root continua por boot) |
 | Sessão SSH | `/tmp/miragem/ssh/` | binários copiados p/ execução, `home` gravável, pid/log |
 
 Porta e autenticação:
 
 - **Porta 22** (padrão SSH; `MIRAGEM_SSH_PORT`/`ROKU_SSH_PORT` mudam se quiser).
-- **Somente chave pública** (`-s` desliga senha; não há senha/blank).
-  `authorized_keys` é montado no PC com as chaves públicas locais
-  (`ROKU_SSH_KEY` + `ROKU_SSH_PUBKEY`/`~/.ssh/id_*.pub`) e enviado para
-  `/nvram/miragem/ssh/authorized_keys` (modo `600`).
+- **Chave pública (mantida como opção):** `authorized_keys` é montado no PC com
+  as chaves públicas locais (`ROKU_SSH_KEY` + `ROKU_SSH_PUBKEY`/`~/.ssh/id_*.pub`
+  ou `ROKU_SSH_AUTHORIZED_KEYS`) e enviado para
+  `/nvram/miragem/ssh/authorized_keys` (modo `600`). Quem tem a chave entra sem
+  prompt; os scripts do PC (`tvcmd`/`tvput`/`tvget`/`install_manager`/`apps.sh`)
+  usam `BatchMode=yes` e chave.
+- **Senha root (habilitada):** o `Dropbear` NÃO usa o `/etc/passwd`/`/etc/shadow`
+  da Roku (rootfs squashfs somente leitura e sem `/etc/shadow`). O patch lê um
+  shadow simplificado em `MIRAGEM_SSH_PASSWORD_FILE` =
+  `/tmp/miragem/ssh/shadow` (linhas `usuario:$6$salt$hash`), restaurado de
+  `/nvram/miragem/ssh/shadow` (root `600`) a cada sessão. O hash é **SHA-512
+  crypt (`$6$`)** com salt aleatório; a senha em texto não fica armazenada na
+  TV. Na primeira instalação o `ssh_setup.sh` define a **senha default
+  `miragem`**; troque com `ssh_setup.sh --password '...'` ou pelo comando na TV
+  (veja *Trocar a senha*). O Dropbear aceita `publickey` **e** `password`
+  (não usamos mais `-s`); senha vazia é rejeitada.
 - **Nenhuma chave privada do PC** é copiada para a TV nem versionada no repo.
 - A **host key** Ed25519 é gerada pela própria TV na primeira execução com
   `dropbearkey` e persistida em `/nvram/miragem/ssh/dropbear_ed25519_host_key`
@@ -69,6 +88,10 @@ usa `tools/ssh/dropbear-musl.patch` para poucos ajustes necessários no aparelho
 4. PTY (`bidir_fd=1`): no devpts do Roku fechar o master ao receber EOF do
    cliente matava a saída; agora as direções são controladas separadamente
    (`ssh -tt` com stdin fechado também funciona).
+5. `fill_passwd` (`common-session.c`): procura o usuário no shadow próprio em
+   `/tmp/miragem/ssh/shadow` antes de `/etc/passwd`/`/etc/shadow`; o
+   `svr-authpasswd.c` original do Dropbear valida o hash `$6$` via `crypt()`
+   (constante no tempo) e limita tentativas (padrão 10).
 
 O `sftp-server` implementa o subconjunto SFTP v3 usado por `scp`/`sftp`:
 INIT/VERSION, REALPATH, STAT/LSTAT/FSTAT, OPEN/READ/WRITE/CLOSE, OPENDIR/
@@ -90,10 +113,10 @@ TC=~/tc/arm-linux-musleabihf-cross/bin/arm-linux-musleabihf \
 DROPBEAR_TARBALL=/caminho/dropbear-2026.95.tar.bz2 bash tools/ssh/build_dropbear.sh
 ```
 
-O script gera `dropbear.arm`, `dropbearkey.arm`, `sftp-server.arm` e
-`scp.arm` em `tools/ssh/`. O binário suporta `-D <dir>` (diretório do
-`authorized_keys`) e aponta o subsystem `sftp` para
-`/tmp/miragem/ssh/bin/sftp-server`.
+O script gera `dropbear.arm`, `dropbearkey.arm`, `sftp-server.arm`,
+`scp.arm` e `cryptpw.arm` em `tools/ssh/`. O binário suporta `-D <dir>`
+(diretório do `authorized_keys`), lê a senha em `/tmp/miragem/ssh/shadow` e
+aponta o subsystem `sftp` para `/tmp/miragem/ssh/bin/sftp-server`.
 
 ## Subir / reinstalar / restaurar após reboot
 
@@ -112,6 +135,31 @@ ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --ensure
 ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --restart
 ```
 
+### Trocar a senha
+
+A senha default é **`miragem`**. Para trocar (persistido em
+`/nvram/miragem/ssh/shadow`, sobrevivendo à restauração de `/tmp` e a
+reinstalações sem `--password`):
+
+```sh
+# pelo PC (hash SHA-512 gerado com openssl; fallback perl) e já aplica na TV
+ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --password 'novasenha'
+
+# ou via variável de ambiente
+ROKU_SSH_PASSWORD='novasenha' ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh
+
+# ou direto na TV (usa /tmp/miragem/ssh/bin/cryptpw; não reinicia o Dropbear)
+ssh root@192.168.18.76 "sh /nvram/miragem/ssh/start.sh --set-password 'novasenha'"
+# (sem argumento, lê a senha do stdin — em tty pergunta sem eco)
+```
+
+`--set-password` grava o novo `root:$6$...` em `/nvram/miragem/ssh/shadow` e
+copia para `/tmp/miragem/ssh/shadow`; novas conexões já usam a senha nova (não
+precisa reiniciar). O `ssh_setup.sh` sem `--password` **preserva** o shadow
+existente na TV; só instala o default `miragem` quando o arquivo ainda não
+existe. O `ssh_setup.sh --password` aceita qualquer senha não vazia (até 100
+caracteres, limite do Dropbear); use uma senha forte se a rede não for isolada.
+
 Integração automática no fluxo existente:
 
 - `tools/install_manager.sh` chama `tools/ssh_setup.sh` antes de instalar
@@ -120,9 +168,10 @@ Integração automática no fluxo existente:
 - `tools/miragem_bootstrap.sh` chama `ssh_setup.sh --ensure` no início.
 - `tools/start_servers.sh` (`sync_apps_min`) chama `ssh_setup.sh --ensure`
   quando o root já está ativo.
-- Na TV, `/nvram/miragem/ssh/start.sh` [start|restart|stop] é idempotente:
-  copia os binários de `/nvram` para `/tmp/miragem/ssh/bin` (rename atômico),
-  restaura `authorized_keys`, gera a host key se faltar e inicia o Dropbear.
+- Na TV, `/nvram/miragem/ssh/start.sh` [start|restart|stop|--set-password] é
+  idempotente: copia os binários de `/nvram` para `/tmp/miragem/ssh/bin`
+  (rename atômico), restaura `authorized_keys` e `shadow` (senha), gera a host
+  key se faltar e inicia o Dropbear.
   Sem reboot, para simular a volta após reboot: apague `/tmp/miragem/ssh`,
   mate o `dropbear` e rode `sh /nvram/miragem/ssh/start.sh` — ele restaura
   tudo do `/nvram` e mantém a mesma host key.
@@ -185,9 +234,12 @@ SSH existir) e como fallback se o Dropbear não estiver de pé. `tools/tvcmd.py`
 continuam compatíveis; `ROKU_TRANSPORT=raw` força esse caminho.
 
 **Segurança:** 2222 e 2323 não têm autenticação (qualquer um na LAN pode usar
-enquanto estão abertos). O SSH 22 exige chave pública. Prefira SSH; quando
-terminar, desligue o legado pelo gerenciador (`/api/tvsh/stop` — para o
-`bindsh`/agente) ou `sh /nvram/miragem/ssh/start.sh stop` para o Dropbear.
+enquanto estão abertos). O SSH 22 aceita **chave pública** ou **senha root**
+(default `miragem`, fraca — troque com `tools/ssh_setup.sh --password` ou
+`start.sh --set-password`; o hash SHA-512 fica em `/nvram/miragem/ssh/shadow`,
+nunca a senha em texto). Use rede confiável; prefira chave pública e desligue
+tudo quando terminar: legado pelo gerenciador (`/api/tvsh/stop`) e SSH com
+`sh /nvram/miragem/ssh/start.sh stop`.
 Rede confiável, sem expor as portas à internet. O gerenciador (8090) ainda
 reflete/controla o shell legado 2222; o SSH sobe independente por
 `install_manager.sh`/bootstrap.
@@ -197,7 +249,7 @@ reflete/controla o shell legado 2222; o SSH sobe independente por
 ```sh
 # na TV, como root (via SSH ou legado):
 sh /nvram/miragem/ssh/start.sh stop       # para o Dropbear
-# remover a instalação SSH persistida (opcional; não toca em apps/srpatch):
+# remover a instalação SSH persistida (opcional; inclui chaves/hash e não toca em apps/srpatch):
 rm -rf /nvram/miragem/ssh /tmp/miragem/ssh
 # para o legado 2222/2323 use o botão no gerenciador ou mate bindsh/ra6
 ```
@@ -222,12 +274,17 @@ dados de apps/pendrive; só ocupa `/nvram/miragem/ssh` (~650 KB) e `/tmp`.
   `sftp` básico (ls/get/put/mkdir/rm/rename/chmod) funciona. `scp` moderno e
   `scp -O` testados; `scp -O` com espaços no caminho é reconstruído no lado
   servidor.
-- **Senha/PAM**: não há autenticação por senha (root da Roku não tem senha
-  utilizável em `/etc/shadow`); é só chave pública. Sem forwarding/agent.
+- **Senha**: autenticação por senha root usa o shadow próprio
+  (`/nvram/miragem/ssh/shadow`, hash `$6$`) via patch do Dropbear — sem PAM e
+  sem alterar `/etc/passwd`/`/etc/shadow` da Roku. A senha default `miragem` é
+  pública/fraca: troque-a. Sem forwarding/agent/X11.
 - **Windows**: o `miragem_cli.py`/`Miragem.bat` usam `ssh`/`scp` do OpenSSH
   (Windows 10+ em `C:\Windows\System32\OpenSSH` ou Git/OpenSSH no PATH) e
-  `ROKU_SSH_KEY`/`%USERPROFILE%\.ssh`. Alternativamente rode os scripts bash
-  via Linux/WSL (`tools/ssh_setup.sh` também precisa de `bash`).
+  `ROKU_SSH_KEY`/`%USERPROFILE%\.ssh`. No prompt do Windows dá para usar
+  `ssh root@TV`/`scp`/`sftp` digitando a senha root (default `miragem`); para
+  trocar a senha pelo Windows use `ssh root@TV "sh /nvram/miragem/ssh/start.sh --set-password 'nova'"`.
+  Os scripts bash (`tools/ssh_setup.sh` etc.) precisam de Linux/WSL/Git Bash
+  com `bash`, `python3` e `openssl` (ou `perl`).
 - **Gerenciador**: a UI/API do `miragemd` fiel ao fluxo antigo mostra/controla
   o shell legado 2222 e o agente 2323; o Dropbear na 22 é independente e deve
   ser consultado com `ssh`/`tvcmd.py`/`miragem_cli.py status`.

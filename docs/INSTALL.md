@@ -266,10 +266,17 @@ Do PC (SSH/SCP por padrão, porta 22; fallback legado 2222/2323 automático):
 ROKU_HOST=192.168.1.100 ./tools/tvsh          # shell root via SSH/PTY (exit/Ctrl-D)
 ROKU_HOST=192.168.1.100 python3 tools/tvcmd.py "id; uname -a"
 ROKU_HOST=192.168.1.100 python3 tools/tvput.py /tmp/arquivo arquivo.bin
-ssh root@192.168.1.100 'id'                   # Dropbear direto (chave pública)
+ssh root@192.168.1.100 'id'                   # Dropbear direto (chave pública ou senha root)
 scp arquivo.bin root@192.168.1.100:/tmp/      # SCP moderno (SFTP) ou scp -O
 sftp root@192.168.1.100                       # subsystem SFTP
 ```
+
+Login por senha: usuário **root**, senha default **`miragem`** (hash SHA-512 em
+`/nvram/miragem/ssh/shadow`). Troque com
+`ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh --password 'nova'` ou
+`ssh root@TV "sh /nvram/miragem/ssh/start.sh --set-password 'nova'"`. Quem tem
+a chave pública do PC em `authorized_keys` continua entrando sem senha; as
+ferramentas do repo usam chave automática e nunca pedem senha.
 
 Instalar/atualizar o SSH na mão (também chamado por `install_manager.sh`):
 
@@ -277,13 +284,16 @@ Instalar/atualizar o SSH na mão (também chamado por `install_manager.sh`):
 ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh
 ```
 
-O Dropbear/`sftp-server`/`scp` ficam em `/nvram/miragem/ssh` (persistem) e são
-restaurados em `/tmp/miragem/ssh` a cada sessão root; a autenticação é **somente
-chave pública** (o `ssh_setup.sh` envia as chaves públicas do PC, sem nenhuma
-chave privada). Detalhes, variáveis e build: **`docs/SSH.md`**.
+O Dropbear/`sftp-server`/`scp`/`cryptpw`/`start.sh`, as chaves e o hash da senha
+ficam em `/nvram/miragem/ssh` (persistem) e são restaurados em `/tmp/miragem/ssh`
+a cada sessão root; a autenticação é **chave pública** (o `ssh_setup.sh` envia
+as chaves públicas do PC, sem nenhuma chave privada) **ou senha root** (default
+`miragem`, hash SHA-512 em `shadow`). Detalhes, variáveis, troca de senha e
+build: **`docs/SSH.md`**.
 
-> O SSH 22 exige chave pública. O shell legado 2222 e o agente 2323 continuam
-> **sem autenticação** enquanto `bindsh`/`ra6` estiverem no ar (fallback/root
+> O SSH 22 aceita chave pública ou senha root (default `miragem` — troque-a em
+> rede compartilhada). O shell legado 2222 e o agente 2323 continuam **sem
+> autenticação** enquanto `bindsh`/`ra6` estiverem no ar (fallback/root
 > inicial). Rede confiável e desligue-os quando terminar (`/api/tvsh/stop` no
 > gerenciador; `sh /nvram/miragem/ssh/start.sh stop` para o SSH).
 

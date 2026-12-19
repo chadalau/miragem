@@ -109,7 +109,7 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
 | Tela no PC (mirror) | **Funciona por sessão** — fb1 por tiles em TCP 2331, janela ou gravação MP4 no PC (`tools/screen.sh`, `--record`; sem áudio; vídeo `fb0` não aparece) |
-| Shell root | **Funciona** — SSH/SCP/SFTP (Dropbear estático na porta 22, chave pública; `tools/tvsh`/`tvcmd`/`tvput`/`tvget`) + shell legado 2222/2323 como fallback (`docs/SSH.md`) |
+| Shell root | **Funciona** — SSH/SCP/SFTP (Dropbear estático na porta 22, chave pública **ou senha root default `miragem`**; `tools/tvsh`/`tvcmd`/`tvput`/`tvget`) + shell legado 2222/2323 como fallback (`docs/SSH.md`) |
 | Instalador USB (app Ginga) | **Funciona** com o PC na mesma rede rodando os servidores |
 | Gerenciador (8090) | **Funciona** — status, shell legado 2222 on/off, plugins, dev mode, app custom (ZIP) e DLNA |
 | Site gerador de pacote | **Funciona** — zip montado 100% no navegador, PT/EN/ES |
@@ -154,7 +154,9 @@ entrypoint** (trabalho futuro), não só offsets novos: veja
    **GhostLock (CVE-2026-43499)** num processo filho: `task->cred = init_cred`,
    `task->fs = init_fs` (escape do chroot) e `bindsh 2222` (fallback legado).
    Em seguida o `install_manager.sh`/bootstrap sobe o **Dropbear SSH (porta 22)**
-   com chave pública, SCP e SFTP (`docs/SSH.md`).
+   com chave pública (opcional) **e senha root default `miragem`**, SCP e SFTP
+   (`docs/SSH.md`). Troque a senha com `tools/ssh_setup.sh --password` ou
+   `sh /nvram/miragem/ssh/start.sh --set-password`.
 4. **Gerenciador** — `miragemd` serve a UI em `127.0.0.1:8090` e a API JSON que o
    app usa para status, ligar/desligar o shell, listar plugins e gravar as flags
    de desenvolvedor no LinkDB.
@@ -238,7 +240,7 @@ ROKU_TARGET=h536x-15.0.4.5537 ROKU_PC_IP=192.168.1.2 \
 
 # 3. shell root, quando o instalador terminar
 ROKU_HOST=192.168.1.100 ./tools/tvsh      # SSH/PTY (porta 22); exit/Ctrl-D sai (Ctrl-] no fallback 2222)
-ssh root@192.168.1.100 'id; uname -a'    # SSH direto (chave pública)
+ssh root@192.168.1.100 'id; uname -a'    # SSH direto (chave pública ou senha root default: miragem)
 scp arquivo.bin root@192.168.1.100:/tmp/ # SCP/SFTP
 ```
 
@@ -405,10 +407,14 @@ os offsets de `task_struct` mudam. Para outro modelo/build:
 - Use **somente na sua TV**. A cadeia usa MITM de hosts de terceiros e um
   exploit de kernel: pode violar termos de uso e leis se usada em aparelho de
   outra pessoa. Hoje o fluxo é **Brasil-only** (Ginga/ISDB-Tb).
-- O **SSH (porta 22)** exige chave pública e é o transporte padrão das
-  ferramentas (`docs/SSH.md`). As portas legadas **2222/2323** continuam **sem
-  autenticação** enquanto `bindsh`/`ra6` rodam (necessárias ao root inicial e ao
-  fallback): rede confiável, e desligue quando não estiver usando.
+- O **SSH (porta 22)** aceita chave pública do PC (usada sem prompt pelas
+  ferramentas) ou **senha root** (default **`miragem`**, fraca — troque com
+  `tools/ssh_setup.sh --password 'nova'` ou
+  `sh /nvram/miragem/ssh/start.sh --set-password 'nova'`; só o hash SHA-512
+  fica em `/nvram/miragem/ssh/shadow`). Rede confiável. As portas legadas
+  **2222/2323** continuam **sem autenticação** enquanto `bindsh`/`ra6` rodam
+  (necessárias ao root inicial e ao fallback): desligue quando não estiver
+  usando (`docs/SSH.md`).
 - Offsets de kernel são **exclusivos** do build 15.0.4.5537 (veja
   `kernels.json`). Outro build = panic/corrupção; use `docs/PORTING.md`.
 - Nada de firmware, `.pkg`/`.jwt`, certificados, chaves, serial/MAC ou

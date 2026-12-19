@@ -32,7 +32,7 @@ LAN. O PC só fica ouvindo e manda os comandos.
 | 5 | agente root | TV | **2222** | shell root legado (`bindsh`, fallback) |
 | 6 | `miragemd` | TV | **8090** | gerenciador local |
 | 7 | (opcional) instalar o gerenciador | PC | **47193** | `miragemd.arm` |
-| 8 | Dropbear (após root) | TV | **22** | SSH/SCP/SFTP (chave pública; ferramentas padrão) |
+| 8 | Dropbear (após root) | TV | **22** | SSH/SCP/SFTP (chave pública ou senha root default `miragem`; ferramentas padrão) |
 
 Ou seja: **o `gx_bind` é puxado da 47190 pelo agente que já está na TV**, e não
 por um download seu. O PC precisa (a) estar no IP que você digitar, (b) ter os
@@ -150,14 +150,16 @@ Na tela do instalador:
 
 ```sh
 ROKU_HOST=192.168.1.100 ./tools/tvsh        # SSH/PTY (porta 22; exit/Ctrl-D)
-ssh root@192.168.1.100 'id; uname -a'       # SSH direto (chave pública)
-scp arquivo.bin root@192.168.1.100:/tmp/    # SCP/SFTP
+ssh root@192.168.1.100 'id; uname -a'       # SSH direto (chave pública ou senha; default: miragem)
+scp arquivo.bin root@192.168.1.100:/tmp/    # SCP/SFTP (pede senha se nao houver chave)
 curl -s http://192.168.1.100:8060/query/device-info | grep software-version
 ```
 
 As ferramentas `tvcmd.py`/`tvput.py`/`tvget.py` usam SSH/SCP na porta 22 por
-padrão e caem no protocolo legado 2222/2323 só se o SSH não estiver de pé
-(detalhes em `docs/SSH.md`).
+padrão (chave, sem prompt) e caem no protocolo legado 2222/2323 só se o SSH não
+estiver de pé. Para login manual, `ssh`/`scp`/`sftp` aceitam a senha root
+default **`miragem`**; troque com `ROKU_HOST=192.168.1.100 bash
+tools/ssh_setup.sh --password 'novasenha'` (detalhes em `docs/SSH.md`).
 
 Gerenciador: na TV, abra `/manager` (ou `127.0.0.1:8090`); no PC, use o
 `tvsh`/`tvcmd.py` para o que precisar. Para instalar/atualizar o gerenciador e
@@ -167,7 +169,8 @@ o **srpatch** (superroot) de uma vez:
 ROKU_HOST=192.168.1.100 bash tools/install_manager.sh
 ```
 
-Ele também instala/atualiza o Dropbear SSH (porta 22) e as chaves em
+Ele também instala/atualiza o Dropbear SSH (porta 22), as chaves e a senha
+root (default **`miragem`**; hash em `/nvram/miragem/ssh/shadow`) em
 `/nvram/miragem/ssh`, deixa o srpatch em `/nvram/miragem/srpatch`
 (persistente); o gerenciador restaura `/tmp/srpatch` no boot e o botão
 Superroot (Ajustes) fica disponível.
@@ -188,7 +191,7 @@ recompilar nada): o `install_manager.sh` restaura o Dropbear de
 | 47127 recebe conexão mas nada sobe | `agent8` não conecta na 47140 | compile com `-DHOST_PORT=47140` e confira o `auto_root.log` (“agent from…”) |
 | root sobe mas o gerenciador não | `miragemd` não servido/instalado | veja a 47193 e o log; o repo já tem `tools/miragemd.arm` |
 | TV não abre o site | DNS/HTTPS da TV | use o caminho USB |
-| `ssh root@TV` recusa/“Permission denied” | chave pública não autorizada | rode `ROKU_HOST=TV ROKU_SSH_KEY=... bash tools/ssh_setup.sh` (envia `~/.ssh/id_*.pub` ou `ROKU_SSH_AUTHORIZED_KEYS`) |
+| `ssh root@TV` recusa/“Permission denied” | senha errada ou chave não autorizada | senha default `miragem`; rode `ROKU_HOST=TV ROKU_SSH_KEY=... bash tools/ssh_setup.sh` (envia `~/.ssh/id_*.pub`) ou troque a senha com `--password` |
 | SSH não sobe | porta 22 ocupada/binário ausente | `ROKU_HOST=TV bash tools/ssh_setup.sh` e veja `/tmp/miragem/ssh/dropbear.log`; o fallback 2222 continua |
 | quer testar sem TV | — | o instalador abre no PC, mas o exploit só funciona no navegador da TV |
 
@@ -215,6 +218,6 @@ embutido) — está documentado como próximo passo em `docs/SITE.md` e
 3. The TV's `uid=500` agent pulls `gx_bind.rld` from the PC on **47190**;
    `gx_bind` pulls `rootagent7` on **47192**; the legacy root shell listens on
    **2222** and the manager on **8090**. `install_manager.sh` then starts a
-   Dropbear SSH/SCP/SFTP server on **22** (public-key auth) for `tvsh`,
-   `tvcmd.py`, `tvput.py` and `tvget.py` (see `docs/SSH.md`). Root does not
-   survive a reboot.
+   Dropbear SSH/SCP/SFTP server on **22** (public-key auth and root password,
+   default `miragem`) for `tvsh`, `tvcmd.py`, `tvput.py` and `tvget.py` (see
+   `docs/SSH.md`). Root does not survive a reboot.

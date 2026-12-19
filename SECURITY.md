@@ -15,11 +15,16 @@ kernel write primitive, a bad flash write, or a partial update can brick the TV.
 
 - Run it **only** on hardware you own or are explicitly authorized to test.
 - Keep the TV and the host PC on a trusted, isolated LAN.
-- The installed **SSH server (Dropbear, TCP 22)** accepts **public-key auth
-  only** (password login disabled; forwarding/agent forwarding disabled). The
-  PC's `tools/ssh_setup.sh` uploads only public keys; no private key is stored
-  in the repo or the TV. Host keys are generated on the TV under
-  `/nvram/miragem/ssh`. See `docs/SSH.md`.
+- The installed **SSH server (Dropbear, TCP 22)** accepts **public-key auth**
+  (optional; installed from the PC's public keys) and **root password auth**.
+  The password is stored only as a salted **SHA-512 crypt (`$6$`) hash** in
+  `/nvram/miragem/ssh/shadow` (copied to `/tmp/miragem/ssh/shadow`, mode 600),
+  not in the read-only Roku rootfs; no private key is stored in the repo or the
+  TV. The **default root password is `miragem`** — change it as soon as
+  possible with `ROKU_HOST=<tv> bash tools/ssh_setup.sh --password 'new'` or
+  `ssh root@<tv> "sh /nvram/miragem/ssh/start.sh --set-password 'new'"`.
+  Forwarding/agent forwarding are compiled out. Host keys are generated on the
+  TV under `/nvram/miragem/ssh`. See `docs/SSH.md`.
 - The **legacy** root agent still opens **unauthenticated** shells on TCP
   **2222** (PTY) and optionally **2323** (command/file transfer) for the
   initial root flow and as fallback. Anyone on the same network can use them

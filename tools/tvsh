@@ -62,7 +62,8 @@ def tcp_open(port, timeout=0.6):
 
 
 def ssh_ready(port):
-    return tvtransport.ssh_probe(HOST, port, timeout=3)
+    # tvsh e interativo: aceita SSH tambem sem chave (vai pedir senha no ssh)
+    return tvtransport.ssh_banner(HOST, port, timeout=1.0) or tvtransport.ssh_probe(HOST, port, timeout=3)
 
 
 def choose_transport():

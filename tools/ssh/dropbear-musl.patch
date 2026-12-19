@@ -1,17 +1,8 @@
 --- a/src/svr-authpubkey.c
 +++ b/src/svr-authpubkey.c
-@@ -452,6 +452,7 @@
- 	int line_num;
- 	uid_t origuid;
- 	gid_t origgid;
+@@ -454,0 +455 @@
 +	int changed_ids = 0;
- 
- 	TRACE(("enter checkpubkey"))
- 
-@@ -459,9 +460,12 @@
- 	/* access the file as the authenticating user. */
- 	origuid = getuid();
- 	origgid = getgid();
+@@ -462,3 +463,6 @@
 -	if ((setegid(ses.authstate.pw_gid)) < 0 ||
 -		(seteuid(ses.authstate.pw_uid)) < 0) {
 -		dropbear_exit("Failed to set euid");
@@ -21,13 +12,7 @@
 +			dropbear_exit("Failed to set euid");
 +		}
 +		changed_ids = 1;
- 	}
- #endif
- 	/* check file permissions, also whether file exists */
-@@ -485,9 +489,11 @@
- 		}
- 	}
- #if DROPBEAR_SVR_MULTIUSER
+@@ -488,3 +492,5 @@
 -	if ((seteuid(origuid)) < 0 ||
 -		(setegid(origgid)) < 0) {
 -		dropbear_exit("Failed to revert euid");
@@ -36,13 +21,7 @@
 +			(setegid(origgid)) < 0) {
 +			dropbear_exit("Failed to revert euid");
 +		}
- 	}
- #endif
- 
-@@ -542,35 +548,14 @@
- 
- 	TRACE(("enter checkpubkeyperms"))
- 
+@@ -545,20 +551,3 @@
 -	/* Walk back up path checking permissions, stopping at either homedir,
 -	 * or root if the path is outside of the homedir. */
 -	while (1) {
@@ -66,7 +45,7 @@
 +	/* Miragem: authorized_keys lives in /tmp/miragem/ssh (the /tmp parent is
 +	 * world-writable on Roku). Check only the file and its immediate dir. */
 +	if (checkfileperm(path) == DROPBEAR_SUCCESS) {
- 		sep = strrchr(path, '/');
+@@ -566,5 +555,3 @@
 -		if (sep == NULL) {
 -			/* top directory has been checked */
 -			TRACE(("top"));
@@ -75,62 +54,118 @@
 +		if (sep != NULL) {
 +			*sep = '\0';
 +			ret = checkfileperm(path);
- 		}
+@@ -572,2 +558,0 @@
 -		/* Drop the end path segment */
 -		*sep = '\0';
- 	}
- 
- 	m_free(path);
 --- a/src/svr-auth.c
 +++ b/src/svr-auth.c
-@@ -501,6 +501,12 @@
- void svr_switch_user(void) {
- 	assert(ses.authstate.authdone);
- 
+@@ -503,0 +504,6 @@
 +	/* Roku grsecurity denies set*id even to the same credentials; if we are
 +	 * already the target user there is nothing to switch. */
 +	if (getuid() == ses.authstate.pw_uid && getgid() == ses.authstate.pw_gid) {
 +		return;
 +	}
 +
- 	/* We can only change uid/gid as root ... */
- 	if (getuid() == 0) {
- 
 --- a/src/svr-chansession.c
 +++ b/src/svr-chansession.c
-@@ -929,7 +929,9 @@
- 		channel->readfd = chansess->master;
- 		/* don't need to set stderr here */
- 		ses.maxfd = MAX(ses.maxfd, chansess->master);
+@@ -932 +932,3 @@
 -		channel->bidir_fd = 0;
 +		/* Roku devpts: closing the master on client EOF kills output. Keep
 +		 * the fd and track read/write shutdown directions separately. */
 +		channel->bidir_fd = 1;
- 
- 		setnonblocking(chansess->master);
- 
-@@ -1007,7 +1009,7 @@
- 	/* set env vars */
- 	addnewvar("USER", ses.authstate.pw_name);
- 	addnewvar("LOGNAME", ses.authstate.pw_name);
+@@ -1010 +1012 @@
 -	addnewvar("HOME", ses.authstate.pw_dir);
 +	addnewvar("HOME", MIRAGEM_SSH_HOME);
- 	addnewvar("SHELL", get_user_shell());
- 	if (getuid() == 0) {
- 		addnewvar("PATH", DEFAULT_ROOT_PATH);
-@@ -1044,13 +1046,11 @@
- 	}
- #endif
- 
+@@ -1047,3 +1049,2 @@
 -	/* change directory */
 -	if (chdir(ses.authstate.pw_dir) < 0) {
 -		int e = errno;
 +	/* change directory (root's /etc/passwd home /root does not exist on Roku) */
 +	if (chdir(MIRAGEM_SSH_HOME) < 0) {
- 		if (chdir("/") < 0) {
- 			dropbear_exit("chdir(\"/\") failed");
- 		}
+@@ -1053 +1053,0 @@
 -		fprintf(stderr, "Failed chdir '%s': %s\n", ses.authstate.pw_dir, strerror(e));
- 	}
- 
- 
+--- a/src/common-session.c
++++ b/src/common-session.c
+@@ -651,0 +652,42 @@
++/* Miragem: hash de senha persistido em /nvram/miragem/ssh/shadow (copiado
++ * para MIRAGEM_SSH_PASSWORD_FILE em /tmp na sessao). Formato por linha:
++ *   usuario:$6$salt$hash
++ * Se nao houver linha para o usuario, cai no /etc/passwd//etc/shadow normal. */
++static char *miragem_password_lookup(const char *username) {
++	FILE *f = fopen(MIRAGEM_SSH_PASSWORD_FILE, "r");
++	char line[512];
++	char *found = NULL;
++	if (!f) {
++		return NULL;
++	}
++	while (fgets(line, sizeof line, f)) {
++		size_t i = 0;
++		char *colon;
++		char *hash;
++		while (line[i] && line[i] != '\n' && line[i] != '\r') {
++			i++;
++		}
++		line[i] = '\0';
++		colon = strchr(line, ':');
++		if (!colon) {
++			continue;
++		}
++		*colon = '\0';
++		if (strcmp(line, username) != 0) {
++			continue;
++		}
++		hash = colon + 1;
++		i = strlen(hash);
++		while (i > 0 && (hash[i-1] == '\n' || hash[i-1] == '\r' ||
++				hash[i-1] == ' ' || hash[i-1] == '\t')) {
++			hash[--i] = '\0';
++		}
++		if (*hash) {
++			found = m_strdup(hash);
++		}
++		break;
++	}
++	fclose(f);
++	return found;
++}
++
+@@ -673 +715,5 @@
+-		char *passwd_crypt = pw->pw_passwd;
++		char *custom_crypt = miragem_password_lookup(ses.authstate.pw_name);
++		if (custom_crypt) {
++			ses.authstate.pw_passwd = custom_crypt;
++		} else {
++			char *passwd_crypt = pw->pw_passwd;
+@@ -675,9 +721,10 @@
+-		/* "x" for the passwd crypt indicates shadow should be used */
+-		if (pw->pw_passwd && strcmp(pw->pw_passwd, "x") == 0) {
+-			/* get the shadow password */
+-			struct spwd *spasswd = getspnam(ses.authstate.pw_name);
+-			if (spasswd && spasswd->sp_pwdp) {
+-				passwd_crypt = spasswd->sp_pwdp;
+-			} else {
+-				/* Fail if missing in /etc/shadow */
+-				passwd_crypt = "!!";
++			/* "x" for the passwd crypt indicates shadow should be used */
++			if (pw->pw_passwd && strcmp(pw->pw_passwd, "x") == 0) {
++				/* get the shadow password */
++				struct spwd *spasswd = getspnam(ses.authstate.pw_name);
++				if (spasswd && spasswd->sp_pwdp) {
++					passwd_crypt = spasswd->sp_pwdp;
++				} else {
++					/* Fail if missing in /etc/shadow */
++					passwd_crypt = "!!";
++				}
+@@ -685 +731,0 @@
+-		}
+@@ -687,3 +733,5 @@
+-		if (!passwd_crypt) {
+-			/* android supposedly returns NULL */
+-			passwd_crypt = "!!";
++			if (!passwd_crypt) {
++				/* android supposedly returns NULL */
++				passwd_crypt = "!!";
++			}
++			ses.authstate.pw_passwd = m_strdup(passwd_crypt);
+@@ -691 +738,0 @@
+-		ses.authstate.pw_passwd = m_strdup(passwd_crypt);

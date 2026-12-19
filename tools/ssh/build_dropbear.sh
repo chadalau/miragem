@@ -7,6 +7,7 @@
 #   dropbearkey.arm    gerador de host key (dropbearkey -t ed25519)
 #   sftp-server.arm    subsystem SFTP v3 minimo (miragem_sftp.c)
 #   scp.arm            servidor SCP legado p/ scp -O (miragem_scp.c)
+#   cryptpw.arm        gera hash $6$ da senha root na TV (miragem_cryptpw.c)
 #
 # Uso:
 #   bash tools/ssh/build_dropbear.sh
@@ -54,8 +55,9 @@ chmod 755 "$HERE/dropbear.arm" "$HERE/dropbearkey.arm"
 
 "${TC}-gcc" -Os -static -no-pie -s -Wall -Wextra -o "$HERE/sftp-server.arm" "$HERE/miragem_sftp.c"
 "${TC}-gcc" -Os -static -no-pie -s -Wall -Wextra -o "$HERE/scp.arm" "$HERE/miragem_scp.c"
-chmod 755 "$HERE/sftp-server.arm" "$HERE/scp.arm"
+"${TC}-gcc" -Os -static -no-pie -s -Wall -Wextra -o "$HERE/cryptpw.arm" "$HERE/miragem_cryptpw.c" -lcrypt
+chmod 755 "$HERE/sftp-server.arm" "$HERE/scp.arm" "$HERE/cryptpw.arm"
 
 echo "== ok:"
-ls -l "$HERE/dropbear.arm" "$HERE/dropbearkey.arm" "$HERE/sftp-server.arm" "$HERE/scp.arm"
-file "$HERE/dropbear.arm" "$HERE/sftp-server.arm" "$HERE/scp.arm" 2>/dev/null || true
+ls -l "$HERE/dropbear.arm" "$HERE/dropbearkey.arm" "$HERE/sftp-server.arm" "$HERE/scp.arm" "$HERE/cryptpw.arm"
+file "$HERE/dropbear.arm" "$HERE/sftp-server.arm" "$HERE/scp.arm" "$HERE/cryptpw.arm" 2>/dev/null || true
