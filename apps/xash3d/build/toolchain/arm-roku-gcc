@@ -1,0 +1,23 @@
+#!/bin/sh
+ROOT="/home/teogabriel/tc/armhf-glibc"
+TVS="/tmp/opencode/glibc-arm"
+TVLIB="/home/teogabriel/roku-2/ports/xash3d/toolchain/tvlib"
+SHIM="/home/teogabriel/roku-2/ports/xash3d/toolchain/shim"
+export LD_LIBRARY_PATH="$ROOT/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+compile_only=0
+shared=0
+for a in "$@"; do
+    case "$a" in
+        -c|-E|-S|-M|-MM|-MD|-MMD|-print-file-name=*|-print-prog-name=*|-dumpmachine|-dumpversion) compile_only=1 ;;
+        -shared) shared=1 ;;
+    esac
+done
+common="--sysroot=$ROOT -mfloat-abi=softfp -I$SHIM"
+if [ "$compile_only" = 1 ]; then
+    exec "$ROOT/usr/bin/arm-linux-gnueabihf-gcc" $common "$@"
+fi
+extra=""
+if [ "$shared" = 0 ]; then
+    extra="-Wl,--dynamic-linker=/lib/ld-linux.so.3"
+fi
+exec "$ROOT/usr/bin/arm-linux-gnueabihf-gcc" $common $extra     -nodefaultlibs -L"$TVLIB" -Wl,--no-warn-mismatch     -Wl,-rpath-link,"$TVS/lib:$TVS/usr/lib"     "$@" -latomic -lgcc_s -lm -lc

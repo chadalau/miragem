@@ -1,0 +1,19 @@
+== lib/libSDL2-2.0.so.0.3200.11
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libasound.so.2, libm.so.6, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.16, GLIBC_2.27, GLIBC_2.29, GLIBC_2.32, GLIBC_2.34, GLIBC_2.38, GLIBC_2.4, GLIBC_2.9
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+== bin/sdl_demo
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libSDL2-2.0.so.0, libm.so.6, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.34, GLIBC_2.4, GLIBC_2.7
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+== bin/roku_display_helper
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libdirectfb-1.4.so.2, libdirect-1.4.so.2, libfusion-1.4.so.2, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.34, GLIBC_2.4
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+ABI_CHECK OK

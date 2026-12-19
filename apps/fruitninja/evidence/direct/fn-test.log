@@ -1,0 +1,173 @@
+cat /tmp/miragem/fn-test.log; printf '%s%s\n' '__M179764' '581584
+5__'
+[roku-sdl] DISPLAY_HELPER spawned pid=2495 helper=/tmp/miragem/sdl2/bin/roku_display_helper libdfb=/tmp/miragem/sdl2/libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+[000000][INFO][mainSDL] Roku data dir: /media/RW/ext1:/fruitninja/Data
+[000000][INFO][mainSDL] Roku save dir: /tmp/miragem/fn-test-home
+[000000][ERROR][TiXml] failed to load '/tmp/miragem/fn-test-home/SettingsSave.xml' (err=3)
+[000000][INFO][mainSDL] Roku window size: 480x320 (logical; SDL2 Roku scales to panel)
+[000000][INFO][mainSDL] Creating GL context (SDL_GL_CreateContext)...
+[000000][INFO][GL] GL Vendor: ARM
+[000000][INFO][GL] GL Renderer: Mali-G31
+[000000][INFO][GL] GL Version: OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+[000000][INFO][GL] depth buffer bits: 24 (requested 24)
+[000000][INFO][GAMEINIT] GameInitialise: booting engine
+[000000][ERROR][TiXml] failed to load '/tmp/miragem/fn-test-home/FruitySave.xml' (err=3)
+[000000][INFO][SoundManager] Audio opened: freq=16000 ch=1 fmt=32784 samples=256
+[000000][ERROR][TiXml] failed to load '/tmp/miragem/fn-test-home/ItemSave.xml' (err=3)
+[000000][INFO][FontInterface] allocated atlas page 0 (512x512)
+[000000][INFO][FontInterface] allocated atlas page 1 (512x512)
+[000000][INFO][FontInterface] allocated atlas page 2 (512x512)
+[000000][INFO][FontInterface] allocated atlas page 3 (512x512)
+[000000][INFO][FontInterface] allocated atlas page 4 (512x512)
+[000000][INFO][FRUITINFO] Fruit::LoadInfo: loaded 28 fruit types from 'xml/fruitlist.xml'
+[000000][INFO][GAMEINIT] GameInitialise: done
+[000000][INFO][GameSDL] focus-gained unpause (SDL_WINDOWEVENT 12)
+[roku-sdl] FRAME_FILE /tmp/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+[roku-sdl] FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=720 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/miragem/sdl_roku_geom
+[roku-sdl] GEOM logical=480x320 rect=(100,0 1080x720) scale=fit filter=nearest file=/tmp/miragem/sdl_roku_geom
+[roku-sdl] glReadPixels format=RGBA
+[000001][INFO][SPLASH] SplashInit: transitioning to State 2 (Game)
+[000002][INFO][SPLASH] SplashExit
+[000004][INFO][MUSIC] SongPlay('music-menu') loopStart=24004
+[000004][INFO][FontInterface] allocated atlas page 5 (512x512)
+[000013][INFO][SCREEN/MainScreen] 0 -> 1 (Update/CAMERA_ZOOM camera settled)
+[roku-sdl] STATS frames=19 fps=3.7 read_ms=149.75 convert_ms=2.69 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=43 fps=4.7 read_ms=135.25 convert_ms=2.68 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=65 fps=4.4 read_ms=152.44 convert_ms=2.94 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=91 fps=5.2 read_ms=122.64 convert_ms=2.44 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=114 fps=4.6 read_ms=139.46 convert_ms=3.94 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=137 fps=4.6 read_ms=140.81 convert_ms=2.46 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=160 fps=4.6 read_ms=134.56 convert_ms=2.85 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=184 fps=4.8 read_ms=135.35 convert_ms=2.44 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=209 fps=4.9 read_ms=130.40 convert_ms=2.67 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=232 fps=4.6 read_ms=138.32 convert_ms=2.84 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=255 fps=4.5 read_ms=140.10 convert_ms=3.07 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=278 fps=4.4 read_ms=145.70 convert_ms=2.91 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=301 fps=4.6 read_ms=137.72 convert_ms=2.59 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=326 fps=5.0 read_ms=125.92 convert_ms=2.46 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=351 fps=4.9 read_ms=132.15 convert_ms=2.42 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=376 fps=4.9 read_ms=131.68 convert_ms=2.93 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=401 fps=5.0 read_ms=129.49 convert_ms=2.61 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=426 fps=5.0 read_ms=129.78 convert_ms=3.07 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=452 fps=5.0 read_ms=127.98 convert_ms=3.16 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[002305][INFO][TOUCH] SDL runtime 2.32.11 detected -- mouse-touch fallback inactive
+[002311][INFO][SFX] SFXPlay('Sword-swipe-1', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-remote] STATUS ws_clients=0 msgs=10 ws_msgs=0 http_state=10 applied=3
+[roku-sdl] STATS frames=476 fps=4.7 read_ms=133.54 convert_ms=2.48 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=500 fps=4.7 read_ms=132.46 convert_ms=2.70 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=522 fps=4.4 read_ms=150.58 convert_ms=3.54 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=10 ws_msgs=0 http_state=10 applied=5
+[roku-sdl] STATS frames=549 fps=5.2 read_ms=123.13 convert_ms=2.57 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[002742][INFO][SFX] SFXPlay('Impact-Watermelon', vol=0.50, gain=1.00, master=1.00) slot=0
+[002744][INFO][SFX] SFXPlay('Clean-Slice-3', vol=1.00, gain=1.00, master=1.00) slot=1
+[002744][INFO][MENUBTN/Slice] FRUIT slice fired: fruitType=3 clickOnRelease=1 pos=(24.0,-66.0) velMag=6.759
+[002744][INFO][SCREEN/MainScreen] 1 -> 14 (GameModeCallback)
+[002744][INFO][MENUBTN/Slice] BOMB slice fired: fruitType=28 clickOnRelease=1 pos=(180.0,-96.0)
+[002746][INFO][SFX] SFXPlay('Splatter-Medium-1', vol=1.00, gain=1.00, master=1.00) slot=1
+[roku-sdl] STATS frames=571 fps=4.4 read_ms=137.22 convert_ms=2.59 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=592 fps=4.1 read_ms=135.95 convert_ms=3.55 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=25 ws_msgs=0 http_state=25 applied=14
+[roku-sdl] STATS frames=614 fps=4.3 read_ms=135.48 convert_ms=2.75 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=634 fps=3.9 read_ms=144.39 convert_ms=3.10 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=656 fps=4.4 read_ms=129.95 convert_ms=2.72 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=25 ws_msgs=0 http_state=25 applied=14
+[roku-sdl] STATS frames=680 fps=4.5 read_ms=129.81 convert_ms=2.39 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[003437][INFO][SFX] SFXPlay('Impact-Watermelon', vol=0.50, gain=1.00, master=1.00) slot=0
+[003439][INFO][SFX] SFXPlay('Clean-Slice-3', vol=1.00, gain=1.00, master=1.00) slot=1
+[003439][INFO][MENUBTN/Slice] FRUIT slice fired: fruitType=3 clickOnRelease=1 pos=(-70.0,71.0) velMag=35.999
+[003440][INFO][MENUBTN/Slice] BOMB slice fired: fruitType=28 clickOnRelease=1 pos=(195.0,-110.0)
+[003443][INFO][SFX] SFXPlay('Splatter-Medium-1', vol=1.00, gain=1.00, master=1.00) slot=2
+[003464][INFO][SFX] SFXPlay('Game-start', vol=1.00, gain=1.00, master=1.00) slot=0
+[003464][INFO][SCREEN/MainScreen] 14 -> 17 (SetState)
+[003480][INFO][MUSIC] SongPlay('background') loopStart=261549
+[003507][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=1
+[roku-sdl] STATS frames=704 fps=4.7 read_ms=131.65 convert_ms=2.78 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[003638][INFO][MissControl] MakeDisappear pos=(-31.1,-192.5,0.0) sizeMult=0 tex=0 this=0xadea70
+[003638][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=736 fps=6.3 read_ms=124.79 convert_ms=2.44 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[003705][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-remote] STATUS ws_clients=0 msgs=38 ws_msgs=0 http_state=38 applied=22
+[roku-sdl] STATS frames=768 fps=6.3 read_ms=130.04 convert_ms=2.94 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[003846][INFO][MissControl] MakeDisappear pos=(3.2,-200.6,0.0) sizeMult=0 tex=0 this=0xadea70
+[003846][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[003913][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=800 fps=6.3 read_ms=129.90 convert_ms=3.11 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[004042][INFO][MissControl] MakeDisappear pos=(-149.0,-194.8,0.0) sizeMult=0 tex=0 this=0xadea70
+[004042][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[004045][INFO][FontInterface] allocated atlas page 6 (512x512)
+[004045][INFO][FontInterface] allocated atlas page 7 (512x512)
+[004045][INFO][FontInterface] allocated atlas page 8 (512x512)
+[roku-sdl] STATS frames=829 fps=5.6 read_ms=129.90 convert_ms=2.46 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=38 ws_msgs=0 http_state=38 applied=22
+[roku-sdl] STATS frames=853 fps=4.6 read_ms=140.65 convert_ms=2.77 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[004356][INFO][SFX] SFXPlay('Sword-swipe-2', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=876 fps=4.5 read_ms=136.87 convert_ms=2.58 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=898 fps=4.3 read_ms=143.06 convert_ms=2.75 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=55 ws_msgs=0 http_state=55 applied=27
+[roku-sdl] STATS frames=921 fps=4.6 read_ms=134.43 convert_ms=2.82 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=946 fps=4.9 read_ms=125.71 convert_ms=2.96 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[004797][INFO][SFX] SFXPlay('Impact-Apple', vol=0.50, gain=1.00, master=1.00) slot=0
+[004800][INFO][SFX] SFXPlay('Clean-Slice-3', vol=1.00, gain=1.00, master=1.00) slot=1
+[004800][INFO][MENUBTN/Slice] FRUIT slice fired: fruitType=0 clickOnRelease=1 pos=(-80.0,-96.0) velMag=34.788
+[004800][INFO][SFX] SFXPlay('Game-start', vol=1.00, gain=1.00, master=1.00) slot=2
+[004800][INFO][MENUBTN/Slice] BOMB slice fired: fruitType=28 clickOnRelease=1 pos=(80.0,-96.0)
+[004804][INFO][SFX] SFXPlay('Splatter-Medium-2', vol=1.00, gain=1.00, master=1.00) slot=3
+[004841][INFO][SFX] SFXPlay('Sword-swipe-6', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=971 fps=4.9 read_ms=130.93 convert_ms=2.45 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[004866][INFO][SFX] SFXPlay('Sword-swipe-3', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-remote] STATUS ws_clients=0 msgs=103 ws_msgs=0 http_state=103 applied=41
+[004880][INFO][SCREEN/PauseScreen] 0 -> 2 (PauseGameCallback)
+[004880][INFO][SFX] SFXPlay('Pause', vol=1.00, gain=1.00, master=1.00) slot=0
+[004906][INFO][SCREEN/PauseScreen] 2 -> 3 (Update/FADE_IN alpha settled)
+[roku-sdl] STATS frames=997 fps=5.2 read_ms=141.48 convert_ms=2.94 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1024 fps=5.3 read_ms=130.64 convert_ms=2.43 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1052 fps=5.6 read_ms=123.79 convert_ms=2.57 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=105 ws_msgs=0 http_state=105 applied=45
+[roku-sdl] STATS frames=1079 fps=5.3 read_ms=130.21 convert_ms=2.78 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1106 fps=5.2 read_ms=133.70 convert_ms=2.44 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[005580][INFO][SCREEN/PauseScreen] 3 -> 4 (PauseGameCallback)
+[005580][INFO][SFX] SFXPlay('Unpause', vol=1.00, gain=1.00, master=1.00) slot=0
+[005606][INFO][SCREEN/PauseScreen] 4 -> 0 (Update/RESUME_EXIT faded)
+[005650][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=1137 fps=6.0 read_ms=123.46 convert_ms=2.38 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=107 ws_msgs=0 http_state=107 applied=47
+[005790][INFO][MissControl] MakeDisappear pos=(-115.0,-204.5,0.0) sizeMult=0 tex=0 this=0xadea70
+[005790][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=1168 fps=6.1 read_ms=133.26 convert_ms=2.65 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[005857][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=0
+[005987][INFO][MissControl] MakeDisappear pos=(-72.3,-194.8,0.0) sizeMult=0 tex=0 this=0xadea70
+[005987][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=1202 fps=6.6 read_ms=123.98 convert_ms=2.47 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[006054][INFO][SFX] SFXPlay('Throw-fruit', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-remote] STATUS ws_clients=0 msgs=107 ws_msgs=0 http_state=107 applied=47
+[roku-sdl] STATS frames=1236 fps=6.6 read_ms=126.20 convert_ms=2.62 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[006186][INFO][MissControl] MakeDisappear pos=(104.5,-192.9,0.0) sizeMult=0 tex=0 this=0xadea70
+[006186][INFO][SFX] SFXPlay('gank', vol=1.00, gain=1.00, master=1.00) slot=0
+[roku-sdl] STATS frames=1266 fps=5.9 read_ms=126.02 convert_ms=3.09 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[006416][INFO][SFX] SFXPlay('menu-bomb', vol=1.00, gain=1.00, master=1.00) slot=0
+[006417][INFO][MENUBTN/Slice] BOMB slice fired: fruitType=28 clickOnRelease=1 pos=(80.0,-96.0)
+[roku-sdl] STATS frames=1290 fps=4.8 read_ms=132.05 convert_ms=3.33 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[006448][INFO][BOMBHIT] ResetGameEntities(killAll=0) flushed 0 slash slots
+[006448][INFO][SCREEN/MainScreen] 17 -> 0 (SetState)
+[006469][INFO][SCREEN/MainScreen] 0 -> 1 (Update/CAMERA_ZOOM camera settled)
+[006474][INFO][MUSIC] SongPlay('music-menu') loopStart=24004
+[006536][INFO][SCREEN/MainScreen] 1 -> 21 (QuitGamesCallback)
+[006537][INFO][MENUBTN/Slice] BOMB slice fired: fruitType=28 clickOnRelease=1 pos=(180.0,-96.0)
+[006566][INFO][SFX] SFXPlay('menu-bomb', vol=1.00, gain=1.00, master=1.00) slot=0
+[006566][INFO][SCREEN/MainScreen] 21 -> 22 (Update/QUIT_WAIT qs==2)
+[roku-remote] STATUS ws_clients=0 msgs=223 ws_msgs=0 http_state=223 applied=70
+[roku-sdl] STATS frames=1315 fps=4.9 read_ms=130.19 convert_ms=2.98 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[006598][INFO][BOMBHIT] ResetGameEntities(killAll=0) flushed 0 slash slots
+[006630][INFO][GAMEINIT] GameExit: cleaning up
+[006630][INFO][GAMEINIT] GameDestroy: shutting down
+[006630][INFO][GAMEINIT] GameDestroy: GL-handle leak check clean -- Texture2D_Bada all allow-listed, Geometry=0 FontInterface=0
+[roku-sdl] DISPLAY_HELPER stopped pid=2495
+[roku-sdl] EXIT frames=1327
+

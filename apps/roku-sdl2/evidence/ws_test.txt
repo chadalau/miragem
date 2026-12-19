@@ -1,0 +1,9 @@
+WS_OPEN ws://192.168.18.76:8123/ws
+PAD_MOVE {"last_mode":1,"applied":9,"pad":{"lx":1,"ly":1,"rx":0,"ry":0,"b":0},"ws_clients":1}
+PAD_BTN {"applied":13,"pad":{"lx":0,"ly":0,"rx":0,"ry":0,"b":513}}
+AFTER_SEQ {"msgs":40,"ws_msgs":8,"applied":32,"last_mode":2,"slice":{"x":0.75,"y":0.5,"d":0}}
+WS_RTT_SEQ_MS {"n":100,"avg":3.26,"p50":2.34,"p95":20.09,"max":21.37}
+WS_RTT_60HZ_MS {"n":90,"avg":6.85,"p50":3.51,"p95":21.96,"max":27.44}
+BEFORE_CLOSE {"ws_clients":1,"pad":{"lx":0,"ly":1,"rx":0,"ry":0,"b":0},"last_mode":1}
+AFTER_CLOSE {"ws_clients":0,"pad":{"lx":0,"ly":0,"rx":0,"ry":0,"b":0},"msgs":231,"applied":34}
+FINAL_POST 200 {"ok":true}

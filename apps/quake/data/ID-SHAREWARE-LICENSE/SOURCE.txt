@@ -1,0 +1,29 @@
+Quake Shareware v1.06 (id Software, 1996)
+==========================================
+
+pak0.pak origin:
+  Quake Shareware v1.06 distribution archive "quake106.zip"
+  URL: https://www.gamers.org/pub/idgames/idstuff/quake/quake106.zip
+       (idgames/idstuff mirror of id Software's shareware release)
+  SHA256 of quake106.zip:
+    ec6c9d34b1ae0252ac0066045b6611a7919c2a0d78a3a66d9387a8f597553239
+  Inside the archive, resource.1 is an LHa self-extracting archive whose
+  ID1/PAK0.PAK (18,689,235 bytes) was extracted unmodified and renamed
+  data/id1/pak0.pak (lowercase filename for the case-sensitive Roku/Linux
+  filesystem).
+
+  PAK0.PAK MD5:    5906e5998fc3d896ddaf5e6a62e03abb
+  PAK0.PAK SHA256: 35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af
+
+License:
+  The original shareware license files shipped inside quake106.zip are
+  included verbatim alongside this file: LICINFO.TXT, SLICNSE.TXT,
+  README.TXT, READV106.TXT, ORDER.TXT, HELP.TXT.
+  Quake shareware permits free redistribution/playing for non-commercial
+  use; commercial exploitation and retail distribution are prohibited.
+  The full registered game is NOT included. Optionally a completely free
+  asset set (LibreQuake) can replace id1/; see ports/quake/README.md.
+
+No id Software game engine binary from the 1996 release is included:
+the engine is TyrQuake 0.71 (sezero/tyrquake), free software under GPLv2,
+built from source.  The id Quake source code was released under GPLv2.

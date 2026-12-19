@@ -1,0 +1,4 @@
+PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+WS connected slot=0 clients=1
+WS disconnected slot=0 ws_clients=0 msgs=231
+STATUS ws_clients=0 msgs=232 ws_msgs=199 http_state=33 applied=35

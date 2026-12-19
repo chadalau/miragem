@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Wrapper de compilacao/links para a Roku TV H536X:
+# - compila em ARMv7 hard-float de instrucoes (VFP/NEON) mas ABI softfp
+#   (AAPCS, igual as libs do Roku: e_flags 0x05000200 / soft-float ABI);
+# - linka contra as libs glibc 2.38 da TV (soft-float) e crt sem
+#   .ARM.attributes hard-float, com interpretador /lib/ld-linux.so.3.
+# Uso: ROKU_CC=... ou chame direto; aceita os mesmos args do gcc.
+set -e
+APP="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+TC="${ROKU_TC_ROOT:-$HOME/tc/armhf-glibc}"
+TVLIB="${ROKU_TVLIB_DIR:-$APP/third_party/tvlib}"
+CRT="${ROKU_CRT_DIR:-$APP/third_party/crt}"
+SOFTINC="${ROKU_SOFTFP_INC:-$APP/third_party/softfp-include}"
+REAL="${ROKU_REAL_CC:-$TC/usr/bin/arm-linux-gnueabihf-gcc}"
+export LD_LIBRARY_PATH="$TC/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+CFLAGS_COMMON=(--sysroot="$TC" -I"$SOFTINC" -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=softfp -fno-stack-protector)
+mode=link
+shared=0
+for a in "$@"; do
+  case "$a" in
+    -c|-S|-E|-M|-MM|-fsyntax-only) mode=compile ;;
+    -print*|-dump*|--version|--help|-v) mode=info ;;
+    -shared) shared=1 ;;
+  esac
+done
+if [ "$mode" = info ]; then
+  exec "$REAL" --sysroot="$TC" "$@"
+fi
+if [ "$mode" = compile ]; then
+  exec "$REAL" "${CFLAGS_COMMON[@]}" "$@"
+fi
+if [ "$shared" = 1 ]; then
+  exec "$REAL" "${CFLAGS_COMMON[@]}" -nostdlib -Wl,--no-warn-mismatch \
+    "$CRT/crti.o" "$CRT/crtbeginS.o" "$@" "$CRT/crtendS.o" "$CRT/crtn.o" \
+    -L"$TVLIB" -Wl,--allow-shlib-undefined -lc -lm -ldl -lpthread -lrt -lgcc_s
+fi
+exec "$REAL" "${CFLAGS_COMMON[@]}" -nostdlib -no-pie -Wl,--no-warn-mismatch \
+  -Wl,--dynamic-linker=/lib/ld-linux.so.3 \
+  "$CRT/crt1.o" "$CRT/crti.o" "$CRT/crtbegin.o" "$@" "$CRT/crtend.o" "$CRT/crtn.o" \
+  -L"$TVLIB" -Wl,--allow-shlib-undefined -lc -lm -ldl -lpthread -lrt -lgcc_s

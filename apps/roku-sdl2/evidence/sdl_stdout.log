@@ -1,0 +1,57 @@
+[sdl-demo] START argv_size=640x480 max_fps=0 gl=2 pid=7157
+[sdl-demo] TV_IP 192.168.18.76
+[roku-sdl] DISPLAY_HELPER spawned pid=7170 helper=/tmp/miragem/sdl2/bin/roku_display_helper libdfb=/tmp/miragem/sdl2/bin/../libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+[sdl-demo] SDL_VIDEO_DRIVER offscreen
+[sdl-demo] AUDIO_OPENED driver=alsa dev=2 freq=44100 fmt=0x8010 ch=2 samples=2048
+[sdl-demo] GL_INFO vendor=ARM renderer=Mali-G31 version=OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+[sdl-demo] WINDOW logical=640x480
+[sdl-demo] REMOTE_HINT http://192.168.18.76:8123/  /pad  /slice  (ws /ws, status /status)
+[sdl-demo] WINDOWEVENT 12
+[sdl-demo] WINDOWEVENT 10
+[sdl-demo] WINDOWEVENT 1
+[roku-sdl] FRAME_FILE /tmp/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+[roku-sdl] FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/miragem/sdl_roku_geom
+[roku-sdl] GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/tmp/miragem/sdl_roku_geom
+[roku-sdl] glReadPixels format=RGBA
+[sdl-demo] KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[sdl-demo] KEYDOWN scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+[sdl-demo] BEEP reason=space ms=140 queued_bytes=24696
+[roku-sdl] STATS frames=108 fps=21.5 read_ms=18.31 convert_ms=21.41 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[sdl-demo] STATS fps=21.7 frames=109 logical=640x480 max_fps=0 driver=offscreen player=320,196 mouse_down=0
+[sdl-demo] KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[sdl-demo] KEYUP scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+[sdl-demo] MOUSEMOTION x=511 y=120 xrel=0 yrel=0 state=0x0 which=0
+[sdl-demo] MOUSEBUTTONDOWN button=1 x=511 y=120 clicks=1
+[sdl-demo] BEEP reason=mouse_left ms=140 queued_bytes=24696
+[sdl-demo] MOUSEBUTTONUP button=1 x=511 y=120 clicks=1
+[roku-remote] WS connected slot=0 clients=1
+[sdl-demo] KEYDOWN scancode=7(D) sym=100(D) repeat=0 mod=0x0
+[sdl-demo] KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[sdl-demo] KEYUP scancode=7(D) sym=100(D) repeat=0 mod=0x0
+[sdl-demo] KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[sdl-demo] KEYDOWN scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+[sdl-demo] BEEP reason=space ms=140 queued_bytes=24696
+[sdl-demo] MOUSEBUTTONDOWN button=1 x=511 y=120 clicks=1
+[sdl-demo] KEYUP scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+[sdl-demo] MOUSEBUTTONUP button=1 x=511 y=120 clicks=1
+[sdl-demo] MOUSEMOTION x=575 y=88 xrel=64 yrel=-32 state=0x0 which=0
+[sdl-demo] MOUSEMOTION x=639 y=0 xrel=20 yrel=-10 state=0x0 which=0
+[sdl-demo] MOUSEMOTION x=639 y=0 xrel=70 yrel=-35 state=0x0 which=0
+[sdl-demo] MOUSEBUTTONDOWN button=1 x=160 y=240 clicks=1
+[sdl-demo] BEEP reason=mouse_left ms=140 queued_bytes=24696
+[sdl-demo] MOUSEMOTION x=479 y=240 xrel=319 yrel=0 state=0x1 which=0
+[sdl-demo] MOUSEBUTTONUP button=1 x=479 y=240 clicks=1
+[sdl-demo] KEYDOWN scancode=43(Tab) sym=9(Tab) repeat=0 mod=0x0
+[sdl-demo] KEYUP scancode=43(Tab) sym=9(Tab) repeat=0 mod=0x0
+[roku-sdl] STATS frames=211 fps=20.5 read_ms=16.45 convert_ms=22.76 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[sdl-demo] STATS fps=21.1 frames=212 logical=640x480 max_fps=0 driver=offscreen player=479,240 mouse_down=0
+[sdl-demo] KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[roku-remote] WS disconnected slot=0 ws_clients=0 msgs=231
+[sdl-demo] KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+[sdl-demo] MOUSEMOTION x=383 y=168 xrel=-96 yrel=-72 state=0x0 which=0
+[roku-remote] STATUS ws_clients=0 msgs=232 ws_msgs=199 http_state=33 applied=35
+[roku-sdl] STATS frames=315 fps=20.8 read_ms=17.29 convert_ms=23.83 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[sdl-demo] STATS fps=21.0 frames=316 logical=640x480 max_fps=0 driver=offscreen player=383,168 mouse_down=0
+[roku-sdl] STATS frames=413 fps=19.5 read_ms=17.39 convert_ms=25.41 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[sdl-demo] STATS fps=20.6 frames=414 logical=640x480 max_fps=0 driver=offscreen player=383,168 mouse_down=0

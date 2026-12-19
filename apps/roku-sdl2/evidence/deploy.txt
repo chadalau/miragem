@@ -1,0 +1,5 @@
+==> preparando /tmp/miragem/sdl2 na TV 192.168.18.76
+==> enviando bin/lib
+==> enviando libDfb (DirectFB 1.4 system=roku)
+==> OK: /tmp/miragem/sdl2/bin/sdl_demo + /tmp/miragem/sdl2/bin/roku_display_helper + /tmp/miragem/sdl2/lib/libSDL2-2.0.so.0
+    rode: cd /tmp/miragem/sdl2/bin && ./sdl_demo --size 640x480

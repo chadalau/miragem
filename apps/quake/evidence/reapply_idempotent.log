@@ -1,0 +1,7 @@
+{"ok":true,"already":true,"id":"quake","slot":"696684","runtime_id":"696684mir","package":"/nvram/miragem/apps/packages/quake.zip","md5":"1f549df8228c45bcc88770f2f345e282","title":"Quake"}
+mkdir -p /tmp/miragem/quake-home 2>/dev/null; chmod 1777 /tmp/mir
+agem; chmod 777 /tmp/miragem/quake-home; ls -ld /tmp/miragem /tmp/miragem/quake-
+home; printf '%s%s\n' '__M179764' '3852527__'
+drwxrwxrwt   12 root     root           920 Dec 19 01:21 [1;34m/tmp/miragem[0m/
+drwxrwxrwx    3 root     root            60 Dec 19 01:21 [1;34m/tmp/miragem/quake-home[0m/
+

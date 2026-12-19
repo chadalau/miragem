@@ -1,0 +1,9 @@
+GET /        http=200 bytes=22538 type=text/html; charset=utf-8 ms=32.87
+GET /pad     http=200 bytes=22538 type=text/html; charset=utf-8 ms=58.55
+GET /slice   http=200 bytes=22538 type=text/html; charset=utf-8 ms=8.45
+GET /status  http=200 bytes=264 type=application/json ms=5.29
+status0 {"ok": true, "port": 8123, "ws_clients": 0, "msgs": 0, "applied": 0, "last_mode": 0}
+POST pad ms=23.17 resp={"ok":true}
+after pad: {"msgs": 1, "http_state": 1, "last_mode": 1, "applied": 2, "pad": {"lx": 0.0, "ly": 1.0, "rx": 0.0, "ry": 0.0, "b": 1}}
+POST slice ms=4.80 slice={'x': 0.8, 'y': 0.25, 'd': 1} last_mode=2 applied=6
+HTTP POST RTT ms avg=7.27 p50=4.79 p95=22.48 max=24.23

@@ -1,0 +1,44 @@
+START argv_size=640x480 max_fps=0 gl=2 pid=7157
+TV_IP 192.168.18.76
+SDL_VIDEO_DRIVER offscreen
+AUDIO_OPENED driver=alsa dev=2 freq=44100 fmt=0x8010 ch=2 samples=2048
+GL_INFO vendor=ARM renderer=Mali-G31 version=OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+WINDOW logical=640x480
+REMOTE_HINT http://192.168.18.76:8123/  /pad  /slice  (ws /ws, status /status)
+WINDOWEVENT 12
+WINDOWEVENT 10
+WINDOWEVENT 1
+KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+KEYDOWN scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+BEEP reason=space ms=140 queued_bytes=24696
+STATS fps=21.7 frames=109 logical=640x480 max_fps=0 driver=offscreen player=320,196 mouse_down=0
+KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+KEYUP scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+MOUSEMOTION x=511 y=120 xrel=0 yrel=0 state=0x0 which=0
+MOUSEBUTTONDOWN button=1 x=511 y=120 clicks=1
+BEEP reason=mouse_left ms=140 queued_bytes=24696
+MOUSEBUTTONUP button=1 x=511 y=120 clicks=1
+KEYDOWN scancode=7(D) sym=100(D) repeat=0 mod=0x0
+KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+KEYUP scancode=7(D) sym=100(D) repeat=0 mod=0x0
+KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+KEYDOWN scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+BEEP reason=space ms=140 queued_bytes=24696
+MOUSEBUTTONDOWN button=1 x=511 y=120 clicks=1
+KEYUP scancode=44(Space) sym=32(Space) repeat=0 mod=0x0
+MOUSEBUTTONUP button=1 x=511 y=120 clicks=1
+MOUSEMOTION x=575 y=88 xrel=64 yrel=-32 state=0x0 which=0
+MOUSEMOTION x=639 y=0 xrel=20 yrel=-10 state=0x0 which=0
+MOUSEMOTION x=639 y=0 xrel=70 yrel=-35 state=0x0 which=0
+MOUSEBUTTONDOWN button=1 x=160 y=240 clicks=1
+BEEP reason=mouse_left ms=140 queued_bytes=24696
+MOUSEMOTION x=479 y=240 xrel=319 yrel=0 state=0x1 which=0
+MOUSEBUTTONUP button=1 x=479 y=240 clicks=1
+KEYDOWN scancode=43(Tab) sym=9(Tab) repeat=0 mod=0x0
+KEYUP scancode=43(Tab) sym=9(Tab) repeat=0 mod=0x0
+STATS fps=21.1 frames=212 logical=640x480 max_fps=0 driver=offscreen player=479,240 mouse_down=0
+KEYDOWN scancode=26(W) sym=119(W) repeat=0 mod=0x0
+KEYUP scancode=26(W) sym=119(W) repeat=0 mod=0x0
+MOUSEMOTION x=383 y=168 xrel=-96 yrel=-72 state=0x0 which=0
+STATS fps=21.0 frames=316 logical=640x480 max_fps=0 driver=offscreen player=383,168 mouse_down=0
+STATS fps=20.6 frames=414 logical=640x480 max_fps=0 driver=offscreen player=383,168 mouse_down=0

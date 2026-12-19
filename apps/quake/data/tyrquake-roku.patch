@@ -1,0 +1,1155 @@
+diff --git a/common/common.c b/common/common.c
+index 44829c6..d3f80f4 100644
+--- a/common/common.c
++++ b/common/common.c
+@@ -2035,10 +2035,15 @@ COM_InitFileSystem()
+ // Overrides the system supplied base directory (under id1)
+ //
+     i = COM_CheckParm("-basedir");
+-    if (i && i < com_argc - 1)
++    if (i && i < com_argc - 1) {
+ 	strcpy(com_basedir, com_argv[i + 1]);
+-    else
+-	strcpy(com_basedir, host_parms.basedir);
++    } else {
++        const char *env_basedir = getenv("TYRQUAKE_BASEDIR");
++        if (env_basedir && env_basedir[0])
++            qstrncpy(com_basedir, env_basedir, sizeof(com_basedir));
++        else
++            strcpy(com_basedir, host_parms.basedir);
++    }
+ 
+     /* Load ID1 by default */
+     COM_AddGameDirectory(com_basedir, "id1");
+diff --git a/common/in_sdl.c b/common/in_sdl.c
+index fcb7c6a..c663848 100644
+--- a/common/in_sdl.c
++++ b/common/in_sdl.c
+@@ -581,7 +581,9 @@ IN_SDL_HandleEvent(SDL_Event *event)
+ 	    break;
+ 
+ 	case SDL_MOUSEMOTION:
+-	    if (key_dest == key_game && SDL_GetRelativeMouseMode()) {
++	    /* Roku phone /pad injects relative motion (xrel/yrel); accept it
++	       even if SDL relative mouse mode is not available offscreen. */
++	    if (key_dest == key_game) {
+ 		mouse_x += event->motion.xrel;
+ 		mouse_y += event->motion.yrel;
+ 	    }
+diff --git a/common/keys.c b/common/keys.c
+index ce7bfab..bc322fa 100644
+--- a/common/keys.c
++++ b/common/keys.c
+@@ -810,11 +810,42 @@ Called by the system between frames for both key up and key down events
+ Should NOT be called during an interrupt!
+ ===================
+ */
++static qboolean key_was_menu_remap[K_LAST];
++static knum_t key_menu_target[K_LAST];
++
++/* Phone /pad exposes W/A/S/D + Space/Left Ctrl/Esc.  While the Quake menu is
++   active, remap those so the game is fully navigable without arrow keys. */
++static knum_t
++Key_MenuRemap(knum_t key)
++{
++    switch (key) {
++        case K_SPACE: return K_ENTER;
++        case K_LCTRL: case K_RCTRL: return K_ESCAPE;
++        case K_w: return K_UPARROW;
++        case K_s: return K_DOWNARROW;
++        case K_a: return K_LEFTARROW;
++        case K_d: return K_RIGHTARROW;
++        default: return key;
++    }
++}
++
+ void
+ Key_Event(knum_t key, qboolean down)
+ {
+     const char *binding;
+-
++    knum_t origkey = key;
++
++    if (down && key_dest == key_menu) {
++        knum_t mapped = Key_MenuRemap(key);
++        if (mapped != key) {
++            key_was_menu_remap[origkey] = true;
++            key_menu_target[origkey] = mapped;
++            key = mapped;
++        }
++    } else if (!down && key_was_menu_remap[origkey]) {
++        key = key_menu_target[origkey];
++        key_was_menu_remap[origkey] = false;
++    }
+     keydown[key] = down;
+ 
+     if (!down)
+diff --git a/common/snd_dma.c b/common/snd_dma.c
+index 8e4852b..95b652a 100644
+--- a/common/snd_dma.c
++++ b/common/snd_dma.c
+@@ -279,6 +279,8 @@ S_Init(void)
+ void
+ S_ClearOverflow()
+ {
++    if (!known_sfx)
++        return; /* S_Init() not called (dedicated server mode) */
+     S_StopAllSounds(true);
+     struct known_sfx *known = known_sfx->overflow;
+ 
+diff --git a/common/snd_sdl.c b/common/snd_sdl.c
+index c2ed9fe..4b9c3ed 100644
+--- a/common/snd_sdl.c
++++ b/common/snd_sdl.c
+@@ -32,7 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "sys.h"
+ 
+ #define SND_DEFAULT_BITS 16
+-#define SND_DEFAULT_RATE 48000
++#define SND_DEFAULT_RATE 44100
+ 
+ static dma_t the_shm;
+ static int snd_inited;
+diff --git a/common/sys_unix.c b/common/sys_unix.c
+index 35cd9dc..5e76ea7 100644
+--- a/common/sys_unix.c
++++ b/common/sys_unix.c
+@@ -71,6 +71,11 @@ const char *
+ Sys_UserDataDirectory()
+ {
+     static char unix_userdir[MAX_OSPATH];
++    const char *override = getenv("TYRQUAKE_USERDIR");
++    if (override && override[0]) {
++        qsnprintf(unix_userdir, sizeof(unix_userdir), "%s", override);
++        return unix_userdir;
++    }
+     const char *home = getenv("HOME");
+     if (home) {
+         qsnprintf(unix_userdir, sizeof(unix_userdir), "%s/.tyrquake", home);
+@@ -377,6 +382,20 @@ main(int argc, char **argv)
+ 
+     memset(&parms, 0, sizeof(parms));
+ 
++    if (argc > 1 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-help") ||
++                     !strcmp(argv[1], "-h"))) {
++        printf("TyrQuake %s (Roku SDL2 GLES2 software-renderer port)\n", build_version);
++        printf("Usage: quake [options] [+command ...]\n");
++        printf("  -basedir <dir>   game data root containing id1/pak0.pak\n");
++        printf("  -mem <MB>        hunk heap size (default 64)\n");
++        printf("  -window          windowed mode (default)\n");
++        printf("  -sndspeed <hz>   audio rate (default 44100)\n");
++        printf("  -nosound         disable sound\n");
++        printf("  -dedicated       headless server (no video/audio)\n");
++        printf("Environment: TYRQUAKE_USERDIR (writable config dir), HOME\n");
++        return 0;
++    }
++
+     COM_InitArgv(argc, (const char **)argv);
+     parms.argc = com_argc;
+     parms.argv = com_argv;
+diff --git a/common/vid_mode.c b/common/vid_mode.c
+index e0bebb0..a61bf8c 100644
+--- a/common/vid_mode.c
++++ b/common/vid_mode.c
+@@ -56,11 +56,11 @@ int vid_nummodes;
+ static const char *VID_GetModeDescription(const qvidmode_t *mode);
+ 
+ static cvar_t vid_fullscreen = { "vid_fullscreen", "0", CVAR_VIDEO };
+-static cvar_t vid_width = { "vid_width", "800", CVAR_VIDEO };
+-static cvar_t vid_height = { "vid_height", "600", CVAR_VIDEO };
++static cvar_t vid_width = { "vid_width", "640", CVAR_VIDEO };
++static cvar_t vid_height = { "vid_height", "480", CVAR_VIDEO };
+ static cvar_t vid_bpp = { "vid_bpp", "32", CVAR_VIDEO };
+ static cvar_t vid_refreshrate = { "vid_refreshrate", "60", CVAR_VIDEO };
+-static cvar_t vid_render_resolution_scale = { "vid_render_resolution_scale", "1", CVAR_VIDEO };
++static cvar_t vid_render_resolution_scale = { "vid_render_resolution_scale", "2", CVAR_VIDEO };
+ static cvar_t vid_render_resolution_width = { "vid_render_resolution_width", stringify(MINWIDTH), CVAR_VIDEO };
+ static cvar_t vid_render_resolution_height = { "vid_render_resolution_height", stringify(MINHEIGHT), CVAR_VIDEO };
+ 
+@@ -113,7 +113,7 @@ cvar_t vid_window_remember_position = { "vid_window_remember_position", "1", CVA
+ 
+ qboolean vsync_available;
+ qboolean adaptive_vsync_available;
+-cvar_t vid_vsync = { "vid_vsync", "1", CVAR_VIDEO };
++cvar_t vid_vsync = { "vid_vsync", "0", CVAR_VIDEO };
+ 
+ static const char *
+ VID_VsyncString(enum vid_vsync_state state)
+diff --git a/common/vid_sdl.c b/common/vid_sdl.c
+index ba0ad70..0180a27 100644
+--- a/common/vid_sdl.c
++++ b/common/vid_sdl.c
+@@ -18,7 +18,31 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
+ */
+ 
++/*
++ * Roku/SDL2 GLES2 software-renderer presenter (TyrQuake port).
++ *
++ * The SDL2 Roku offscreen video driver only provides OpenGL ES contexts
++ * (EGL pbuffer backed by libmali.so.0).  Its SDL_Renderer path is not usable
++ * for presenting frames on the TV, so this video backend bypasses
++ * SDL_Renderer entirely:
++ *
++ *   - TyrQuake's software renderer draws its paletted 8-bit frame into
++ *     vid.buffer (typically 320x240 when the window is 640x480 with
++ *     vid_render_resolution_scale=2);
++ *   - VID_Update expands the palette into RGBA8888 (tiny CPU cost),
++ *     uploads it into a GLES2 texture and draws one textured fullscreen quad;
++ *   - SDL_GL_SwapWindow() triggers SDL2 Roku's ROKU_FB_Present()
++ *     (glReadPixels RGBA -> tmpfs logical frame -> DirectFB helper flip).
++ *
++ * All GL entry points are resolved through SDL_GL_GetProcAddress(), exactly
++ * like the validated SDL2 Roku demo; the binary therefore has no direct
++ * dependency on libmali.so.0 or libGLESv2.
++ */
++
++#include <stdarg.h>
++#include <stdint.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ #include "SDL.h"
+ 
+@@ -53,27 +77,476 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "client.h"
+ #endif
+ 
+-// FIXME: evil hack to get full DirectSound support with SDL
+-#ifdef _WIN32
+-#include <windows.h>
+-HWND mainwindow;
+-qboolean DDActive = false;
+-#endif
+-
+-static SDL_Renderer *renderer = NULL;
+-static SDL_Texture *texture = NULL;
+-static SDL_PixelFormat *sdl_format = NULL;
++/* ---------------------------------------------------------------------- */
++/* Minimal GLES2 constants / function pointers (no GL headers needed)      */
++/* ---------------------------------------------------------------------- */
++
++#define RGL_COLOR_BUFFER_BIT       0x00004000
++#define RGL_TRIANGLE_STRIP         0x0005
++#define RGL_TEXTURE_2D             0x0DE1
++#define RGL_TEXTURE0               0x84C0
++#define RGL_RGBA                   0x1908
++#define RGL_UNSIGNED_BYTE          0x1401
++#define RGL_FLOAT                  0x1406
++#define RGL_FALSE                  0
++#define RGL_TEXTURE_MIN_FILTER     0x2801
++#define RGL_TEXTURE_MAG_FILTER     0x2800
++#define RGL_TEXTURE_WRAP_S         0x2802
++#define RGL_TEXTURE_WRAP_T         0x2803
++#define RGL_NEAREST                0x2600
++#define RGL_CLAMP_TO_EDGE          0x812F
++#define RGL_ARRAY_BUFFER           0x8892
++#define RGL_STATIC_DRAW            0x88E4
++#define RGL_UNPACK_ALIGNMENT       0x0CF5
++#define RGL_VERTEX_SHADER          0x8B31
++#define RGL_FRAGMENT_SHADER        0x8B30
++#define RGL_COMPILE_STATUS         0x8B81
++#define RGL_LINK_STATUS            0x8B82
++#define RGL_RENDERER               0x1F01
++#define RGL_VERSION                0x1F02
++#define RGL_VENDOR                 0x1F00
++
++typedef void (*PFN_rglViewport)(int, int, int, int);
++typedef void (*PFN_rglClearColor)(float, float, float, float);
++typedef void (*PFN_rglClear)(unsigned int);
++typedef void (*PFN_rglActiveTexture)(unsigned int);
++typedef void (*PFN_rglGenTextures)(int, unsigned int *);
++typedef void (*PFN_rglDeleteTextures)(int, const unsigned int *);
++typedef void (*PFN_rglBindTexture)(unsigned int, unsigned int);
++typedef void (*PFN_rglTexParameteri)(unsigned int, unsigned int, int);
++typedef void (*PFN_rglTexImage2D)(unsigned int, int, int, int, int, int,
++                                  unsigned int, unsigned int, const void *);
++typedef void (*PFN_rglTexSubImage2D)(unsigned int, int, int, int, int, int,
++                                     unsigned int, unsigned int, const void *);
++typedef void (*PFN_rglPixelStorei)(unsigned int, int);
++typedef unsigned int (*PFN_rglCreateShader)(unsigned int);
++typedef void (*PFN_rglShaderSource)(unsigned int, int, const char *const *, const int *);
++typedef void (*PFN_rglCompileShader)(unsigned int);
++typedef void (*PFN_rglGetShaderiv)(unsigned int, unsigned int, int *);
++typedef void (*PFN_rglGetShaderInfoLog)(unsigned int, int, int *, char *);
++typedef void (*PFN_rglDeleteShader)(unsigned int);
++typedef unsigned int (*PFN_rglCreateProgram)(void);
++typedef void (*PFN_rglAttachShader)(unsigned int, unsigned int);
++typedef void (*PFN_rglLinkProgram)(unsigned int);
++typedef void (*PFN_rglGetProgramiv)(unsigned int, unsigned int, int *);
++typedef void (*PFN_rglGetProgramInfoLog)(unsigned int, int, int *, char *);
++typedef void (*PFN_rglUseProgram)(unsigned int);
++typedef void (*PFN_rglDeleteProgram)(unsigned int);
++typedef int (*PFN_rglGetAttribLocation)(unsigned int, const char *);
++typedef int (*PFN_rglGetUniformLocation)(unsigned int, const char *);
++typedef void (*PFN_rglUniform1i)(int, int);
++typedef void (*PFN_rglGenBuffers)(int, unsigned int *);
++typedef void (*PFN_rglDeleteBuffers)(int, const unsigned int *);
++typedef void (*PFN_rglBindBuffer)(unsigned int, unsigned int);
++typedef void (*PFN_rglBufferData)(unsigned int, long, const void *, unsigned int);
++typedef void (*PFN_rglVertexAttribPointer)(unsigned int, int, unsigned int,
++                                           unsigned char, int, const void *);
++typedef void (*PFN_rglEnableVertexAttribArray)(unsigned int);
++typedef void (*PFN_rglDisableVertexAttribArray)(unsigned int);
++typedef void (*PFN_rglDrawArrays)(unsigned int, int, int);
++typedef const unsigned char *(*PFN_rglGetString)(unsigned int);
++typedef unsigned int (*PFN_rglGetError)(void);
++
++/* ---------------------------------------------------------------------- */
++/* Video state                                                             */
++/* ---------------------------------------------------------------------- */
++
++typedef struct {
++    int ready;
++    SDL_GLContext ctx;
++
++    PFN_rglViewport Viewport;
++    PFN_rglClearColor ClearColor;
++    PFN_rglClear Clear;
++    PFN_rglActiveTexture ActiveTexture;
++    PFN_rglGenTextures GenTextures;
++    PFN_rglDeleteTextures DeleteTextures;
++    PFN_rglBindTexture BindTexture;
++    PFN_rglTexParameteri TexParameteri;
++    PFN_rglTexImage2D TexImage2D;
++    PFN_rglTexSubImage2D TexSubImage2D;
++    PFN_rglPixelStorei PixelStorei;
++    PFN_rglCreateShader CreateShader;
++    PFN_rglShaderSource ShaderSource;
++    PFN_rglCompileShader CompileShader;
++    PFN_rglGetShaderiv GetShaderiv;
++    PFN_rglGetShaderInfoLog GetShaderInfoLog;
++    PFN_rglDeleteShader DeleteShader;
++    PFN_rglCreateProgram CreateProgram;
++    PFN_rglAttachShader AttachShader;
++    PFN_rglLinkProgram LinkProgram;
++    PFN_rglGetProgramiv GetProgramiv;
++    PFN_rglGetProgramInfoLog GetProgramInfoLog;
++    PFN_rglUseProgram UseProgram;
++    PFN_rglDeleteProgram DeleteProgram;
++    PFN_rglGetAttribLocation GetAttribLocation;
++    PFN_rglGetUniformLocation GetUniformLocation;
++    PFN_rglUniform1i Uniform1i;
++    PFN_rglGenBuffers GenBuffers;
++    PFN_rglDeleteBuffers DeleteBuffers;
++    PFN_rglBindBuffer BindBuffer;
++    PFN_rglBufferData BufferData;
++    PFN_rglVertexAttribPointer VertexAttribPointer;
++    PFN_rglEnableVertexAttribArray EnableVertexAttribArray;
++    PFN_rglDisableVertexAttribArray DisableVertexAttribArray;
++    PFN_rglDrawArrays DrawArrays;
++    PFN_rglGetString GetString;
++    PFN_rglGetError GetError;
++
++    unsigned int prog;
++    unsigned int tex;
++    unsigned int vbo;
++    int a_pos;
++    int a_uv;
++    int u_tex;
++
++    int win_w, win_h;
++    int tex_w, tex_h;
++    unsigned char *rgba;
++    size_t rgba_cap;
++
++    byte palette[768];
++    unsigned char pal_rgba[256 * 4];
++} RokuGLES;
++
++static RokuGLES gles;
++
++static int
++load_gl_functions(void)
++{
++    int missing = 0;
++#define LOAD_GL(name) do { \
++        gles.name = (PFN_rgl##name)SDL_GL_GetProcAddress("gl" #name); \
++        if (!gles.name) { \
++            fprintf(stderr, "[roku-gl] missing GLES2 symbol gl%s\n", #name); \
++            missing++; \
++        } \
++    } while (0)
++    LOAD_GL(Viewport);
++    LOAD_GL(ClearColor);
++    LOAD_GL(Clear);
++    LOAD_GL(ActiveTexture);
++    LOAD_GL(GenTextures);
++    LOAD_GL(DeleteTextures);
++    LOAD_GL(BindTexture);
++    LOAD_GL(TexParameteri);
++    LOAD_GL(TexImage2D);
++    LOAD_GL(TexSubImage2D);
++    LOAD_GL(PixelStorei);
++    LOAD_GL(CreateShader);
++    LOAD_GL(ShaderSource);
++    LOAD_GL(CompileShader);
++    LOAD_GL(GetShaderiv);
++    LOAD_GL(GetShaderInfoLog);
++    LOAD_GL(DeleteShader);
++    LOAD_GL(CreateProgram);
++    LOAD_GL(AttachShader);
++    LOAD_GL(LinkProgram);
++    LOAD_GL(GetProgramiv);
++    LOAD_GL(GetProgramInfoLog);
++    LOAD_GL(UseProgram);
++    LOAD_GL(DeleteProgram);
++    LOAD_GL(GetAttribLocation);
++    LOAD_GL(GetUniformLocation);
++    LOAD_GL(Uniform1i);
++    LOAD_GL(GenBuffers);
++    LOAD_GL(DeleteBuffers);
++    LOAD_GL(BindBuffer);
++    LOAD_GL(BufferData);
++    LOAD_GL(VertexAttribPointer);
++    LOAD_GL(EnableVertexAttribArray);
++    LOAD_GL(DisableVertexAttribArray);
++    LOAD_GL(DrawArrays);
++    LOAD_GL(GetString);
++    LOAD_GL(GetError);
++#undef LOAD_GL
++    return missing == 0;
++}
+ 
+-/* ------------------------------------------------------------------------- */
+ 
+ static byte *vid_surfcache;
+ static int vid_surfcachesize;
+ static int VID_highhunkmark;
++static qboolean vid_palette_ready;
+ 
+ unsigned short d_8to16table[256];
+ unsigned d_8to24table[256];
+ viddef_t vid; /* global video state */
+ 
++static const char *k_vs =
++    "attribute vec2 a_pos;\n"
++    "attribute vec2 a_uv;\n"
++    "varying vec2 v_uv;\n"
++    "void main() {\n"
++    "    gl_Position = vec4(a_pos, 0.0, 1.0);\n"
++    "    v_uv = a_uv;\n"
++    "}\n";
++
++static const char *k_fs =
++    "precision mediump float;\n"
++    "varying vec2 v_uv;\n"
++    "uniform sampler2D u_tex;\n"
++    "void main() {\n"
++    "    gl_FragColor = texture2D(u_tex, v_uv);\n"
++    "}\n";
++
++static void
++Roku_GL_Log(const char *fmt, ...)
++{
++    va_list ap;
++    fprintf(stderr, "[roku-gl] ");
++    va_start(ap, fmt);
++    vfprintf(stderr, fmt, ap);
++    va_end(ap);
++    fputc('\n', stderr);
++    fflush(stderr);
++}
++
++static unsigned int
++compile_shader(unsigned int type, const char *src)
++{
++    unsigned int sh;
++    int ok = 0;
++    char logbuf[512];
++
++    logbuf[0] = 0;
++    sh = gles.CreateShader(type);
++    if (!sh)
++        return 0;
++    gles.ShaderSource(sh, 1, &src, NULL);
++    gles.CompileShader(sh);
++    gles.GetShaderiv(sh, RGL_COMPILE_STATUS, &ok);
++    if (!ok) {
++        int len = 0;
++        gles.GetShaderInfoLog(sh, sizeof(logbuf), &len, logbuf);
++        Roku_GL_Log("shader compile failed: %s", logbuf);
++        gles.DeleteShader(sh);
++        return 0;
++    }
++    return sh;
++}
++
++static unsigned int
++link_program(const char *vs_src, const char *fs_src)
++{
++    unsigned int vs, fs, prog;
++    int ok = 0;
++    char logbuf[512];
++
++    vs = compile_shader(RGL_VERTEX_SHADER, vs_src);
++    fs = compile_shader(RGL_FRAGMENT_SHADER, fs_src);
++    if (!vs || !fs) {
++        if (vs) gles.DeleteShader(vs);
++        if (fs) gles.DeleteShader(fs);
++        return 0;
++    }
++    prog = gles.CreateProgram();
++    if (!prog) {
++        gles.DeleteShader(vs);
++        gles.DeleteShader(fs);
++        return 0;
++    }
++    gles.AttachShader(prog, vs);
++    gles.AttachShader(prog, fs);
++    gles.LinkProgram(prog);
++    gles.GetProgramiv(prog, RGL_LINK_STATUS, &ok);
++    gles.DeleteShader(vs);
++    gles.DeleteShader(fs);
++    if (!ok) {
++        int len = 0;
++        gles.GetProgramInfoLog(prog, sizeof(logbuf), &len, logbuf);
++        Roku_GL_Log("program link failed: %s", logbuf);
++        gles.DeleteProgram(prog);
++        return 0;
++    }
++    return prog;
++}
++
++static void
++Roku_GL_DestroyObjects(void)
++{
++    if (!gles.ready)
++        return;
++    if (gles.tex) {
++        gles.DeleteTextures(1, &gles.tex);
++        gles.tex = 0;
++    }
++    if (gles.vbo) {
++        gles.DeleteBuffers(1, &gles.vbo);
++        gles.vbo = 0;
++    }
++    if (gles.prog) {
++        gles.DeleteProgram(gles.prog);
++        gles.prog = 0;
++    }
++    gles.ready = 0;
++}
++
++static int
++Roku_GL_Init(void)
++{
++    static const float quad[16] = {
++        /* x,    y,   u, v  (top row of vid.buffer -> v=0) */
++        -1.0f,  1.0f, 0.0f, 0.0f,
++        -1.0f, -1.0f, 0.0f, 1.0f,
++         1.0f,  1.0f, 1.0f, 0.0f,
++         1.0f, -1.0f, 1.0f, 1.0f
++    };
++
++    gles.prog = 0;
++    gles.tex = 0;
++    gles.vbo = 0;
++    gles.tex_w = gles.tex_h = 0;
++    if (!load_gl_functions())
++        return 0;
++
++    if (gles.GetString) {
++        const unsigned char *ven = gles.GetString(RGL_VENDOR);
++        const unsigned char *ren = gles.GetString(RGL_RENDERER);
++        const unsigned char *ver = gles.GetString(RGL_VERSION);
++        Roku_GL_Log("GL vendor=%s renderer=%s version=%s",
++                    ven ? (const char *)ven : "?",
++                    ren ? (const char *)ren : "?",
++                    ver ? (const char *)ver : "?");
++    }
++
++    gles.prog = link_program(k_vs, k_fs);
++    if (!gles.prog)
++        return 0;
++
++    gles.a_pos = gles.GetAttribLocation(gles.prog, "a_pos");
++    gles.a_uv = gles.GetAttribLocation(gles.prog, "a_uv");
++    gles.u_tex = gles.GetUniformLocation(gles.prog, "u_tex");
++    if (gles.a_pos < 0 || gles.a_uv < 0 || gles.u_tex < 0) {
++        Roku_GL_Log("failed to bind shader attributes/uniforms (%d,%d,%d)",
++                    gles.a_pos, gles.a_uv, gles.u_tex);
++        Roku_GL_DestroyObjects();
++        return 0;
++    }
++
++    gles.GenBuffers(1, &gles.vbo);
++    gles.BindBuffer(RGL_ARRAY_BUFFER, gles.vbo);
++    gles.BufferData(RGL_ARRAY_BUFFER, sizeof(quad), quad, RGL_STATIC_DRAW);
++
++    gles.GenTextures(1, &gles.tex);
++    gles.ActiveTexture(RGL_TEXTURE0);
++    gles.BindTexture(RGL_TEXTURE_2D, gles.tex);
++    gles.TexParameteri(RGL_TEXTURE_2D, RGL_TEXTURE_MIN_FILTER, RGL_NEAREST);
++    gles.TexParameteri(RGL_TEXTURE_2D, RGL_TEXTURE_MAG_FILTER, RGL_NEAREST);
++    gles.TexParameteri(RGL_TEXTURE_2D, RGL_TEXTURE_WRAP_S, RGL_CLAMP_TO_EDGE);
++    gles.TexParameteri(RGL_TEXTURE_2D, RGL_TEXTURE_WRAP_T, RGL_CLAMP_TO_EDGE);
++    gles.PixelStorei(RGL_UNPACK_ALIGNMENT, 1);
++
++    gles.ready = 1;
++    return 1;
++}
++
++static int
++Roku_EnsureRGBABuffer(int width, int height)
++{
++    size_t need = (size_t)width * (size_t)height * 4u;
++    if (need > gles.rgba_cap || !gles.rgba) {
++        unsigned char *p = (unsigned char *)realloc(gles.rgba, need);
++        if (!p)
++            return 0;
++        gles.rgba = p;
++        gles.rgba_cap = need;
++    }
++    return 1;
++}
++
++static void
++Roku_BuildPalette(void)
++{
++    int i;
++    for (i = 0; i < 256; i++) {
++        unsigned r = gles.palette[i * 3 + 0];
++        unsigned g = gles.palette[i * 3 + 1];
++        unsigned b = gles.palette[i * 3 + 2];
++        gles.pal_rgba[i * 4 + 0] = (unsigned char)r;
++        gles.pal_rgba[i * 4 + 1] = (unsigned char)g;
++        gles.pal_rgba[i * 4 + 2] = (unsigned char)b;
++        gles.pal_rgba[i * 4 + 3] = 0xff;
++        d_8to24table[i] = (unsigned)r | ((unsigned)g << 8) |
++                          ((unsigned)b << 16) | 0xff000000u;
++        d_8to16table[i] = (unsigned short)(((r >> 3) << 11) |
++                                           ((g >> 2) << 5) |
++                                           (b >> 3));
++    }
++    vid_palette_ready = true;
++}
++
++static void
++Roku_ConvertFrame(void)
++{
++    const byte *src = vid.buffer;
++    unsigned char *dst = gles.rgba;
++    int n = vid.width * vid.height;
++    int i;
++
++    if (!src || !dst)
++        return;
++    for (i = 0; i < n; i++) {
++        const unsigned char *p = &gles.pal_rgba[(unsigned)src[i] * 4u];
++        dst[0] = p[0];
++        dst[1] = p[1];
++        dst[2] = p[2];
++        dst[3] = p[3];
++        dst += 4;
++    }
++}
++
++static void
++Roku_Present(void)
++{
++    int i;
++
++    if (!gles.ready || !gles.rgba || !sdl_window)
++        return;
++    if (!vid_palette_ready)
++        Roku_BuildPalette();
++
++    gles.Viewport(0, 0, gles.win_w, gles.win_h);
++    gles.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++    gles.Clear(RGL_COLOR_BUFFER_BIT);
++
++    gles.ActiveTexture(RGL_TEXTURE0);
++    gles.BindTexture(RGL_TEXTURE_2D, gles.tex);
++    if (gles.tex_w != vid.width || gles.tex_h != vid.height) {
++        gles.TexImage2D(RGL_TEXTURE_2D, 0, RGL_RGBA, vid.width, vid.height,
++                        0, RGL_RGBA, RGL_UNSIGNED_BYTE, gles.rgba);
++        gles.tex_w = vid.width;
++        gles.tex_h = vid.height;
++    } else {
++        gles.TexSubImage2D(RGL_TEXTURE_2D, 0, 0, 0, vid.width, vid.height,
++                           RGL_RGBA, RGL_UNSIGNED_BYTE, gles.rgba);
++    }
++
++    gles.UseProgram(gles.prog);
++    gles.Uniform1i(gles.u_tex, 0);
++    gles.BindBuffer(RGL_ARRAY_BUFFER, gles.vbo);
++    gles.EnableVertexAttribArray((unsigned)gles.a_pos);
++    gles.VertexAttribPointer((unsigned)gles.a_pos, 2, RGL_FLOAT, RGL_FALSE,
++                             sizeof(float) * 4, (const void *)0);
++    gles.EnableVertexAttribArray((unsigned)gles.a_uv);
++    gles.VertexAttribPointer((unsigned)gles.a_uv, 2, RGL_FLOAT, RGL_FALSE,
++                             sizeof(float) * 4, (const void *)(sizeof(float) * 2));
++    gles.DrawArrays(RGL_TRIANGLE_STRIP, 0, 4);
++
++    i = (int)gles.GetError();
++    if (i) {
++        static int logged;
++        if (logged < 8) {
++            Roku_GL_Log("GL error 0x%x after draw", (unsigned)i);
++            logged++;
++        }
++    }
++
++    SDL_GL_SwapWindow(sdl_window);
++}
++
++/* ---------------------------------------------------------------------- */
++
+ void
+ VID_GetDesktopRect(vrect_t *rect)
+ {
+@@ -81,7 +554,12 @@ VID_GetDesktopRect(vrect_t *rect)
+     SDL_DisplayMode mode;
+ 
+     display = SDL_GetWindowDisplayIndex(sdl_window);
+-    SDL_GetDesktopDisplayMode(display, &mode);
++    if (display < 0)
++        display = 0;
++    if (SDL_GetDesktopDisplayMode(display, &mode) != 0) {
++        mode.w = 1024;
++        mode.h = 768;
++    }
+ 
+     rect->x = 0;
+     rect->y = 0;
+@@ -91,18 +569,26 @@ VID_GetDesktopRect(vrect_t *rect)
+ 
+ void VID_Shutdown(void)
+ {
+-    if (renderer)
+-	SDL_DestroyRenderer(renderer);
+-    if (sdl_window)
+-	SDL_DestroyWindow(sdl_window);
+-    if (sdl_format)
+-	SDL_FreeFormat(sdl_format);
+-    if (sdl_desktop_format)
+-	SDL_FreeFormat(sdl_desktop_format);
++    Roku_GL_DestroyObjects();
++    if (gles.ctx) {
++        SDL_GL_DeleteContext(gles.ctx);
++        gles.ctx = NULL;
++    }
++    if (sdl_window) {
++        SDL_DestroyWindow(sdl_window);
++        sdl_window = NULL;
++    }
++    if (gles.rgba) {
++        free(gles.rgba);
++        gles.rgba = NULL;
++        gles.rgba_cap = 0;
++    }
++    if (sdl_desktop_format) {
++        SDL_FreeFormat(sdl_desktop_format);
++        sdl_desktop_format = NULL;
++    }
+ }
+ 
+-static qboolean palette_changed;
+-
+ void
+ VID_ShiftPalette(const byte *palette)
+ {
+@@ -143,7 +629,6 @@ VID_CheckAdequateMem(int width, int height)
+     return true;
+ }
+ 
+-
+ /*
+ ================
+ VID_AllocBuffers
+@@ -180,7 +665,7 @@ VID_AllocBuffers(int width, int height)
+     vid_surfcache = (byte *)d_pzbuffer + width * height * sizeof(*d_pzbuffer);
+     r_warpbuffer = Hunk_HighAllocName(width * height, "warpbuf");
+ 
+-    // In-memory buffer which we upload via SDL texture
++    /* In-memory paletted buffer, expanded to RGBA and uploaded by VID_Update */
+     vid.buffer = vid.conbuffer = vid.direct = Hunk_HighAllocName(width * height, "vidbuf");
+     vid.rowbytes = vid.conrowbytes = width;
+ 
+@@ -201,7 +686,7 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
+ {
+     Uint32 flags;
+     qboolean mouse_grab;
+-    const qvidformat_t *format;
++    const byte *p;
+ 
+     /* FIXME - hack to reset mouse grabs */
+     mouse_grab = _windowed_mouse.value;
+@@ -210,19 +695,28 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
+ 	_windowed_mouse.callback(&_windowed_mouse);
+     }
+ 
+-    flags = SDL_WINDOW_SHOWN;
++    if (gles.ctx) {
++        Roku_GL_DestroyObjects();
++        SDL_GL_DeleteContext(gles.ctx);
++        gles.ctx = NULL;
++    }
++    if (sdl_window) {
++	SDL_DestroyWindow(sdl_window);
++        sdl_window = NULL;
++    }
++
++    flags = SDL_WINDOW_SHOWN | SDL_WINDOW_OPENGL;
+     if (mode != &vid_windowed_mode)
+ 	flags |= SDL_WINDOW_FULLSCREEN;
+ 
+-    if (renderer)
+-	SDL_DestroyRenderer(renderer);
+-    if (sdl_window)
+-	SDL_DestroyWindow(sdl_window);
+-    if (sdl_format)
+-	SDL_FreeFormat(sdl_format);
+-
+-    format = (const qvidformat_t *)mode->driverdata;
+-    sdl_format = SDL_AllocFormat(format->format);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
++    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
++    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
++    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
++    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
++    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+ 
+     sdl_window = SDL_CreateWindow("TyrQuake",
+ 				  SDL_WINDOWPOS_UNDEFINED,
+@@ -231,38 +725,37 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
+     if (!sdl_window)
+ 	Sys_Error("%s: Unable to create window: %s", __func__, SDL_GetError());
+ 
+-    flags = vid_vsync.value ? SDL_RENDERER_PRESENTVSYNC : 0;
+-    renderer = SDL_CreateRenderer(sdl_window, -1, flags);
+-    if (!renderer && flags)
+-        renderer = SDL_CreateRenderer(sdl_window, -1, 0);
+-    if (!renderer)
+-	Sys_Error("%s: Unable to create renderer: %s", __func__, SDL_GetError());
+-
+-    /* Update vsync availability info based on renderer returned */
+-    if (flags & SDL_RENDERER_PRESENTVSYNC) {
+-        SDL_RendererInfo renderer_info;
+-        SDL_GetRendererInfo(renderer, &renderer_info);
+-        vsync_available = !!(renderer_info.flags & SDL_RENDERER_PRESENTVSYNC);
++    gles.ctx = SDL_GL_CreateContext(sdl_window);
++    if (!gles.ctx)
++	Sys_Error("%s: Unable to create GLES2 context: %s", __func__, SDL_GetError());
++    if (SDL_GL_MakeCurrent(sdl_window, gles.ctx) != 0)
++        Sys_Error("%s: SDL_GL_MakeCurrent failed: %s", __func__, SDL_GetError());
++    SDL_GL_SetSwapInterval(0);
++
++    if (!Roku_GL_Init())
++        Sys_Error("%s: failed to initialise GLES2 presenter", __func__);
++
++    {
++        int ww = 0, wh = 0;
++        SDL_GetWindowSize(sdl_window, &ww, &wh);
++        if (ww <= 0 || wh <= 0) {
++            ww = mode->width;
++            wh = mode->height;
++        }
++        gles.win_w = ww;
++        gles.win_h = wh;
++        Roku_GL_Log("window logical=%dx%d render_scale=%d", ww, wh,
++                    mode->resolution.scale);
+     }
+ 
+-    texture = SDL_CreateTexture(renderer,
+-				format->format,
+-				SDL_TEXTUREACCESS_STREAMING,
+-				mode->width, mode->height);
+-    if (!texture)
+-	Sys_Error("%s: Unable to create texture: %s", __func__, SDL_GetError());
+-
+-    VID_SDL_SetIcon();
+-    //VID_InitGamma(palette);
+-    VID_SetPalette(palette);
+-    VID_InitColormap(palette);
+-
+     VID_Mode_SetupViddef(mode, &vid);
+ 
+     vid.numpages = 1;
+     vid.aspect = 1;//((float)vid.height / (float)vid.width) * (320.0 / 240.0);
+ 
+     VID_AllocBuffers(vid.width, vid.height);
++    if (!Roku_EnsureRGBABuffer(vid.width, vid.height))
++        Sys_Error("%s: out of memory allocating RGBA buffer", __func__);
+ 
+     D_InitCaches(vid_surfcache, vid_surfcachesize);
+ 
+@@ -273,6 +766,12 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
+     SCR_CheckResize();
+     Con_CheckResize();
+ 
++    VID_SDL_SetIcon();
++
++    p = palette;
++    VID_SetPalette(p);
++    VID_InitColormap(p);
++
+     /* FIXME - hack to reset mouse grabs */
+     if (mouse_grab) {
+ 	_windowed_mouse.value = 1;
+@@ -293,33 +792,8 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
+ void
+ VID_SetPalette(const byte *palette)
+ {
+-    unsigned i, r, g, b;
+-
+-    switch (SDL_PIXELTYPE(sdl_format->format)) {
+-    case SDL_PIXELTYPE_PACKED32:
+-	for (i = 0; i < 256; i++) {
+-	    r = palette[0];
+-	    g = palette[1];
+-	    b = palette[2];
+-	    palette += 3;
+-	    d_8to24table[i] = SDL_MapRGB(sdl_format, r, g, b);
+-	}
+-	break;
+-    case SDL_PIXELTYPE_PACKED16:
+-	for (i = 0; i < 256; i++) {
+-	    r = palette[0];
+-	    g = palette[1];
+-	    b = palette[2];
+-	    palette += 3;
+-	    d_8to16table[i] = SDL_MapRGB(sdl_format, r, g, b);
+-	}
+-	break;
+-    default:
+-	Sys_Error("%s: unsupported pixel format (%s)", __func__,
+-		  SDL_GetPixelFormatName(sdl_format->format));
+-    }
+-
+-    palette_changed = true;
++    memcpy(gles.palette, palette, sizeof(gles.palette));
++    Roku_BuildPalette();
+ }
+ 
+ void
+@@ -388,168 +862,70 @@ VID_Init(const byte *palette)
+ 
+     VID_SetMode(mode, palette);
+ 
+-#ifdef _WIN32
+-    if (hwnd_dialog) {
+-        DestroyWindow(hwnd_dialog);
+-        hwnd_dialog = NULL;
+-    }
+-#endif
+-
+     vid_menudrawfn = VID_MenuDraw;
+     vid_menukeyfn = VID_MenuKey;
+ 
+-    /* Assume vsync is available, we will set false if enable fails */
+-    vsync_available = true;
+-}
+-
+-static void
+-VID_SDL_BlitRect(int x, int y, int width, int height)
+-{
+-    const float hscale = (float)vid.output.width / (float)vid.width;
+-    const float vscale = (float)vid.output.height / (float)vid.height;
+-
+-    SDL_Rect src_rect = { x, y, width, height };
+-    SDL_Rect dst_rect = { x * hscale, y * vscale, width * hscale, height * vscale };
+-    int err = SDL_RenderCopy(renderer, texture, &src_rect, &dst_rect);
+-    if (err)
+-	Sys_Error("%s: unable to render texture (%s)", __func__, SDL_GetError());
+-    SDL_RenderPresent(renderer);
++    /* Roku offscreen swap has no client-side vsync control */
++    vsync_available = false;
++    adaptive_vsync_available = false;
+ }
+ 
+ void
+ VID_Update(vrect_t *rects)
+ {
+-    int i;
+-    vrect_t *prect;
+-    vrect_t rect;
+-    vrect_t fullrect;
+-    byte *src;
+-    void *dst;
+-    Uint32 *dst32;
+-    Uint16 *dst16;
+-    int pitch;
+-    int height;
+-    int err;
+-
+-    /*
+-     * If the palette changed, refresh the whole screen
+-     */
+-    if (palette_changed) {
+-        palette_changed = false;
+-        fullrect.x = 0;
+-        fullrect.y = 0;
+-        fullrect.width = vid_currentmode->width;
+-        fullrect.height = vid_currentmode->height;
+-        fullrect.pnext = NULL;
+-        rects = &fullrect;
+-    }
++    (void)rects;
+ 
+-    SDL_Rect lock_rect = { 0, 0, vid_currentmode->width, vid_currentmode->height };
+-    err = SDL_LockTexture(texture, &lock_rect, (void **)&dst, &pitch);
+-    if (err)
+-        Sys_Error("%s: unable to lock texture (%s)",
+-                  __func__, SDL_GetError());
++    if (!gles.ready)
++        return;
++    if (!Roku_EnsureRGBABuffer(vid.width, vid.height))
++        Sys_Error("%s: out of memory allocating RGBA buffer", __func__);
+ 
+-    for (prect = rects; prect; prect = prect->pnext) {
+-        rect = *prect;
+-        if (rect.x >= lock_rect.w)
+-            continue;
+-        if (rect.y >= lock_rect.h)
+-            continue;
+-        if (rect.x + rect.width > lock_rect.w)
+-            rect.width = lock_rect.w - rect.x;
+-        if (rect.y + rect.height > lock_rect.h)
+-            rect.height = lock_rect.h - rect.y;
+-
+-        src = vid.buffer + rect.y * vid.width + rect.x;
+-        height = rect.height;
+-        switch (SDL_PIXELTYPE(sdl_format->format)) {
+-            case SDL_PIXELTYPE_PACKED32:
+-                dst32 = dst;
+-                while (height--) {
+-                    for (i = 0; i < rect.width; i++)
+-                        dst32[i] = d_8to24table[src[i]];
+-                    dst32 += pitch / sizeof(*dst32);
+-                    src += vid.width;
+-                }
+-                break;
+-            case SDL_PIXELTYPE_PACKED16:
+-                dst16 = dst;
+-                while (height--) {
+-                    for (i = 0; i < rect.width; i++)
+-                        dst16[i] = d_8to16table[src[i]];
+-                    dst16 += pitch / sizeof(*dst16);
+-                    src += vid.width;
+-                }
+-                break;
+-            default:
+-                Sys_Error("%s: unsupported pixel format (%s)", __func__, SDL_GetPixelFormatName(sdl_format->format));
+-        }
+-    }
+-    SDL_UnlockTexture(texture);
+-    VID_SDL_BlitRect(0, 0, vid.width, vid.height);
++    Roku_ConvertFrame();
++    Roku_Present();
+ }
+ 
+ void
+ D_BeginDirectRect(int x, int y, const byte *pbitmap, int width, int height)
+ {
+-    int err, i;
+-    const byte *src;
+-    unsigned *dst;
+-    int pitch;
+-    SDL_Rect subrect;
+-
+-    if (!texture || !renderer)
+-	return;
+-
+-    subrect.x = (x < 0) ? vid.width + x - 1 : x;
+-    subrect.y = y;
+-    subrect.w = width;
+-    subrect.h = height;
+-
+-    err = SDL_LockTexture(texture, &subrect, (void **)&dst, &pitch);
+-    if (err)
+-	Sys_Error("%s: unable to lock texture (%s)", __func__, SDL_GetError());
+-    src = pbitmap;
+-    while (height--) {
+-	for (i = 0; i < width; i++)
+-	    dst[i] = d_8to24table[src[i]];
+-	dst += pitch / sizeof(*dst);
+-	src += width;
++    int i, j;
++
++    if (!gles.ready || !pbitmap || width <= 0 || height <= 0)
++        return;
++    if (!vid_palette_ready)
++        Roku_BuildPalette();
++    if (!Roku_EnsureRGBABuffer(vid.width, vid.height))
++        return;
++
++    if (x < 0)
++        x = vid.width + x;
++    for (j = 0; j < height; j++) {
++        int yy = y + j;
++        if (yy < 0 || yy >= vid.height)
++            continue;
++        for (i = 0; i < width; i++) {
++            int xx = x + i;
++            const unsigned char *p;
++            unsigned char *dst;
++            if (xx < 0 || xx >= vid.width)
++                continue;
++            p = &gles.pal_rgba[(unsigned)pbitmap[j * width + i] * 4u];
++            dst = &gles.rgba[((size_t)yy * (size_t)vid.width + (size_t)xx) * 4u];
++            dst[0] = p[0];
++            dst[1] = p[1];
++            dst[2] = p[2];
++            dst[3] = p[3];
++        }
+     }
+-    SDL_UnlockTexture(texture);
+-    VID_SDL_BlitRect(x, y, width, height);
++    Roku_Present();
+ }
+ 
+ void
+ D_EndDirectRect(int x, int y, int width, int height)
+ {
+-    int err, i;
+-    byte *src;
+-    unsigned *dst;
+-    int pitch;
+-    SDL_Rect subrect;
+-
+-    if (!texture || !renderer)
+-	return;
+-
+-    subrect.x = (x < 0) ? vid.width + x - 1 : x;
+-    subrect.y = y;
+-    subrect.w = width;
+-    subrect.h = height;
+-
+-    err = SDL_LockTexture(texture, &subrect, (void **)&dst, &pitch);
+-    if (err)
+-	Sys_Error("%s: unable to lock texture (%s)", __func__, SDL_GetError());
+-    src = vid.buffer + y * vid.width + subrect.x;
+-    while (height--) {
+-	for (i = 0; i < width; i++)
+-	    dst[i] = d_8to24table[src[i]];
+-	dst += pitch / sizeof(*dst);
+-	src += vid.width;
+-    }
+-    SDL_UnlockTexture(texture);
+-    VID_SDL_BlitRect(x, y, width, height);
++    (void)x;
++    (void)y;
++    (void)width;
++    (void)height;
+ }
+ 
+ void
+diff --git a/common/zone.c b/common/zone.c
+index 4ef4770..c43104a 100644
+--- a/common/zone.c
++++ b/common/zone.c
+@@ -1275,8 +1275,8 @@ Memory_GetSize(void)
+     if (parm && com_argc > parm + 1)
+ 	return (size_t)atoi(com_argv[parm + 1]) << 10;
+ 
+-    /* Default memory is now 256MB */
+-    return (size_t)256 << 20;
++    /* Roku H536X has 432MB total; 64MB is plenty for Quake */
++    return (size_t)64 << 20;
+ }
+ 
+ void

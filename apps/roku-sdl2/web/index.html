@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#070b16">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Miragem Controle</title>
+<style>
+  :root{
+    --bg:#070b16; --panel:rgba(18,26,46,.86); --line:rgba(120,160,255,.18);
+    --txt:#eaf1ff; --dim:#8fa3c8; --cyan:#35e6ff; --mag:#ff4fd8; --green:#45ffa6;
+    --red:#ff5670; --amber:#ffcc55; --blue:#5b8cff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;}
+  body{height:100dvh;display:flex;flex-direction:column;
+    background:radial-gradient(1200px 600px at 12% -10%,rgba(53,230,255,.16),transparent 60%),
+               radial-gradient(900px 500px at 110% 10%,rgba(255,79,216,.14),transparent 55%),
+               linear-gradient(180deg,#070b16,#0a1020 60%,#070b16);}
+  header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:8px 12px;
+    padding-top:max(8px,env(safe-area-inset-top));
+    background:linear-gradient(180deg,rgba(10,16,32,.95),rgba(10,16,32,.72));
+    border-bottom:1px solid var(--line);backdrop-filter:blur(10px);z-index:10;}
+  .brand{font-weight:800;letter-spacing:.14em;font-size:13px;white-space:nowrap;
+    background:linear-gradient(90deg,var(--cyan),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .brand small{display:block;font-weight:600;letter-spacing:.22em;font-size:8px;color:var(--dim);-webkit-text-fill-color:var(--dim);}
+  nav{display:flex;gap:4px;margin-left:6px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:3px;}
+  nav a{color:var(--dim);text-decoration:none;font-size:12px;font-weight:700;padding:6px 10px;border-radius:9px;letter-spacing:.02em;}
+  nav a.active{color:#061018;background:linear-gradient(135deg,var(--cyan),#7fe9ff);box-shadow:0 0 16px rgba(53,230,255,.35);}
+  .spacer{flex:1;}
+  .conn{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;padding:6px 9px;border-radius:999px;
+    border:1px solid var(--line);background:rgba(255,255,255,.04);white-space:nowrap;}
+  .conn i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber);display:inline-block;}
+  .conn.on i{background:var(--green);box-shadow:0 0 10px var(--green);}
+  .conn.off i{background:var(--red);box-shadow:0 0 8px var(--red);}
+  .conn em{font-style:normal;color:var(--cyan);font-size:10px;min-width:0;}
+  .view{flex:1 1 auto;min-height:0;position:relative;display:none;}
+  .view.active{display:flex;}
+  /* ---------- PAD ---------- */
+  #padView{width:100%;}
+  .zone{position:relative;flex:1 1 50%;min-width:0;height:100%;}
+  .zone.right::before{content:"";position:absolute;left:0;top:10%;bottom:10%;width:1px;
+    background:linear-gradient(180deg,transparent,rgba(120,160,255,.12),transparent);}
+  .stick{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(80,120,210,.20),rgba(12,19,36,.78) 62%);
+    border:1px solid rgba(120,160,255,.28);box-shadow:inset 0 0 30px rgba(0,0,0,.55),0 8px 24px rgba(0,0,0,.35);touch-action:none;z-index:2;}
+  .stick .ring{position:absolute;inset:16%;border-radius:50%;border:1px dashed rgba(120,160,255,.22);pointer-events:none;}
+  .stick .knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border-radius:50%;
+    background:radial-gradient(circle at 32% 28%,#bff8ff,#35e6ff 42%,#1a7fb8 100%);
+    box-shadow:0 0 22px rgba(53,230,255,.55),inset 0 -4px 8px rgba(0,0,0,.35);pointer-events:none;transition:transform .04s linear;}
+  .stick .lbl{position:absolute;left:0;right:0;bottom:-19px;text-align:center;font-size:10px;letter-spacing:.18em;color:var(--dim);font-weight:800;pointer-events:none;}
+  #stickL{left:max(16px,5vw);bottom:max(38px,7vh);width:clamp(128px,24vh,190px);height:clamp(128px,24vh,190px);}
+  #stickR{left:6%;bottom:max(38px,7vh);width:clamp(112px,20vh,160px);height:clamp(112px,20vh,160px);
+    background:radial-gradient(circle at 35% 30%,rgba(210,90,200,.16),rgba(12,19,36,.78) 62%);border-color:rgba(255,120,225,.26);}
+  #stickR .knob{background:radial-gradient(circle at 32% 28%,#ffd6f6,#ff4fd8 45%,#a8298b 100%);box-shadow:0 0 22px rgba(255,79,216,.5),inset 0 -4px 8px rgba(0,0,0,.35);}
+  .shoulders{position:absolute;left:0;right:0;top:8px;display:flex;justify-content:space-between;padding:0 10px;gap:6px;pointer-events:none;z-index:4;}
+  .shoulders .pair{display:flex;gap:6px;pointer-events:auto;}
+  .meta{position:absolute;left:50%;top:52px;transform:translateX(-50%);display:flex;gap:6px;z-index:4;}
+  .pill-btn{appearance:none;border:1px solid var(--line);border-radius:10px;color:var(--txt);
+    background:linear-gradient(180deg,rgba(36,50,86,.92),rgba(18,26,46,.92));font-weight:800;font-size:11px;letter-spacing:.08em;
+    padding:8px 10px;min-width:42px;box-shadow:0 3px 0 rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);touch-action:none;}
+  .pill-btn.trig{color:var(--cyan);border-color:rgba(53,230,255,.35);}
+  .pill-btn.active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35);background:linear-gradient(180deg,#35e6ff,#1a9ec2);color:#041018;border-color:#9df4ff;}
+  .pill-btn.back{color:var(--amber);border-color:rgba(255,204,85,.3);}
+  .abxy{position:absolute;right:5%;bottom:6%;width:clamp(146px,27vh,206px);height:clamp(146px,27vh,206px);z-index:3;}
+  .ab{position:absolute;width:38%;height:38%;border-radius:50%;appearance:none;color:#fff;font-weight:900;font-size:clamp(15px,3.1vh,22px);
+    border:1px solid rgba(255,255,255,.18);box-shadow:0 5px 0 rgba(0,0,0,.38),inset 0 2px 0 rgba(255,255,255,.18),0 8px 20px rgba(0,0,0,.3);
+    touch-action:none;padding:0;}
+  .ab.active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.38),0 0 24px rgba(255,255,255,.28);filter:brightness(1.22);}
+  .ab.a{left:31%;bottom:0;background:linear-gradient(160deg,#57ffb0,#0f9f62);color:#04170e;}
+  .ab.b{right:0;top:31%;background:linear-gradient(160deg,#ff9a7a,#d53d55);}
+  .ab.x{left:0;top:31%;background:linear-gradient(160deg,#8fb4ff,#2f5fd8);}
+  .ab.y{left:31%;top:0;background:linear-gradient(160deg,#ffe07a,#d59a1c);color:#221500;}
+  .hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:10px;color:var(--dim);letter-spacing:.12em;white-space:nowrap;}
+  /* ---------- SLICE ---------- */
+  #sliceView{flex-direction:column;padding:10px 12px 12px;gap:10px;align-items:stretch;}
+  .slice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--dim);}
+  .slice-head b{color:var(--cyan);font-weight:700;}
+  .slice-area{position:relative;flex:1 1 auto;min-height:0;border-radius:22px;overflow:hidden;touch-action:none;
+    border:1px solid rgba(120,160,255,.3);
+    background:
+      radial-gradient(600px 300px at 20% 10%,rgba(53,230,255,.14),transparent 60%),
+      radial-gradient(600px 300px at 90% 90%,rgba(255,79,216,.16),transparent 60%),
+      repeating-linear-gradient(0deg,rgba(120,160,255,.06) 0 1px,transparent 1px 42px),
+      repeating-linear-gradient(90deg,rgba(120,160,255,.06) 0 1px,transparent 1px 42px),
+      linear-gradient(160deg,rgba(16,26,50,.92),rgba(9,14,28,.95));
+    box-shadow:inset 0 0 60px rgba(0,0,0,.5);}
+  .slice-area::after{content:"Deslize o dedo para cortar";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+    text-align:center;color:rgba(170,195,235,.35);font-size:14px;font-weight:700;letter-spacing:.04em;pointer-events:none;}
+  .slice-area.touching::after{opacity:0;}
+  .dot{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;pointer-events:none;opacity:0;
+    border:2px solid rgba(255,255,255,.9);background:radial-gradient(circle,rgba(53,230,255,.55),rgba(255,79,216,.22) 60%,transparent 72%);
+    box-shadow:0 0 30px rgba(53,230,255,.7),0 0 60px rgba(255,79,216,.35);transition:opacity .08s;}
+  .dot.on{opacity:1;}
+  .slice-foot{display:flex;align-items:center;gap:10px;flex:0 0 auto;}
+  .slice-foot .coords{flex:1;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;}
+  .slice-foot .coords b{color:var(--txt);}
+  .big-back{appearance:none;border:1px solid rgba(255,204,85,.35);border-radius:14px;background:linear-gradient(180deg,rgba(58,46,18,.9),rgba(30,24,10,.92));
+    color:var(--amber);font-weight:800;font-size:13px;letter-spacing:.08em;padding:12px 18px;box-shadow:0 4px 0 rgba(0,0,0,.35);touch-action:none;}
+  .big-back.active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35);filter:brightness(1.2);}
+  /* portrait tweaks */
+  @media (orientation:portrait){
+    #stickL{left:5%;bottom:max(48px,9vh);width:clamp(120px,30vw,170px);height:clamp(120px,30vw,170px);}
+    .zone.left{z-index:3;flex:0 0 50%;pointer-events:none;}
+    .zone.left .stick{pointer-events:auto;}
+    .zone.right{position:absolute;inset:0;width:100%;height:100%;}
+    .zone.right::before{display:none;}
+    #stickR{left:50%;top:46%;bottom:auto;transform:translate(-50%,-50%);width:clamp(112px,26vw,150px);height:clamp(112px,26vw,150px);}
+    .abxy{right:5%;bottom:max(38px,7vh);width:clamp(140px,34vw,190px);height:clamp(140px,34vw,190px);}
+    .hint{display:none;}
+  }
+  @media (max-height:330px){
+    #stickL{bottom:26px;} #stickR{bottom:26px;} .hint{display:none;}
+    .stick .lbl{bottom:-15px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MIRAGEM<small>CONTROLE WI-FI</small></div>
+  <nav>
+    <a id="tabPad" href="/pad">Gamepad</a>
+    <a id="tabSlice" href="/slice">Cortar</a>
+  </nav>
+  <div class="spacer"></div>
+  <div id="conn" class="conn"><i></i><span id="connText">Conectando…</span><em id="lat"></em></div>
+</header>
+
+<main id="padView" class="view">
+  <section class="zone left">
+    <div id="stickL" class="stick"><div class="ring"></div><div id="knobL" class="knob"></div><span class="lbl">MOVER</span></div>
+    <div class="hint">W A S D · mover o personagem</div>
+  </section>
+  <section class="zone right">
+    <div class="shoulders">
+      <div class="pair">
+        <button class="pill-btn" data-bit="4">LB</button>
+        <button class="pill-btn trig" data-bit="8">LT</button>
+      </div>
+      <div class="pair">
+        <button class="pill-btn trig" data-bit="9">RT</button>
+        <button class="pill-btn" data-bit="5">RB</button>
+      </div>
+    </div>
+    <div class="meta">
+      <button class="pill-btn" data-bit="7">SELECT</button>
+      <button class="pill-btn" data-bit="6">START</button>
+      <button class="pill-btn back" id="backPad">BACK</button>
+    </div>
+    <div id="stickR" class="stick"><div class="ring"></div><div id="knobR" class="knob"></div><span class="lbl">OLHAR</span></div>
+    <div class="abxy">
+      <button class="ab y" data-bit="3">Y</button>
+      <button class="ab x" data-bit="2">X</button>
+      <button class="ab b" data-bit="1">B</button>
+      <button class="ab a" data-bit="0">A</button>
+    </div>
+  </section>
+</main>
+
+<main id="sliceView" class="view">
+  <div class="slice-head">
+    <span>Toque e arraste com o dedo — igual à tela da TV</span>
+    <b id="sliceMode">absoluto 0..1</b>
+  </div>
+  <div id="sliceArea" class="slice-area"><div id="dot" class="dot"></div></div>
+  <div class="slice-foot">
+    <div class="coords">x <b id="cx">--</b> · y <b id="cy">--</b> · <span id="cd">solto</span></div>
+    <button class="big-back" id="backSlice">‹ VOLTAR</button>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var path = location.pathname.replace(/\/+$/,'') || '/';
+  var isSlice = (path === '/slice');
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* ---------- connection: WebSocket first, HTTP POST fallback ---------- */
+  var ws = null, wsOpen = false, seq = 0, pending = {}, lastRtt = 0;
+  var httpTimer = null, reconnectTimer = null;
+  var connEl = $('conn'), connText = $('connText'), latEl = $('lat');
+
+  function setStatus(kind){
+    connEl.classList.remove('on','off');
+    if (kind === 'ws') { connEl.classList.add('on'); connText.textContent = 'Conectado'; }
+    else if (kind === 'http') { connEl.classList.add('on'); connText.textContent = 'Conectado HTTP'; }
+    else { connEl.classList.add('off'); connText.textContent = 'Desconectado'; }
+  }
+  function setLat(ms){
+    lastRtt = ms;
+    latEl.textContent = 'RTT ' + Math.round(ms) + ' ms';
+  }
+  function wsUrl(){
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    return proto + location.host + '/ws';
+  }
+  function startHttpFallback(){
+    if (httpTimer !== null) return;
+    setStatus('http');
+    httpTimer = setInterval(function(){ if (!wsOpen) sendHttp(); }, 33);
+  }
+  function stopHttpFallback(){
+    if (httpTimer !== null) { clearInterval(httpTimer); httpTimer = null; }
+  }
+  function sendHttp(){
+    var msg = buildMessage();
+    msg.seq = ++seq;
+    var t0 = performance.now();
+    try {
+      fetch('/state', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(msg)})
+        .then(function(r){ if (r.ok) { setLat(performance.now() - t0); dirty = false; lastHeartbeat = performance.now(); } })
+        .catch(function(){ setStatus('off'); });
+    } catch(e) { setStatus('off'); }
+  }
+  function connect(){
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    try { ws = new WebSocket(wsUrl()); } catch(e) { scheduleReconnect(); return; }
+    ws.onopen = function(){
+      wsOpen = true; stopHttpFallback(); setStatus('ws');
+    };
+    ws.onmessage = function(ev){
+      try {
+        var m = JSON.parse(ev.data);
+        if (m && typeof m.ack === 'number' && pending[m.ack] !== undefined) {
+          setLat(performance.now() - pending[m.ack]);
+          var keys = Object.keys(pending);
+          if (keys.length > 60) pending = {};
+          else delete pending[m.ack];
+        }
+      } catch(e) {}
+    };
+    ws.onclose = function(){
+      var was = wsOpen; wsOpen = false;
+      setStatus('off');
+      if (!httpTimer) startHttpFallback();
+      scheduleReconnect();
+    };
+    ws.onerror = function(){ try { ws.close(); } catch(e) {} };
+  }
+  function scheduleReconnect(){
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, 1200);
+  }
+  function sendMessage(payload, expectAck){
+    if (wsOpen && ws && ws.readyState === 1) {
+      payload.seq = ++seq;
+      if (expectAck !== false) pending[seq] = performance.now();
+      try { ws.send(JSON.stringify(payload)); } catch(e) { wsOpen = false; }
+      return true;
+    }
+    return false;
+  }
+  function sendKey(k, d){
+    var msg = {t:'key', k:k, d:d?1:0};
+    if (!sendMessage(msg, false)) {
+      /* HTTP fallback for Back button */
+      try { fetch('/state', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(msg)}).catch(function(){}); } catch(e) {}
+    }
+  }
+
+  /* ---------- PAD state ---------- */
+  var lx = 0, ly = 0, rx = 0, ry = 0, buttons = 0;
+  var dirty = false, lastHeartbeat = 0;
+
+  function buildPad(){
+    return {t:'pad', lx:+lx.toFixed(3), ly:+ly.toFixed(3), rx:+rx.toFixed(3), ry:+ry.toFixed(3), b:buttons|0};
+  }
+  function buildMessage(){
+    if (isSlice) return {t:'slice', x:+sx.toFixed(4), y:+sy.toFixed(4), d:sdown?1:0};
+    return buildPad();
+  }
+
+  function bindButtons(){
+    var els = document.querySelectorAll('[data-bit]');
+    for (var i = 0; i < els.length; i++) {
+      (function(el){
+        var bit = 1 << parseInt(el.getAttribute('data-bit'), 10);
+        function on(e){ e.preventDefault(); if (el.setPointerCapture && e.pointerId !== undefined) { try { el.setPointerCapture(e.pointerId); } catch(x){} } buttons |= bit; el.classList.add('active'); dirty = true; }
+        function off(e){ e.preventDefault(); buttons &= ~bit; el.classList.remove('active'); dirty = true; }
+        el.addEventListener('pointerdown', on);
+        el.addEventListener('pointerup', off);
+        el.addEventListener('pointercancel', off);
+        el.addEventListener('lostpointercapture', off);
+        el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+      })(els[i]);
+    }
+  }
+  function bindStick(baseId, knobId, setter){
+    var base = $(baseId), knob = $(knobId);
+    if (!base) return;
+    var pid = null, cx = 720, cy = 0, rad = 1;
+    function update(e){
+      if (pid === null || e.pointerId !== pid) return;
+      var dx = e.clientX - cx, dy = e.clientY - cy;
+      var r = Math.sqrt(dx*dx + dy*dy);
+      if (r > rad) { dx = dx / r * rad; dy = dy / r * rad; r = rad; }
+      setter(dx / rad, -dy / rad);
+      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      dirty = true;
+    }
+    function end(e){
+      if (pid === null || (e.pointerId !== undefined && e.pointerId !== pid)) return;
+      pid = null; setter(0, 0); knob.style.transform = 'translate(0,0)'; dirty = true;
+    }
+    base.addEventListener('pointerdown', function(e){
+      if (pid !== null) return;
+      e.preventDefault();
+      pid = e.pointerId;
+      try { base.setPointerCapture(e.pointerId); } catch(x) {}
+      var r = base.getBoundingClientRect();
+      cx = r.left + r.width/2; cy = r.top + r.height/2; rad = Math.max(24, r.width * 0.36);
+      update(e);
+    });
+    base.addEventListener('pointermove', update);
+    base.addEventListener('pointerup', end);
+    base.addEventListener('pointercancel', end);
+    base.addEventListener('lostpointercapture', end);
+    base.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  }
+
+  /* ---------- SLICE state ---------- */
+  var sx = 0.5, sy = 0.5, sdown = false, spid = null;
+  function sliceCoords(e){
+    var area = $('sliceArea'), r = area.getBoundingClientRect();
+    var x = (e.clientX - r.left) / Math.max(1, r.width);
+    var y = (e.clientY - r.top) / Math.max(1, r.height);
+    if (x < 0) x = 0; else if (x > 1) x = 1;
+    if (y < 0) y = 0; else if (y > 1) y = 1;
+    return {x:x, y:y, r:r};
+  }
+  function sliceShow(){
+    var dot = $('dot'), area = $('sliceArea');
+    if (!area) return;
+    var r = area.getBoundingClientRect();
+    dot.style.transform = 'translate(' + (sx * r.width) + 'px,' + (sy * r.height) + 'px)';
+    $('cx').textContent = sx.toFixed(3);
+    $('cy').textContent = sy.toFixed(3);
+    $('cd').textContent = sdown ? 'cortando' : 'solto';
+    dot.classList.toggle('on', sdown);
+    area.classList.toggle('touching', sdown);
+  }
+  function bindSlice(){
+    var area = $('sliceArea');
+    if (!area) return;
+    area.addEventListener('pointerdown', function(e){
+      if (spid !== null) return;
+      e.preventDefault(); spid = e.pointerId;
+      try { area.setPointerCapture(e.pointerId); } catch(x) {}
+      var c = sliceCoords(e); sx = c.x; sy = c.y; sdown = true; dirty = true; sliceShow();
+    });
+    area.addEventListener('pointermove', function(e){
+      if (spid === null || e.pointerId !== spid) return;
+      e.preventDefault();
+      var c = sliceCoords(e); sx = c.x; sy = c.y; dirty = true; sliceShow();
+    });
+    function end(e){
+      if (spid === null || (e.pointerId !== undefined && e.pointerId !== spid)) return;
+      spid = null; sdown = false; dirty = true; sliceShow();
+    }
+    area.addEventListener('pointerup', end);
+    area.addEventListener('pointercancel', end);
+    area.addEventListener('lostpointercapture', end);
+    area.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+    window.addEventListener('resize', sliceShow);
+  }
+  function bindBack(id){
+    var el = $(id);
+    if (!el) return;
+    function down(e){ e.preventDefault(); el.classList.add('active'); sendKey('esc', 1); }
+    function up(e){ e.preventDefault(); el.classList.remove('active'); sendKey('esc', 0); }
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerleave', function(e){ if (el.classList.contains('active')) up(e); });
+    el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  }
+
+  /* ---------- send loop (60 Hz when active, heartbeat when idle) ---------- */
+  function tick(){
+    var now = performance.now();
+    if (!isSlice) {
+      var active = Math.abs(lx) > 0.01 || Math.abs(ly) > 0.01 || Math.abs(rx) > 0.01 || Math.abs(ry) > 0.01 || buttons !== 0;
+      if (dirty || active || now - lastHeartbeat > 400) {
+        if (sendMessage(buildPad(), true)) { dirty = false; lastHeartbeat = now; }
+      }
+    } else {
+      if (dirty || sdown || now - lastHeartbeat > 400) {
+        if (sendMessage(buildMessage(), true)) { dirty = false; lastHeartbeat = now; }
+      }
+    }
+  }
+
+  /* ---------- init ---------- */
+  var padView = $('padView'), sliceView = $('sliceView');
+  if (isSlice) {
+    padView.classList.remove('active'); sliceView.classList.add('active');
+    $('tabSlice').classList.add('active');
+    document.title = 'Miragem Cortar';
+    bindSlice(); bindBack('backSlice');
+    sliceShow();
+  } else {
+    sliceView.classList.remove('active'); padView.classList.add('active');
+    $('tabPad').classList.add('active');
+    document.title = 'Miragem Gamepad';
+    bindButtons(); bindStick('stickL', 'knobL', function(x,y){ lx = x; ly = y; });
+    bindStick('stickR', 'knobR', function(x,y){ rx = x; ry = y; });
+    bindBack('backPad');
+  }
+  window.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+
+  /* neutral on page hide/close so controls don't stick on the TV */
+  function neutralize(){
+    var msg = isSlice ? {t:'slice', x:sx, y:sy, d:0} : {t:'pad', lx:0, ly:0, rx:0, ry:0, b:0};
+    try {
+      if (wsOpen && ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+      else if (navigator.sendBeacon) navigator.sendBeacon('/state', JSON.stringify(msg));
+    } catch(e) {}
+  }
+  window.addEventListener('pagehide', neutralize);
+  window.addEventListener('blur', function(){ if (!isSlice) { lx=ly=rx=ry=0; buttons=0; dirty=true; } });
+
+  connect();
+  setTimeout(function(){ if (!wsOpen) startHttpFallback(); }, 700);
+  setInterval(tick, 16);
+  window.__miragem = { isSlice: isSlice, getState: function(){ return {lx:lx, ly:ly, rx:rx, ry:ry, buttons:buttons, sx:sx, sy:sy, down:sdown, wsOpen:wsOpen}; } };
+})();
+</script>
+</body>
+</html>

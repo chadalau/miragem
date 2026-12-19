@@ -1,0 +1,9 @@
+DISPLAY_HELPER spawned pid=7170 helper=/tmp/miragem/sdl2/bin/roku_display_helper libdfb=/tmp/miragem/sdl2/bin/../libDfb mode=logical
+FRAME_FILE /tmp/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/miragem/sdl_roku_geom
+GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/tmp/miragem/sdl_roku_geom
+glReadPixels format=RGBA
+STATS frames=108 fps=21.5 read_ms=18.31 convert_ms=21.41 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=211 fps=20.5 read_ms=16.45 convert_ms=22.76 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=315 fps=20.8 read_ms=17.29 convert_ms=23.83 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=413 fps=19.5 read_ms=17.39 convert_ms=25.41 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest

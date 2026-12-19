@@ -1,0 +1,7 @@
+{"ok":true,"already":true,"id":"fruitninja","slot":"679856","runtime_id":"679856mir","package":"/nvram/miragem/apps/packages/fruitninja.zip","md5":"601110fd6cda61b9273984bc5c95dab0","title":"Fruit Ninja"}
+mkdir -p /tmp/miragem/fruitninja-home 2>/dev/null; chmod 1777 /tm
+p/miragem; chmod 777 /tmp/miragem/fruitninja-home; ls -ld /tmp/miragem /tmp/mira
+gem/fruitninja-home; printf '%s%s\n' '__M179764' '6861787__'
+drwxrwxrwt   14 root     root          1420 Dec 19 02:21 [1;34m/tmp/miragem[0m/
+drwxrwxrwx    2 root     root            40 Dec 19 02:03 [1;34m/tmp/miragem/fruitninja-home[0m/
+

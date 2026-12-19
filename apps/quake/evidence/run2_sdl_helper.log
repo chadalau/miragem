@@ -1,0 +1,35 @@
+ROKU_DISPLAY_HELPER_INIT fb=1280x720 virt=1440 stride=5120 pages=2 yoff=0 fps=60 geom=/tmp/sdl_roku_geom frame=/tmp/sdl_roku_frame frame_map=1 flip_mode=0 DFBARGS=module-dir=/pkg_/libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none
+
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~| DirectFB 1.4.2 |~~~~~~~~~~~~~~~~~~~~~~~~~~
+        (c) 2001-2012  The world wide DirectFB Open Source Community
+        (c) 2000-2004  Convergence (integrated media) GmbH
+      ----------------------------------------------------------------
+
+(*) DirectFB/Core: Single Application Core. (2025-07-29 15:12) [ DEBUG ][ TRACE ]
+(*) Direct/Memcpy: Using libc memcpy()
+(*) DirectFB/Graphics: Generic Software Rasterizer 0.7 (directfb.org)
+(*) Allocated IPC Compositor layer
+(*) DirectFB/Core/WM: Default 0.3 (directfb.org)
+ROKU_DISPLAY_HELPER_READY pid=7610 uid=500
+ROKU_DISPLAY_HELPER_GEOM mode=logical src=640x480 dst=(160,0 960x720) filter=0
+ROKU_DISPLAY_HELPER_STATS frames=127 fps=25.3 lock_ms=0.04 copy_ms=12.52 flip_ms=25.80 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=274 fps=29.2 lock_ms=0.05 copy_ms=4.76 flip_ms=26.71 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=434 fps=31.8 lock_ms=0.04 copy_ms=4.73 flip_ms=26.51 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=593 fps=31.8 lock_ms=0.04 copy_ms=4.75 flip_ms=26.44 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=750 fps=31.2 lock_ms=0.04 copy_ms=4.83 flip_ms=27.04 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=909 fps=31.8 lock_ms=0.04 copy_ms=4.68 flip_ms=26.59 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1068 fps=31.7 lock_ms=0.04 copy_ms=4.76 flip_ms=26.56 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1228 fps=32.0 lock_ms=0.04 copy_ms=4.69 flip_ms=26.47 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1388 fps=32.0 lock_ms=0.04 copy_ms=4.69 flip_ms=26.38 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1549 fps=32.1 lock_ms=0.04 copy_ms=4.68 flip_ms=26.31 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1708 fps=31.8 lock_ms=0.04 copy_ms=4.74 flip_ms=26.54 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=1870 fps=32.2 lock_ms=0.04 copy_ms=4.60 flip_ms=26.26 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2028 fps=31.4 lock_ms=0.04 copy_ms=4.88 flip_ms=26.76 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2187 fps=31.7 lock_ms=0.04 copy_ms=4.84 flip_ms=26.57 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2347 fps=32.0 lock_ms=0.04 copy_ms=4.71 flip_ms=26.43 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2508 fps=32.0 lock_ms=0.05 copy_ms=4.78 flip_ms=26.22 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2668 fps=31.8 lock_ms=0.04 copy_ms=4.72 flip_ms=26.41 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2827 fps=31.7 lock_ms=0.05 copy_ms=4.75 flip_ms=26.61 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=2988 fps=32.1 lock_ms=0.04 copy_ms=4.69 flip_ms=26.29 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=3149 fps=32.1 lock_ms=0.04 copy_ms=4.66 flip_ms=26.24 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=3308 fps=31.7 lock_ms=0.04 copy_ms=4.67 flip_ms=26.57 mode=logical src=640x480 dst=(160,0 960x720)

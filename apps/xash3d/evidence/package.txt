@@ -1,0 +1,38 @@
+package xash3d.zip
+6921740 bytes
+a44a23ea8dda89cfe3150a0b93f8a7ba  dist/xash3d.zip
+--- unzip -l ---
+Archive:  dist/xash3d.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      451  2026-12-18 21:30   manifest
+     1143  2026-12-18 21:30   source/main.brs
+      480  2026-12-18 21:30   components/XashErrorScene.xml
+      229  2026-12-18 21:30   components/XashErrorScene.brs
+    70176  2026-12-18 21:30   bin/xash3d_launcher
+    67144  2026-12-18 21:30   bin/xash3d
+  2125752  2026-12-18 21:30   bin/libxash.so
+   265992  2026-12-18 21:30   bin/libref_gles3compat.so
+   529804  2026-12-18 21:30   bin/libmenu.so
+   132884  2026-12-18 21:30   bin/filesystem_stdio.so
+    70916  2026-12-18 21:30   bin/roku_display_helper
+  1284028  2026-12-18 21:30   lib/libSDL2-2.0.so.0
+   660752  2026-12-18 21:30   valve/cl_dlls/client_armv7l.so
+  1085768  2026-12-18 21:30   valve/dlls/hl_armv7l.so
+  1699422  2026-12-18 21:30   valve/extras.pk3
+     2035  2026-12-18 21:30   LICENSE-hlsdk.txt
+     6143  2026-12-18 21:30   images/icon_focus_fhd.png
+     4708  2026-12-18 21:30   images/icon_focus_hd.png
+     3381  2026-12-18 21:30   images/icon_focus_sd.png
+    50397  2026-12-18 21:30   images/splash_fhd.png
+    32464  2026-12-18 21:30   images/splash_hd.png
+   146648  2026-12-18 21:30   libDfb/libdirect-1.4.so.2
+   146648  2026-12-18 21:30   libDfb/libdirect.so
+  2053216  2026-12-18 21:30   libDfb/libdirectfb-1.4.so.2
+  2053216  2026-12-18 21:30   libDfb/libdirectfb.so
+    71996  2026-12-18 21:30   libDfb/libfusion-1.4.so.2
+    71996  2026-12-18 21:30   libDfb/libfusion.so
+    18284  2026-12-18 21:30   libDfb/directfb-1.4-2/systems/libdirectfb_roku.so
+    83848  2026-12-18 21:30   libDfb/directfb-1.4-2/wm/libdirectfbwm_default.so
+---------                     -------
+ 12739921                     29 files

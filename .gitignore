@@ -45,6 +45,11 @@ node_modules/
 # Site build output (gerado por tools/build.mjs)
 dist/
 
+# Symlinks/scripts de linker gerados pelo build.sh do SDL2 Roku para a glibc
+# extraida da TV (caminhos absolutos de maquina; o build.sh recria).
+apps/roku-sdl2/third_party/tvlib/
+apps/roku-sdl2/third_party/alsa/lib/
+
 # payloads publicados por alvo (payload/<id>/): liberados de proposito,
 # exceto firmware da Roku
 !payload/

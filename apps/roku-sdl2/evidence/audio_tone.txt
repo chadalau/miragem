@@ -1,0 +1,17 @@
+cd /tmp/miragem/sdl2/bin && SDL_AUDIO_ALSA_DEBUG=1 ./sdl_demo --t
+one-only --tone-ms 800 2>&1; echo rc=$?; echo ---LOG---; cat /tmp/miragem/sdl_de
+mo.log; printf '%s%s\n' '__M179763' '8782093__'
+[sdl-demo] START argv_size=640x480 max_fps=60 gl=2 pid=7053
+[sdl-demo] TONE_MODE driver=alsa ms=800
+ERROR: ALSA: period size = 2048, periods = 2, buffer size = 4096
+[sdl-demo] AUDIO_OPENED driver=alsa dev=2 freq=44100 fmt=0x8010 ch=2 samples=2048
+[sdl-demo] TONE_QUEUED bytes=141120 queued=141120 status=1
+[sdl-demo] TONE_DONE elapsed_ms=727 remaining=0 status=1
+rc=0
+---LOG---
+START argv_size=640x480 max_fps=60 gl=2 pid=7053
+TONE_MODE driver=alsa ms=800
+AUDIO_OPENED driver=alsa dev=2 freq=44100 fmt=0x8010 ch=2 samples=2048
+TONE_QUEUED bytes=141120 queued=141120 status=1
+TONE_DONE elapsed_ms=727 remaining=0 status=1
+

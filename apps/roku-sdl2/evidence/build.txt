@@ -1,0 +1,32 @@
+gen_html: /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/web/index.html (22538 bytes) -> /home/teogabriel/roku-2/ports/SDL/src/video/offscreen/SDL_roku_remote_html.h (inalterado)
+==> compilando SDL2 (make -j2)
+==> instalando headers/libs em /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2
+==> compilando roku_display_helper
+==> compilando sdl_demo
+==> validando ABI
+== /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/lib/libSDL2-2.0.so.0.3200.11
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libasound.so.2, libm.so.6, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.16, GLIBC_2.27, GLIBC_2.29, GLIBC_2.32, GLIBC_2.34, GLIBC_2.38, GLIBC_2.4, GLIBC_2.9
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+== /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/bin/sdl_demo
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libSDL2-2.0.so.0, libm.so.6, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.34, GLIBC_2.4, GLIBC_2.7
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+== /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/bin/roku_display_helper
+ e_flags=0x5000200 (soft-float/softfp OK)
+ NEEDED: libdirectfb-1.4.so.2, libdirect-1.4.so.2, libfusion-1.4.so.2, libc.so.6, libgcc_s.so.1
+ versions needed: GCC_3.5, GLIBC_2.34, GLIBC_2.4
+ missing symbols: [] count 0
+ too-new versions: [] missing versions: []
+ABI_CHECK OK
+
+BUILD OK:
+  70916 /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/bin/roku_display_helper
+  73812 /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/bin/sdl_demo
+  1284028 /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/lib/libSDL2-2.0.so.0.3200.11
+  1594926 /home/teogabriel/roku-2/miragem-repo/apps/roku-sdl2/lib/libSDL2.a
+  host build em: x86_64 | SDL_SRC=/home/teogabriel/roku-2/ports/SDL | BUILD_DIR=/home/teogabriel/roku-2/ports/SDL/build-roku

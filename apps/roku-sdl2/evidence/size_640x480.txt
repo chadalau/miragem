@@ -1,0 +1,26 @@
+kill -TERM $(pidof sdl_demo) 2>/dev/null; sleep 2; echo '=== demo
+ ==='; grep -E 'GL_INFO|AUDIO_OPENED|WINDOW logical|REMOTE_HINT|STATS|EXIT|CLEAN
+' /tmp/miragem/sdl_demo.log; echo '=== roku ==='; grep -E 'FRAME_FILE|FB1|GEOM|g
+lReadPixels|STATS|EXIT' /tmp/miragem/sdl_roku.log; echo '=== helper ==='; grep -
+E 'INIT|GEOM|HELPER_STATS|ERR|EXIT' /tmp/miragem/sdl_helper.log; printf '%s%s\n'
+ '__M179763' '8836221__'
+=== demo ===
+AUDIO_OPENED driver=alsa dev=2 freq=44100 fmt=0x8010 ch=2 samples=2048
+GL_INFO vendor=ARM renderer=Mali-G31 version=OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+WINDOW logical=640x480
+REMOTE_HINT http://192.168.18.76:8123/  /pad  /slice  (ws /ws, status /status)
+STATS fps=28.4 frames=143 logical=640x480 max_fps=0 driver=offscreen player=320,240 mouse_down=0
+EXIT reason=signal frames=193 elapsed=7.09 avg_fps=27.2
+CLEAN_EXIT code=0
+=== roku ===
+FRAME_FILE /tmp/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/miragem/sdl_roku_geom
+GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/tmp/miragem/sdl_roku_geom
+glReadPixels format=RGBA
+STATS frames=142 fps=28.2 read_ms=19.04 convert_ms=11.38 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+EXIT frames=193
+=== helper ===
+ROKU_DISPLAY_HELPER_INIT fb=1280x720 virt=1440 stride=5120 pages=2 yoff=0 fps=60 geom=/tmp/miragem/sdl_roku_geom frame=/tmp/miragem/sdl_roku_frame frame_map=1 flip_mode=0 DFBARGS=module-dir=/tmp/miragem/sdl2/bin/../libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none
+ROKU_DISPLAY_HELPER_GEOM mode=logical src=640x480 dst=(160,0 960x720) filter=0
+ROKU_DISPLAY_HELPER_STATS frames=101 fps=20.1 lock_ms=0.06 copy_ms=11.37 flip_ms=36.54 mode=logical src=640x480 dst=(160,0 960x720)
+

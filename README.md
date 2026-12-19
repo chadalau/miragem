@@ -68,6 +68,7 @@ não redistribui firmware nem código proprietário da Roku.
 - [Início rápido](#início-rápido)
 - [HTTPS, domínio e o instalador USB](#https-domínio-e-o-instalador-usb)
 - [Tela no PC (mirror)](#tela-no-pc-mirror)
+- [Apps e jogos NDK](#apps-e-jogos-ndk)
 - [Portar para outro kernel](#portar-para-outro-kernel)
 - [Aviso](#aviso)
 - [Licença](#licença)
@@ -182,6 +183,8 @@ exploit/   gx.c · gx_bind.c · rootagent.c · rootboot.c · mtdtool.c · pack.p
 foothold/  página Ginga, addons mitmproxy, base do exploit V8, README
 windows/   roku_root.bat (lançador Windows: mitmweb + servidores + tvsh)
 vercel.json  build + output + rotas + headers do projeto na Vercel
+apps/      apps NDK/jogos: doom-ndk · roku-sdl2 · xash3d (Half-Life) ·
+           quake · fruitninja (fontes/patch/README/dist/evidence de cada um)
 docs/      QUICKSTART.md · INSTALL.md · SITE.md · RE.md · PORTING.md · KERNELS.md
            SUPERROOT.md · RMP-DLNA.md · SCREEN.md · LEGAL.md
 kernels.json  tabela de kernels/offsets suportados (fonte de verdade)
@@ -259,6 +262,27 @@ problemas comuns) e **`docs/INSTALL.md`**. Gerador e deploy:
 **`docs/SITE.md`**. Superroot: **`docs/SUPERROOT.md`**. Achados de engenharia reversa e limites:
 **`docs/RE.md`**. Portar para outro kernel: **`docs/PORTING.md`** e
 **`docs/KERNELS.md`**.
+
+## Apps e jogos NDK
+
+Além do Doom (`apps/doom-ndk`), o repositório versiona os ports de jogos e a
+base SDL2 para a Roku TV H536X (Roku OS 15.0.4, ARMv7 soft-float):
+
+| App (`apps/`) | O que é | Dados / observações |
+|---|---|---|
+| `roku-sdl2` | Base reutilizável SDL2 2.32.11 + GLES2 (libmali) + áudio ALSA + controle remoto pelo celular (`/pad`, `/slice` na porta 8123), com patch reproduzível (`patches/sdl2-roku.patch`) | `build.sh`, headers/libs, `libDfb`, helper DirectFB, demo e evidências. Requer a toolchain/glibc da TV descritas no README. |
+| `xash3d` | **Half-Life** via Xash3D FWGS + HLSDK-portable + SDL2 Roku, app NDK | **Os dados do Half-Life NÃO estão no repo nem no ZIP.** O app exige a cópia própria do usuário no pendrive em `/media/RW/ext1:/hl/valve`; o pacote leva só engine, launcher, libs do HLSDK, `extras.pk3`, SDL2/DirectFB, ícones e `LICENSE-hlsdk.txt`. Fontes/build/commits em `apps/xash3d/README.md` e `build/`. Sem DRM/Steam bypass. |
+| `quake` | **Quake 1 Shareware v1.06** (TyrQuake 0.71 + presenter GLES2) em NDK | Inclui o shareware legal Episódio 1 (`data/id1/pak0.pak`) e licenças id/GPLv2/zlib; patch em `data/tyrquake-roku.patch`, build em `build_arm.sh`/`tools/`; limitado a 640x480 4:3, saves de sessão. |
+| `fruitninja` | **Fruit Ninja** (port Bada v1.6.1 + SDL2 Roku GLES2) em NDK | **Não inclui `FruitNinjaBada/Data` v1.6.1.** Exige a cópia própria dos dados no pendrive em `/media/RW/ext1:/fruitninja/Data`; fontes do port em `source/` (`fruitninja-roku.patch`, `tools/roku/`). |
+
+**Requisitos e riscos (comuns aos apps NDK):** TV H536X com Roku OS 15.0.4,
+root + superroot ativos na sessão e instalação via gerenciador/Loja ou
+`tools/apps.sh install <id>` (slot oculto seguro ou app que você não usa;
+reversível com `remove`). O retag/overlay, o root e os saves em `/tmp/miragem`
+são de sessão e não persistem reboot; nada de flash/MTD/reboot. Cada app traz
+README, limitações e evidências (`evidence/`) próprios. Os pacotes também são
+publicados no catálogo `miragem-apps` (`index.json`); o validador local é
+`python3 tools/validate_repo.py` no repo `miragem-apps`.
 
 ## App custom (ZIP) e DLNA
 

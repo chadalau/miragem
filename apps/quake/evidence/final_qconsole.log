@@ -1,0 +1,61 @@
+Playing shareware version.
+couldn't exec video.cfg
+950k surface cache
+Initializing palettes...
+Sound Initialized: 16 bits @ 44100Hz
+couldn't exec config.cfg
+3 demo(s) in loop
+Playing demo from demo1.dem.
+DEBUG: Serverinfo packet received.
+DEBUG: Clearing memory
+
+
+
+
+the Necropolis
+Using protocol 15
+DEBUG: Bad "cue " chunk length (-1064232960) in wav file demon/dland2.wav
+DEBUG: Bad "cue " chunk length (-1) in wav file player/land2.wav
+DEBUG: Bad "cue " chunk length (-1) in wav file weapons/ax1.wav
+DEBUG: Bad "cue " chunk length (-1) in wav file zombie/idle_w2.wav
+DEBUG: Bad "cue " chunk length (-1068171264) in wav file demon/ddeath.wav
+DEBUG: Bad "cue " chunk length (-1069940736) in wav file items/r_item1.wav
+DEBUG: CL_SignonReply: 1
+DEBUG: CL_SignonReply: 2
+DEBUG: CL_SignonReply: 3
+DEBUG: 55.6 megabyte data cache
+DEBUG: CL_SignonReply: 4
+DEBUG: S_Update_: overflow
+You got the shells
+You got the Grenade Launcher
+You receive 25 health
+You get 2 rockets  
+You got the rockets
+You got the nailgun
+You got the nails
+You got the nails
+You receive 15 health
+You receive 15 health
+You got the rockets
+You get 2 rockets  
+DEBUG: SpawnServer: start
+DEBUG: Clearing memory
+DEBUG: Programs occupy 403K.
+DEBUG: 40 entities inhibited
+DEBUG: Server spawned.
+DEBUG: CL_EstablishConnection: connected to local
+DEBUG: Client LOCAL connected
+
+VERSION TyrQuake-0.71 SERVER (24778 CRC)
+DEBUG: Serverinfo packet received.
+
+
+
+
+Introduction
+Using protocol 666
+DEBUG: CL_SignonReply: 1
+DEBUG: CL_SignonReply: 2
+DEBUG: CL_SignonReply: 3
+DEBUG: 46.9 megabyte data cache
+DEBUG: CL_SignonReply: 4

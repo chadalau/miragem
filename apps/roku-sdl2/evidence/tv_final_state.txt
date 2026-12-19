@@ -1,0 +1,7 @@
+TV final state after tests (2026-12-18):
+- sdl_demo/roku_display_helper/fbserve: no processes running (pidof empty)
+- fb1 cleared via fbpat 1 (black both pages)
+- ECP POST /launch/tvinput.hdmi1 -> HTTP 200
+- /query/active-app -> tvinput.hdmi1 ("Xbox")
+- no sdltest app installed; dev slot untouched (still Doom)
+- no reboot performed; /proc/uptime 58400s before final cleanup (TV not rebooted)

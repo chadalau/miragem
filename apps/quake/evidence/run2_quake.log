@@ -1,0 +1,39 @@
+QUAKE_LAUNCHER_START pid=7262 uid=500 appdir=/pkg_ basedir=/pkg_/data userdir=/tmp/quake-home logdir=/tmp
+QUAKE_LAUNCHER_ENV helper=/pkg_/bin/roku_display_helper libDfb=/pkg_/libDfb ld=/pkg_/bin:/pkg_/lib:/pkg_/libDfb:/lib:/usr/lib
+[roku-sdl] DISPLAY_HELPER spawned pid=7610 helper=/pkg_/bin/roku_display_helper libdfb=/pkg_/libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+[roku-gl] GL vendor=ARM renderer=Mali-G31 version=OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+[roku-gl] window logical=640x480 render_scale=2
+[sndpcm.pl.set.period.cb] SetPeiodCallback in use. Callback: 1
+[roku-sdl] FRAME_FILE /tmp/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+[roku-sdl] FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/sdl_roku_geom
+[roku-sdl] GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/tmp/sdl_roku_geom
+[roku-sdl] glReadPixels format=RGBA
+[roku-sdl] STATS frames=197 fps=39.3 read_ms=6.98 convert_ms=3.22 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=431 fps=46.8 read_ms=7.07 convert_ms=3.39 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=643 fps=42.3 read_ms=6.99 convert_ms=3.34 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=857 fps=42.7 read_ms=7.04 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1081 fps=44.7 read_ms=6.99 convert_ms=3.44 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=1336 fps=50.9 read_ms=6.88 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1585 fps=49.7 read_ms=6.98 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1823 fps=47.5 read_ms=6.98 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=2038 fps=42.8 read_ms=6.98 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2266 fps=45.5 read_ms=6.91 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2491 fps=45.0 read_ms=6.97 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=2709 fps=43.4 read_ms=6.96 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2937 fps=45.4 read_ms=7.03 convert_ms=3.39 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3184 fps=49.2 read_ms=6.85 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=3422 fps=47.5 read_ms=6.99 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3652 fps=45.9 read_ms=7.17 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3895 fps=48.6 read_ms=6.86 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=4149 fps=50.7 read_ms=6.91 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=4400 fps=50.0 read_ms=6.93 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=4650 fps=50.0 read_ms=6.88 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=4911 fps=52.0 read_ms=6.83 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest

@@ -1,0 +1,18 @@
+ROKU_DISPLAY_HELPER_INIT fb=1280x720 virt=1440 stride=5120 pages=2 yoff=0 fps=60 geom=/tmp/miragem/sdl_roku_geom frame=/tmp/miragem/sdl_roku_frame frame_map=1 flip_mode=0 DFBARGS=module-dir=/tmp/miragem/sdl2/bin/../libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none
+
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~| DirectFB 1.4.2 |~~~~~~~~~~~~~~~~~~~~~~~~~~
+        (c) 2001-2012  The world wide DirectFB Open Source Community
+        (c) 2000-2004  Convergence (integrated media) GmbH
+      ----------------------------------------------------------------
+
+(*) DirectFB/Core: Single Application Core. (2025-07-29 15:12) [ DEBUG ][ TRACE ]
+(*) Direct/Memcpy: Using libc memcpy()
+(*) DirectFB/Graphics: Generic Software Rasterizer 0.7 (directfb.org)
+(*) Allocated IPC Compositor layer
+(*) DirectFB/Core/WM: Default 0.3 (directfb.org)
+ROKU_DISPLAY_HELPER_READY pid=7170 uid=0
+ROKU_DISPLAY_HELPER_GEOM mode=logical src=640x480 dst=(160,0 960x720) filter=0
+ROKU_DISPLAY_HELPER_STATS frames=98 fps=19.4 lock_ms=0.05 copy_ms=9.81 flip_ms=34.40 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=197 fps=19.7 lock_ms=0.05 copy_ms=7.57 flip_ms=35.20 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=298 fps=20.0 lock_ms=0.05 copy_ms=7.23 flip_ms=35.50 mode=logical src=640x480 dst=(160,0 960x720)
+ROKU_DISPLAY_HELPER_STATS frames=393 fps=19.0 lock_ms=0.07 copy_ms=8.12 flip_ms=37.34 mode=logical src=640x480 dst=(160,0 960x720)

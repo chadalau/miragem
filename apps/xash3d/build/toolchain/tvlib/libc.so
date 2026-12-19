@@ -1,0 +1,1 @@
+GROUP ( /tmp/opencode/glibc-arm/lib/libc.so.6 /home/teogabriel/tc/armhf-glibc/usr/arm-linux-gnueabihf/lib/libc_nonshared.a AS_NEEDED ( /tmp/opencode/glibc-arm/lib/ld-linux.so.3 ) )

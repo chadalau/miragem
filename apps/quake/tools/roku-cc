@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Roku H536X (ARMv7 Cortex-A55, glibc 2.38 soft-float ABI) cross compiler wrapper
+# for the Quake port.  Compiles with -march=armv7-a -mfpu=neon-vfpv4
+# -mfloat-abi=softfp (VFP/NEON instructions, soft-float AAPCS calling
+# convention) and links with -nostdlib -no-pie against the TV's soft-float
+# glibc 2.38 / libgcc_s libraries extracted in /tmp/opencode/glibc-arm.
+#
+# Overrides:
+#   ROKU_TC_ROOT       toolchain root (default /home/teogabriel/tc/armhf-glibc)
+#   ROKU_TV_SYSROOT    TV glibc/libgcc root (default /tmp/opencode/glibc-arm)
+#   ROKU_BUILD_DIR     build tree containing toolchain/{crt,softfp-include,tvlib}
+#                      (default <ports/quake>/build/arm)
+#   ROKU_REAL_CC       real gcc (default $ROKU_TC_ROOT/usr/bin/arm-linux-gnueabihf-gcc)
+set -euo pipefail
+
+ROOT="${ROKU_TC_ROOT:-/home/teogabriel/tc/armhf-glibc}"
+TV="${ROKU_TV_SYSROOT:-/tmp/opencode/glibc-arm}"
+APP="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+BUILD_DIR="${ROKU_BUILD_DIR:-$APP/build/arm}"
+TOOLDIR="$BUILD_DIR/toolchain"
+SHIM="$TOOLDIR/softfp-include"
+CRT="$TOOLDIR/crt"
+TVLIB="$TOOLDIR/tvlib"
+REAL="${ROKU_REAL_CC:-$ROOT/usr/bin/arm-linux-gnueabihf-gcc}"
+
+export LD_LIBRARY_PATH="$ROOT/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+if [ ! -f "$CRT/crt1.o" ] || [ ! -f "$TVLIB/libc.so" ]; then
+    echo "roku-cc: toolchain support files missing under $TOOLDIR; run build_arm.sh" >&2
+    exit 1
+fi
+
+CFLAGS_COMMON=(--sysroot="$ROOT" -isystem "$SHIM" \
+    -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=softfp -fno-stack-protector)
+
+mode=link
+for a in "$@"; do
+    case "$a" in
+        -c|-S|-E|-M|-MM|-fsyntax-only|-dM) mode=compile ;;
+        --version|-dump*|-print*|--help) mode=info ;;
+        -v) if [ "$#" -eq 1 ]; then mode=info; fi ;;
+    esac
+done
+
+if [ "$mode" = info ]; then
+    exec "$REAL" "$@"
+fi
+if [ "$mode" = compile ]; then
+    exec "$REAL" "${CFLAGS_COMMON[@]}" "$@"
+fi
+
+RPATH_LINK="$TV/lib:$TV/usr/lib"
+if [ -n "${ROKU_SDL2_LIB_DIR:-}" ]; then
+    RPATH_LINK="$RPATH_LINK:$ROKU_SDL2_LIB_DIR"
+fi
+
+exec "$REAL" "${CFLAGS_COMMON[@]}" -nostdlib -no-pie -Wl,--no-warn-mismatch \
+    -Wl,--dynamic-linker=/lib/ld-linux.so.3 \
+    -Wl,-rpath,'$ORIGIN/../lib' \
+    -Wl,-rpath-link,"$RPATH_LINK" \
+    "$CRT/crt1.o" "$CRT/crti.o" "$CRT/crtbegin.o" \
+    -L"$TVLIB" "$@" "$CRT/crtend.o" "$CRT/crtn.o" \
+    -lc -lm -ldl -lpthread -lrt -latomic -lgcc_s

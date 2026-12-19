@@ -1,0 +1,52 @@
+=== active-app
+<?xml version="1.0" encoding="UTF-8" ?>
+<active-app>
+	<app id="5533" type="appl" version="1.0.1" ui-location="5533">Fruit Ninja</app>
+</active-app>
+
+=== status 8123
+{"ok":true,"port":8123,"ws_clients":0,"conns":2,"msgs":0,"ws_msgs":0,"http_state":0,"http_reqs":0,"applied":0,"last_mode":0,"seq":0,"pad":{"lx":0.000,"ly":0.000,"rx":0.000,"ry":0.000,"b":0},"slice":{"x":0.0000,"y":0.0000,"d":0},"fps":75.4,"frames":1707,"uptime":25.5}
+echo "=== launcher"; head -4 /tmp/miragem/fruitninja.log; echo "=
+== stats SDL"; grep STATS /tmp/miragem/fruitninja.log | tail -4; echo "=== stats
+ helper"; tail -4 /tmp/miragem/sdl_helper.log; echo "=== audio"; cat /proc/asoun
+d/card0/pcm0p/sub0/status | head -6; echo "=== saves"; ls -la /tmp/miragem/fruit
+ninja-home/; echo "=== procs"; for p in /proc/[0-9]*; do c=$(tr "\0" " " < $p/cm
+dline 2>/dev/null); case "$c" in *fruit-ninja*|*roku_display_helper*|*fruitninja
+_launcher*) echo "${p#/proc/}: $c";; esac; done; printf '%s%s\n' '__M179764' '79
+28824__'
+=== launcher
+FRUITNINJA_LAUNCHER_START pid=24599 uid=500 appdir=/pkg_ bindir=/pkg_/bin logdir=/media/miragem datadir=/media/RW/ext1:/fruitninja/Data userdir=/media/miragem/fruitninja-home
+FRUITNINJA_LAUNCHER_ENV helper=/pkg_/bin/roku_display_helper libDfb=/pkg_/libDfb ld=/pkg_/bin:/pkg_/lib:/pkg_/libDfb:/lib:/usr/lib
+[roku-sdl] DISPLAY_HELPER spawned pid=24603 helper=/pkg_/bin/roku_display_helper libdfb=/pkg_/libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+=== stats SDL
+[roku-sdl] STATS frames=344 fps=68.5 read_ms=5.54 convert_ms=1.81 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=724 fps=75.9 read_ms=5.54 convert_ms=1.79 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1094 fps=74.0 read_ms=5.56 convert_ms=1.74 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1472 fps=75.4 read_ms=5.52 convert_ms=1.77 logical=480x320 rect=(100,0 1080x720) mode=logical filter=nearest
+=== stats helper
+ROKU_DISPLAY_HELPER_STATS frames=269 fps=33.2 lock_ms=0.04 copy_ms=3.87 flip_ms=26.14 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=436 fps=33.3 lock_ms=0.04 copy_ms=3.90 flip_ms=25.98 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=603 fps=33.3 lock_ms=0.04 copy_ms=3.94 flip_ms=26.01 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=769 fps=33.1 lock_ms=0.04 copy_ms=3.97 flip_ms=26.11 mode=logical src=480x320 dst=(100,0 1080x720)
+=== audio
+state: RUNNING
+owner_pid   : 5822
+trigger_time: 35779.583099676
+tstamp      : 0.000000000
+delay       : 1120
+avail       : 2720
+=== saves
+total 0
+drwxrwxrwx    2 root     root            40 Dec 19 02:38 [1;34m.[0m/
+drwxrwxrwt   14 root     root          1440 Dec 19 02:38 [1;34m..[0m/
+=== procs
+24599: fruit-ninja 
+24603: roku_display_helper 
+sh: can't open /proc/26127/cmdline: no such file
+sh: can't open /proc/26130/cmdline: no such file
+sh: can't open /proc/26131/cmdline: no such file
+sh: can't open /proc/26134/cmdline: no such file
+sh: can't open /proc/26135/cmdline: no such file
+sh: can't open /proc/26137/cmdline: no such file
+

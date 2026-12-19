@@ -1,0 +1,16 @@
+TV H536X 192.168.18.76 - estado final (2026-12-19 00:50 local)
+active-app: tvinput.hdmi1 (Xbox) - consulta ECP /query/active-app
+apps listados: 291714mir "Half-Life" v1.0.1 (instalado por apps.sh), dev Doom intacto (696778/696778mir nao alterado)
+processos xash3d / xash3d_launcher / roku_display_helper: nenhum
+porta 8123 (controle celular): fechada
+daemon root ativo: /bin/sh /tmp/xash_mount_watch.sh (PID atual (19206 após reaplicar apply.sh)) - mantem bind /media e /tmp/miragem no chroot do plugin
+binds ativos em /tmp/plugin/JKAAAAZEAGjy:
+  media/RW/ext1: -> /media/RW/ext1: (vfat, somente leitura para o app)
+  media/miragem -> /tmp/miragem (host; logs e frame tmpfs compartilhados)
+  tmp/miragem -> /tmp/miragem
+  pkg: -> /tmp/miragem/ndk_exec/xash3d (overlay exec do apps.sh)
+pendrive /media/RW/ext1:/hl/valve: 4246 arquivos, 516.884.662 bytes (~493 MiB); 9.7G livres em ext1:
+pacote: /nvram/miragem/apps/packages/xash3d.zip (local dist/xash3d.zip 6.921.740 B md5 a44a23ea8dda89cfe3150a0b93f8a7ba)
+slot: 291714 (tema oculto "Folhas tropicais" retag -> 291714mir); backup em /nvram/miragem/apps/backups/xash3d; remover com tools/apps.sh remove xash3d restaura o slot.
+md5 final dos dados: 4246/4246 OK (md5sum -c /tmp/miragem/valve.md5, RC=0; ver tv_md5check_final.txt)
+apos apply.sh: watcher reaplicado (PID 19206), /tmp/miragem 1777, TV segue em tvinput.hdmi1

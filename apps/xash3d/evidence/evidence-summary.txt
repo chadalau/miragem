@@ -1,0 +1,12 @@
+Half-Life / Xash3D FWGS NDK no Roku H536X (192.168.18.76) - 2026-12-19
+- App instalado via tools/apps.sh install xash3d: slot 291714 -> runtime_id 291714mir, titulo Half-Life v1.0.1
+- Reabertura validada (Home -> ECP /launch/291714mir -> menu) e saida limpa via Home.
+- Menu principal Half-Life (logo, v4490.21 linux-armv7l build 4279): evidence/01-menu-*.png
+- Input celular /slice: tap em "New game" (x=0.19,y=0.47) iniciou c0a0 (log Spawn Server: c0a0, Game started, level loaded 1.92s).
+- /pad: stick esquerdo/direito (ly=1,rx=0.8) mudou a camera (diff 91% pixels, mean 19.8); /status: msgs=9 http_state=9 applied=40, fps=30.8; paginas / /pad /slice HTTP 200 (22538 B).
+- Gameplay: intro trem c0a0 -> c0a0a -> c0a0b -> c0a0c (automatico, credits/subtitles na tela): evidence/02..05.
+- FPS 640x480 logico (letterbox 960x720 em 1280x720): SDL loop 30-38 fps; helper DirectFB ~30.4-32.0 fps; glReadPixels ~9-12ms, convert ~3.2ms; helper flip ~26ms.
+- Audio: SDL ALSA driver 44100 Hz abriu; logs SDL.
+- Avisos nao fatais: "game directory valve not exist" no boot (rodir), OpenGL Error GL_INVALID_ENUM uploading *default, hpk_maxsize deprecated (config antigo), Couldn't open save/c0a0*.HL1 (transicoes), overviews/c0a0.txt ausente, walker1/2 can't play.
+- Erros contornados: (1) chroot NDK sem /media -> daemon xash_mount_watch.sh faz bind /media/RW/ext1: e /tmp/miragem; (2) dlopen de .so no vfat falha "failed to map segment from shared object" -> launcher usa -dll /pkg_/valve/dlls/hl_armv7l.so e -clientlib /pkg_/valve/cl_dlls/client_armv7l.so (libs do pacote em tmpfs; dados no pendrive via -rodir /media/RW/ext1:/hl).
+- Logs completos: xash3d.log, sdl_roku.log, sdl_helper.log, sdl_remote.log, status_8123.json, active-app*.xml, apps-final.xml.

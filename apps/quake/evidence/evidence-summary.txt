@@ -1,0 +1,10 @@
+Quake 1 (TyrQuake + SDL2 Roku GLES2) na TV H536X 192.168.18.76 - 2026-12-19
+- Instalado via miragem-repo/apps/quake/apply.sh 696684: slot 696684 -> runtime_id 696684mir, titulo Quake v1.0.1, meta /nvram/miragem/apps/quake.meta, pacote /nvram/miragem/apps/packages/quake.zip md5 1f549df8228c45bcc88770f2f345e282.
+- Launch ECP /launch/696684mir: active-app id=696684mir title Quake; GL Mali-G31 OpenGL ES 3.2; logical 640x480 render_scale=2; helper DirectFB ready; remote 8123.
+- Menu principal e New Game -> mapa start em 3D: tv_final_menu_1280x720.png, tv_final_start_1280x720.png, final_frame_menu_640x480.png, final_frame_start_640x480.png; qconsole: Sound Initialized 16 bits @ 44100Hz; SpawnServer start; Server spawned; Introduction.
+- /pad via POST /state: Esc abriu menu; A/Space abriu Single Player/New Game; W/S navegou ate Quit (confirmacao pede Y); rx=1 800ms mudou 79.9% pixels (applied 41); ly=1 600ms mudou 72.6%; RT b=512 atirou (25->24).
+- FPS: SDL 41-65 fps (read ~6.8-7.2ms, convert ~3.2-3.4ms); helper DirectFB 31.5-32.5 fps (copy ~4.6-4.9ms, flip ~25.7-26.4ms). RSS quake ~51.7MB, helper ~14.3MB.
+- Audio ALSA: pcm0p state RUNNING S16_LE 2ch period_size=1536 buffer_size=3840 (hw 48000 via servico Roku; engine/SDL 44100). Sem escuta subjetiva.
+- Saida: ECP Home fechou Quake; sem processos quake/roku_display_helper; porta 8123 fechada; logs persistiram em /tmp/miragem. Launch tvinput.hdmi1 restaurou Xbox; root uid=0, chroot_findtask=0.
+- Doom dev/696778 e Xash 291714mir preservados (metas/md5 inalterados); /nvram/plugins com symlinks originais repostos.
+- RESSALVA: /query/apps desta TV retornou 10 entradas (8 nativas + Half-Life 291714mir + Doom dev) sem 696684mir; Home mostrou 9/9 tiles terminando em Doom (dev). App instalado/registrado/ativo via ECP/meta; nao removemos/alteramos Doom/Xash para abrir espaco.

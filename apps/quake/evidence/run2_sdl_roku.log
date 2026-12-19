@@ -1,0 +1,26 @@
+DISPLAY_HELPER spawned pid=7610 helper=/pkg_/bin/roku_display_helper libdfb=/pkg_/libDfb mode=logical
+FRAME_FILE /tmp/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/tmp/sdl_roku_geom
+GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/tmp/sdl_roku_geom
+glReadPixels format=RGBA
+STATS frames=197 fps=39.3 read_ms=6.98 convert_ms=3.22 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=431 fps=46.8 read_ms=7.07 convert_ms=3.39 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=643 fps=42.3 read_ms=6.99 convert_ms=3.34 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=857 fps=42.7 read_ms=7.04 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=1081 fps=44.7 read_ms=6.99 convert_ms=3.44 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=1336 fps=50.9 read_ms=6.88 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=1585 fps=49.7 read_ms=6.98 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=1823 fps=47.5 read_ms=6.98 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=2038 fps=42.8 read_ms=6.98 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=2266 fps=45.5 read_ms=6.91 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=2491 fps=45.0 read_ms=6.97 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=2709 fps=43.4 read_ms=6.96 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=2937 fps=45.4 read_ms=7.03 convert_ms=3.39 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=3184 fps=49.2 read_ms=6.85 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=3422 fps=47.5 read_ms=6.99 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=3652 fps=45.9 read_ms=7.17 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=3895 fps=48.6 read_ms=6.86 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=4149 fps=50.7 read_ms=6.91 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=4400 fps=50.0 read_ms=6.93 convert_ms=3.32 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=4650 fps=50.0 read_ms=6.88 convert_ms=3.31 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+STATS frames=4911 fps=52.0 read_ms=6.83 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest

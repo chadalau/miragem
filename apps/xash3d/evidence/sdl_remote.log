@@ -1,0 +1,22 @@
+PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+STATUS ws_clients=0 msgs=2 ws_msgs=0 http_state=2 applied=3
+STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0

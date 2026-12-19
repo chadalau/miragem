@@ -1,0 +1,121 @@
+cat /tmp/miragem/sdl_helper.log; printf '%s%s\n' '__M179764' '581
+7804__'
+ROKU_DISPLAY_HELPER_INIT fb=1280x720 virt=1440 stride=5120 pages=2 yoff=0 fps=60 geom=/tmp/miragem/sdl_roku_geom frame=/tmp/miragem/sdl_roku_frame frame_map=1 flip_mode=0 DFBARGS=module-dir=/tmp/miragem/sdl2/libDfb/directfb-1.4-2,system=roku,mode=1280x720,bg-none
+
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~| DirectFB 1.4.2 |~~~~~~~~~~~~~~~~~~~~~~~~~~
+        (c) 2001-2012  The world wide DirectFB Open Source Community
+        (c) 2000-2004  Convergence (integrated media) GmbH
+      ----------------------------------------------------------------
+
+(*) DirectFB/Core: Single Application Core. (2025-07-29 15:12) [ DEBUG ][ TRACE ]
+(*) Direct/Memcpy: Using libc memcpy()
+(*) DirectFB/Graphics: Generic Software Rasterizer 0.7 (directfb.org)
+(*) Allocated IPC Compositor layer
+(*) DirectFB/Core/WM: Default 0.3 (directfb.org)
+ROKU_DISPLAY_HELPER_READY pid=2495 uid=0
+ROKU_DISPLAY_HELPER_STATS frames=20 fps=3.8 lock_ms=0.04 copy_ms=222.14 flip_ms=39.10 mode=full src=1280x720 dst=(0,0 1280x720)
+ROKU_DISPLAY_HELPER_GEOM mode=logical src=480x320 dst=(100,0 1080x720) filter=0
+ROKU_DISPLAY_HELPER_STATS frames=39 fps=3.7 lock_ms=0.04 copy_ms=52.99 flip_ms=34.19 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=64 fps=4.8 lock_ms=0.05 copy_ms=4.01 flip_ms=30.36 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=87 fps=4.6 lock_ms=0.05 copy_ms=4.09 flip_ms=29.54 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=110 fps=4.6 lock_ms=0.05 copy_ms=4.02 flip_ms=30.16 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=136 fps=5.1 lock_ms=0.05 copy_ms=3.92 flip_ms=28.99 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=159 fps=4.5 lock_ms=0.04 copy_ms=4.29 flip_ms=30.84 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=182 fps=4.5 lock_ms=0.05 copy_ms=4.00 flip_ms=29.60 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=207 fps=4.8 lock_ms=0.04 copy_ms=3.92 flip_ms=29.59 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=232 fps=4.9 lock_ms=0.07 copy_ms=4.06 flip_ms=29.11 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=255 fps=4.6 lock_ms=0.05 copy_ms=4.19 flip_ms=33.38 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=278 fps=4.5 lock_ms=0.05 copy_ms=4.19 flip_ms=29.81 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=301 fps=4.5 lock_ms=0.06 copy_ms=4.21 flip_ms=39.06 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=324 fps=4.5 lock_ms=0.05 copy_ms=4.25 flip_ms=33.91 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=348 fps=4.8 lock_ms=0.04 copy_ms=3.88 flip_ms=29.23 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=374 fps=5.0 lock_ms=0.04 copy_ms=3.93 flip_ms=29.64 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=400 fps=5.0 lock_ms=0.05 copy_ms=3.96 flip_ms=29.68 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=425 fps=4.9 lock_ms=0.04 copy_ms=4.03 flip_ms=29.72 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=450 fps=4.9 lock_ms=0.05 copy_ms=3.93 flip_ms=29.56 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=476 fps=5.1 lock_ms=0.06 copy_ms=3.93 flip_ms=29.38 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=500 fps=4.7 lock_ms=0.05 copy_ms=4.03 flip_ms=29.81 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=524 fps=4.7 lock_ms=0.05 copy_ms=4.05 flip_ms=29.76 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=547 fps=4.4 lock_ms=0.05 copy_ms=3.90 flip_ms=29.90 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=574 fps=5.2 lock_ms=0.05 copy_ms=3.90 flip_ms=29.75 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=596 fps=4.4 lock_ms=0.06 copy_ms=4.23 flip_ms=29.60 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=617 fps=4.1 lock_ms=0.05 copy_ms=3.97 flip_ms=29.95 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=639 fps=4.3 lock_ms=0.05 copy_ms=4.12 flip_ms=29.72 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=659 fps=3.9 lock_ms=0.05 copy_ms=4.03 flip_ms=30.40 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=681 fps=4.4 lock_ms=0.06 copy_ms=3.98 flip_ms=29.37 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=705 fps=4.5 lock_ms=0.05 copy_ms=3.99 flip_ms=29.79 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=729 fps=4.7 lock_ms=0.05 copy_ms=3.97 flip_ms=29.56 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=761 fps=6.3 lock_ms=0.05 copy_ms=3.92 flip_ms=28.93 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=793 fps=6.3 lock_ms=0.05 copy_ms=4.07 flip_ms=29.54 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=825 fps=6.3 lock_ms=0.05 copy_ms=4.03 flip_ms=29.03 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=854 fps=5.6 lock_ms=0.06 copy_ms=4.31 flip_ms=29.81 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=878 fps=4.6 lock_ms=0.05 copy_ms=3.95 flip_ms=30.45 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=901 fps=4.5 lock_ms=0.05 copy_ms=4.12 flip_ms=30.53 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=923 fps=4.3 lock_ms=0.05 copy_ms=4.05 flip_ms=30.09 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=946 fps=4.6 lock_ms=0.05 copy_ms=3.92 flip_ms=29.01 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=971 fps=4.9 lock_ms=0.09 copy_ms=3.92 flip_ms=29.58 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=996 fps=4.9 lock_ms=0.05 copy_ms=3.92 flip_ms=29.51 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1022 fps=5.2 lock_ms=0.06 copy_ms=4.23 flip_ms=30.92 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1049 fps=5.3 lock_ms=0.07 copy_ms=4.09 flip_ms=30.78 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1077 fps=5.6 lock_ms=0.05 copy_ms=4.16 flip_ms=30.15 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1104 fps=5.3 lock_ms=0.05 copy_ms=4.00 flip_ms=29.06 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1131 fps=5.2 lock_ms=0.05 copy_ms=4.28 flip_ms=29.84 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1162 fps=6.0 lock_ms=0.04 copy_ms=4.15 flip_ms=29.67 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1193 fps=6.1 lock_ms=0.05 copy_ms=4.32 flip_ms=29.88 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1227 fps=6.6 lock_ms=0.05 copy_ms=3.94 flip_ms=28.76 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1261 fps=6.6 lock_ms=0.05 copy_ms=3.94 flip_ms=29.08 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1291 fps=5.9 lock_ms=0.05 copy_ms=4.01 flip_ms=29.38 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1315 fps=4.8 lock_ms=0.04 copy_ms=4.14 flip_ms=29.94 mode=logical src=480x320 dst=(100,0 1080x720)
+ROKU_DISPLAY_HELPER_STATS frames=1340 fps=4.9 lock_ms=0.05 copy_ms=4.14 flip_ms=29.79 mode=logical src=480x320 dst=(100,0 1080x720)
+(!) [ 2495:    0.000] --> Caught signal 15 (sent by pid 2491, uid 0) <--
+sh: nm: not found
+(-) [ 2495: -STACK- ]
+  #0  0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+
+ (!!!)  *** WARNING [still objects in 'Window Pool'] *** [object.c:243 in fusion_object_pool_destroy()]
+sh: nm: not found
+sh: nm: not found
+(-) [ 2495: -STACK- ]
+  #0  0x734392ac in fusion_object_pool_destroy () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #1  0x734d9300 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #2  0x734da31c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #3  0x734360b8 in fusion_arena_exit () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #4  0x734d9d08 in dfb_core_destroy () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #5  0x734da27c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #6  0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+
+ (!!!)  *** WARNING [still objects in 'Layer Region Pool'] *** [object.c:243 in fusion_object_pool_destroy()]
+(-) [ 2495: -STACK- ]
+  #0  0x734392ac in fusion_object_pool_destroy () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #1  0x734d9300 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #2  0x734da31c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #3  0x734360b8 in fusion_arena_exit () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #4  0x734d9d08 in dfb_core_destroy () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #5  0x734da27c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #6  0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+
+ (!!!)  *** WARNING [still objects in 'Layer Context Pool'] *** [object.c:243 in fusion_object_pool_destroy()]
+(-) [ 2495: -STACK- ]
+  #0  0x734392ac in fusion_object_pool_destroy () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #1  0x734d9300 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #2  0x734da31c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #3  0x734360b8 in fusion_arena_exit () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #4  0x734d9d08 in dfb_core_destroy () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #5  0x734da27c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #6  0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+
+(!) [ 2495:    0.019] --> Caught signal 11 (at 0xe80683b6, invalid address) <--
+(-) [ 2495: -STACK- ]
+  #0  0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+  #1  0x73539904 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #2  0x73539a64 in dfb_windowstack_detach_devices () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #3  0x734fdbe4 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #4  0x734392ac in fusion_object_pool_destroy () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #5  0x734d9300 in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #6  0x734da31c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #7  0x734360b8 in fusion_arena_exit () from /tmp/miragem/sdl2/libDfb/libfusion-1.4.so.2 [0x73433000]
+  #8  0x734d9d08 in dfb_core_destroy () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #9  0x734da27c in ?? () from /tmp/miragem/sdl2/libDfb/libdirectfb-1.4.so.2 [0x7348a000]
+  #10 0x73464714 in ?? () from /tmp/miragem/sdl2/libDfb/libdirect-1.4.so.2 [0x73455000]
+
+

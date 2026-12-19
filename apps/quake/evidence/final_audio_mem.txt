@@ -1,0 +1,33 @@
+echo ===ASOUND; cat /proc/asound/card0/pcm0p/sub0/status 2>/dev/n
+ull; cat /proc/asound/card0/pcm0p/sub0/hw_params 2>/dev/null | grep -E "^(format
+|channels|rate|period_size|buffer_size):"; echo ===MEM; for pid in $(for p in /p
+roc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = quake ] && echo ${p##*/}; done);
+ do grep -E "^(Name|VmRSS|VmSize|Threads)" /proc/$pid/status; done; for pid in $
+(for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = roku_display_he ] &&
+ echo ${p##*/}; done); do grep -E "^(Name|VmRSS|VmSize)" /proc/$pid/status; done
+; printf '%s%s\n' '__M179764' '3364274__'
+===ASOUND
+state: RUNNING
+owner_pid   : 5822
+trigger_time: 31160.748704629
+tstamp      : 0.000000000
+delay       : 1344
+avail       : 2496
+avail_max   : 2496
+-----
+hw_ptr      : 3871888
+appl_ptr    : 3873232
+format: S16_LE
+channels: 2
+rate: 48000 (48000/1)
+period_size: 1536
+buffer_size: 3840
+===MEM
+Name:	quake
+VmSize:	  117960 kB
+VmRSS:	   51672 kB
+Threads:	12
+Name:	roku_display_he
+VmSize:	   48992 kB
+VmRSS:	   14256 kB
+

@@ -1,0 +1,97 @@
+echo ===DATE; date; echo ===ROOT; id; echo -n F=; cat /proc/sys/k
+ernel/grsecurity/chroot_findtask 2>/dev/null; echo; echo ===META; ls -la /nvram/
+miragem/apps; echo ---quake; cat /nvram/miragem/apps/quake.meta; echo ---xash; c
+at /nvram/miragem/apps/xash3d.meta; echo ---doom; cat /nvram/miragem/apps/doom.m
+eta; echo ===PKGMD5; md5sum /nvram/miragem/apps/packages/*.zip; echo ===PROC; fo
+r p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); case "$c" in quake*|roku_d
+isplay*) echo RESIDUO ${p##*/} $c;; esac; done; echo ===WATCH; for p in /proc/[0
+-9]*; do c=$(tr "\0" " " < $p/cmdline 2>/dev/null); case "$c" in *xash_mount_wat
+ch*|*quake_mount_watch*|*ndk_overlay_watch*) echo ${p##*/} $c;; esac; done; echo
+ ===PLUG; ls /nvram/plugins | wc -l; ls -l /nvram/plugins/696684mir.zip /nvram/p
+lugins/291714mir.zip /nvram/plugins/696778mir.zip /nvram/plugins/837.zip 2>/dev/
+null; echo ===LINK; /bin/linkdbedit /nvram/system.conf.db -g HomeScreenVisibleTi
+leOrder; echo; printf '%s%s\n' '__M179764' '4002055__'
+===DATE
+Sat Dec 19 01:33:22 UTC 2026
+===ROOT
+uid=0(root) gid=0(root)
+F=0
+
+===META
+total 19
+drwxr-xr-x    1 app      app           4080 Dec 19 01:30 [1;34m.[0m/
+drwxr-xr-x    1 app      app           4080 Dec 19 00:18 [1;34m..[0m/
+drwxr-xr-x    1 app      app           4080 Dec 19 00:58 [1;34mbackups[0m/
+-rw-r--r--    1 app      app            268 Dec 19 00:19 [0;0mdoom.meta[0m
+drwxr-xr-x    1 app      app           4080 Dec 19 01:12 [1;34mpackages[0m/
+-rw-r--r--    1 app      app            280 Dec 19 01:30 [0;0mquake.meta[0m
+-rw-r--r--    1 app      app            834 Dec 19 01:30 [0;0mregistry.json[0m
+-rw-r--r--    1 app      app            286 Dec 19 00:52 [0;0mxash3d.meta[0m
+---quake
+id=quake
+title=Quake
+version=1.0.1
+kind=ndk
+slot=696684
+source_slot=696684
+runtime_id=696684mir
+package=/nvram/miragem/apps/packages/quake.zip
+md5=1f549df8228c45bcc88770f2f345e282
+enabled=1
+hidden=0
+installed_at=2026-12-19T01:12:57
+linkdb_po_added=1
+linkdb_ho_added=1
+got_patch=0
+---xash
+id=xash3d
+title=Half-Life
+version=1.0.1
+kind=ndk
+slot=291714
+source_slot=291714
+runtime_id=291714mir
+package=/nvram/miragem/apps/packages/xash3d.zip
+md5=a44a23ea8dda89cfe3150a0b93f8a7ba
+enabled=1
+hidden=0
+installed_at=2026-12-19T00:37:55
+linkdb_po_added=1
+linkdb_ho_added=1
+got_patch=0
+---doom
+id=doom
+title=Doom
+version=1.0.4
+kind=ndk
+slot=696778
+source_slot=696778
+runtime_id=696778mir
+package=/nvram/plugins/696778mir.zip
+md5=1f362d8604a447bcf786130a12ac7e0f
+enabled=1
+hidden=0
+installed_at=2026-12-19T00:19:41
+linkdb_po_added=1
+linkdb_ho_added=1
+got_patch=0
+===PKGMD5
+1f362d8604a447bcf786130a12ac7e0f  /nvram/miragem/apps/packages/doom.zip
+1f549df8228c45bcc88770f2f345e282  /nvram/miragem/apps/packages/quake.zip
+a44a23ea8dda89cfe3150a0b93f8a7ba  /nvram/miragem/apps/packages/xash3d.zip
+===PROC
+===WATCH
+19206 /bin/sh /tmp/xash_mount_watch.sh
+21960 /bin/sh /tmp/quake_mount_watch.sh
+2380 sh /tmp/miragem/apps/ndk_overlay_watch.sh
+===PLUG
+99
+-rw-r--r--    1 root     root       6921740 Dec 19 01:33 [0;0m/nvram/plugins/291714mir.zip[0m
+-rw-r--r--    1 app      app       11887736 Dec 19 01:27 [0;0m/nvram/plugins/696684mir.zip[0m
+-rw-r--r--    1 root     root       5029278 Dec 19 01:33 [0;0m/nvram/plugins/696778mir.zip[0m
+lrwxrwxrwx    1 root     root            38 Dec 19 01:33 [1;36m/nvram/plugins/837.zip[0m -> [0;0m/tmp/miragem/apps/real_plugins/837.zip[0m
+===LINK
+tvinput.hdmi1,tvinput.dtv,2213,693751,252585,259656,837,767936,291714mir,696684mir,dev,addChannels,sleepTimer
+
+
+port 8123 closed

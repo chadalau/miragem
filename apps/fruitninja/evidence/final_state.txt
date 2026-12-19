@@ -1,0 +1,73 @@
+=== date
+2026-12-19T02:43:56Z
+=== active-app
+<?xml version="1.0" encoding="UTF-8" ?>
+<active-app>
+	<app id="tvinput.hdmi1" type="tvin" version="1.0.0" ui-location="tvinput.hdmi1">Xbox</app>
+</active-app>
+
+=== port 8123
+CLOSED
+=== TV root/superroot/procs
+id; echo "chroot_findtask=$(cat /proc/sys/kernel/grsecurity/chroo
+t_findtask 2>/dev/null) grsec_lock=$(cat /proc/sys/kernel/grsecurity/grsec_lock 
+2>/dev/null)"; n=0; for p in /proc/[0-9]*; do c=$(tr "\0" " " < $p/cmdline 2>/de
+v/null); case "$c" in *fruit-ninja*|*roku_display_helper*|*fruitninja_launcher*)
+ n=$((n+1));; esac; done 2>/dev/null; echo "fruitninja_processes=$n"; ls /nvram/
+plugins | wc -l; ls -la /nvram/plugins/5533.zip /nvram/plugins/696684mir.zip /nv
+ram/plugins/696778mir.zip /nvram/plugins/291714mir.zip /nvram/plugins/.miragem_v
+iew; md5sum /nvram/plugins/5533.zip /nvram/miragem/apps/packages/fruitninja.zip;
+'
+uid=0(root) gid=0(root)
+chroot_findtask=0 grsec_lock=0
+fruitninja_processes=0
+98
+-rw-r--r--    1 root     root             0 Dec 19 02:42 [0;0m/nvram/plugins/.miragem_view[0m
+-rw-r--r--    1 root     root       6921740 Dec 19 02:43 [0;0m/nvram/plugins/291714mir.zip[0m
+-rw-r--r--    1 root     root       3367996 Dec 19 02:42 [0;0m/nvram/plugins/5533.zip[0m
+-rw-r--r--    1 root     root      11887736 Dec 19 02:43 [0;0m/nvram/plugins/696684mir.zip[0m
+-rw-r--r--    1 root     root       5029278 Dec 19 02:43 [0;0m/nvram/plugins/696778mir.zip[0m
+601110fd6cda61b9273984bc5c95dab0  /nvram/plugins/5533.zip
+601110fd6cda61b9273984bc5c95dab0  /nvram/miragem/apps/packages/fruitninja.zip
+id=fruitninja
+title=Fruit Ninja
+version=1.0.1
+kind=ndk
+slot=5533
+source_slot=5533
+runtime_id=5533
+package=/nvram/miragem/apps/packages/fruitninja.zip
+md5=601110fd6cda61b9273984bc5c95dab0
+enabled=1
+hidden=0
+installed_at=2026-12-19T02:35:19
+linkdb_po_added=0
+linkdb_ho_added=1
+got_patch=0
+
+=== persistent metas
+/nvram/miragem/apps/doom.meta:id=doom
+/nvram/miragem/apps/doom.meta:slot=696778
+/nvram/miragem/apps/doom.meta:source_slot=696778
+/nvram/miragem/apps/doom.meta:runtime_id=696778mir
+/nvram/miragem/apps/doom.meta:package=/nvram/plugins/696778mir.zip
+/nvram/miragem/apps/doom.meta:md5=1f362d8604a447bcf786130a12ac7e0f
+/nvram/miragem/apps/fruitninja.meta:id=fruitninja
+/nvram/miragem/apps/fruitninja.meta:slot=5533
+/nvram/miragem/apps/fruitninja.meta:source_slot=5533
+/nvram/miragem/apps/fruitninja.meta:runtime_id=5533
+/nvram/miragem/apps/fruitninja.meta:package=/nvram/miragem/apps/packages/fruitninja.zip
+/nvram/miragem/apps/fruitninja.meta:md5=601110fd6cda61b9273984bc5c95dab0
+/nvram/miragem/apps/quake.meta:id=quake
+/nvram/miragem/apps/quake.meta:slot=696684
+/nvram/miragem/apps/quake.meta:source_slot=696684
+/nvram/miragem/apps/quake.meta:runtime_id=696684mir
+/nvram/miragem/apps/quake.meta:package=/nvram/plugins/696684mir.zip
+/nvram/miragem/apps/quake.meta:md5=1f549df8228c45bcc88770f2f345e282
+/nvram/miragem/apps/xash3d.meta:id=xash3d
+/nvram/miragem/apps/xash3d.meta:slot=291714
+/nvram/miragem/apps/xash3d.meta:source_slot=291714
+/nvram/miragem/apps/xash3d.meta:runtime_id=291714mir
+/nvram/miragem/apps/xash3d.meta:package=/nvram/plugins/291714mir.zip
+/nvram/miragem/apps/xash3d.meta:md5=a44a23ea8dda89cfe3150a0b93f8a7ba
+

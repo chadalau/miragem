@@ -1,0 +1,604 @@
+XASH_LAUNCHER_START pid=1420 uid=500 appdir=/pkg_ rodir=/media/RW/ext1:/hl rw=/media/miragem/xash3d_home logdir=/media/miragem
+XASH_LAUNCHER_ENV LD_LIBRARY_PATH=/pkg_/bin:/pkg_/lib:/pkg_/libDfb:/lib:/usr/lib helper=/pkg_/bin/roku_display_helper libDfb=/pkg_/libDfb extras=/media/RW/ext1:/hl/valve/extras.pk3
+XASH_LAUNCHER_GAMELIBS server=/pkg_/valve/dlls/hl_armv7l.so client=/pkg_/valve/cl_dlls/client_armv7l.so
+[21:44:12] Console initialized.
+[0m[roku-sdl] DISPLAY_HELPER spawned pid=1425 helper=/pkg_/bin/roku_display_helper libdfb=/pkg_/libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+[21:44:12] FS_LoadProgs: filesystem_stdio successfully loaded
+[0m[21:44:12] /media/miragem/xash3d_home is working directory now
+[0m[21:44:12] [1;31mError: [0mgame directory "valve" not exist
+[0m[21:44:12] Adding directory: /media/RW/ext1:/hl/
+[0m[21:44:12] Adding directory: ./
+[0m[21:44:12] Program args: [1;33m[0mxash3d [0m-game [0mvalve [0m-rodir [0m/media/RW/ext1:/hl [0m-dll [0m/pkg_/valve/dlls/hl_armv7l.so [0m-clientlib [0m/pkg_/valve/cl_dlls/client_armv7l.so [0m-width [0m640 [0m-height [0m480 [0m-windowed [0m-noavi [0m-dev [0m1 [0m[0m
+[0m[21:44:12] Developer level: [1;33m1[0m
+[0m[21:44:12] execing [1;32mvalve/vfs.cfg[0m
+[0m[21:44:12] FS_AddGameHierarchy( valve )
+[0m[21:44:12] Adding directory: /media/RW/ext1:/hl/valve/
+[0m[21:44:12] Adding directory: valve_downloads/
+[0m[21:44:12] Adding directory: valve/
+[0m[21:44:12] Adding directory: valve/custom/
+[0m[21:44:12] Touch_Init()
+[0m[21:44:12] [1;33mWarning: [0mSV_LoadProgs: couldn't get physics API
+[0m[21:44:12] Dll loaded for game [1;32m"Half-Life"
+[0m[21:44:12] execing [1;32mskill.cfg[0m
+[0m[21:44:12] execing [1;32mvideo.cfg[0m
+[0m[21:44:12] Loading renderer: gles3compat -> libref_gles3compat.so
+[0m[21:44:12] execing [1;32mopengl.cfg[0m
+[0m[21:44:12] Trying safe opengl mode 0
+[0m[21:44:12] bpp 24
+[0m[21:44:12] Video: [1;32mSDL[0m
+[0m[21:44:12] Video driver: [1;32moffscreen[0m
+[0m[21:44:12] Window size: [1;32m640x480[0m ([1;33mreal 640x480[0m)
+[0m[21:44:12] Window position: [1;32m192x144[0m
+[0m[21:44:12] Window mode: [1;36mwindowed[0m
+[0m[21:44:12] Window bordered: [1;32mtrue[0m
+[0m[21:44:12] Window resizable: [1;32mtrue[0m
+[0m[21:44:12] Window maximized: [1;31mfalse[0m
+[0m[21:44:12] Window display index: [1;32m0[0m
+[0m[21:44:12] Window display mode: [1;32m640x480@0[0m
+[0m[21:44:12] [1;32mNote: [0mfound glTexGenfOES
+[0m[21:44:12] [1;32mNote: [0mfound glTexGenfvOES
+[0m[21:44:12] [1;32mNote: [0mfound glTexGeniOES
+[0m[21:44:12] [1;32mNote: [0mfound glActiveTexture
+[0m[21:44:12] [1;32mNote: [0mfound glClientActiveTexture
+[0m[21:44:12] [1;32mNote: [0mfound glActiveTexture
+[0m[21:44:12] [1;32mNote: [0mfound glClientActiveTexture
+[0m[21:44:12] [1;32mNote: [0mfound glBindBuffer
+[0m[21:44:12] [1;32mNote: [0mfound glDeleteBuffers
+[0m[21:44:12] [1;32mNote: [0mfound glGenBuffers
+[0m[21:44:12] [1;32mNote: [0mfound glIsBuffer
+[0m[21:44:12] [1;32mNote: [0mfound glBufferData
+[0m[21:44:12] [1;32mNote: [0mfound glBufferSubData
+[0m[21:44:12] [1;32mNote: [0mfound glBufferStorageEXT
+[0m[21:44:12] [1;32mNote: [0mfound glUnmapBuffer
+[0m[21:44:12] [1;32mNote: [0mGL2_ShimInit: config: BUF_STOR COHERENT ASYNC INC VAO MAP CYCLE=4 VER=310
+[0m[21:44:12] [1;32mNote: [0mGL2_ShimInit: 1441792 bytes allocated for vertex buffer
+[0m[21:44:12] [1;32mNote: [0mGL2_InitProgs: Pre-generating 8 progs, version 310...
+[0m[21:44:12] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0001
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0001
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0005
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0005
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0007
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0007
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0015
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0015
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0021
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0021
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0025
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0025
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0027
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0027
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0035
+[0m[21:44:13] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0035
+[0m[21:44:13] 
+[0m[21:44:13] GL_VENDOR: ARM
+[0m[21:44:13] GL_RENDERER: Mali-G31
+[0m[21:44:13] GL_VERSION: OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+[0m[21:44:13] GL_MAX_TEXTURE_SIZE: 16383
+[0m[21:44:13] GL_MAX_TEXTURE_UNITS_ARB: 16
+[0m[21:44:13] GL_MAX_CUBE_MAP_TEXTURE_SIZE_ARB: 16383
+[0m[21:44:13] 
+[0m[21:44:13] MODE: 640x480
+[0m[21:44:13] 
+[0m[21:44:13] Color 24 bits, Alpha 8 bits, Depth 24 bits, Stencil 8 bits
+[0m[21:44:13] [1;31mOpenGL Error: [0mGL_INVALID_ENUM while uploading *default [2D]
+[0m[21:44:13] UI_ApplyCustomColors: colors.lst not found
+[0m[21:44:13] Rendering Trebuchet MS(16, 500) took 0.047798 seconds
+[0m[21:44:13] Rendering Trebuchet MS(12, 500) took 0.021015 seconds
+[0m[21:44:13] Rendering Trebuchet MS(25, 500) took 0.043012 seconds
+[0m[21:44:13] Rendering Trebuchet MS(16, 1000) took 0.028011 seconds
+[0m[21:44:13] Rendering Trebuchet MS(16, 500) took 0.070399 seconds
+[0m[21:44:14] Rendering Trebuchet MS(16, 500) took 0.457882 seconds
+[0m[21:44:14] Rendering Tahoma(11, 500) took 0.050291 seconds
+[0m[21:44:14] AVI: Not supported
+[0m[sndpcm.pl.set.period.cb] SetPeiodCallback in use. Callback: 1
+[21:44:14] Using SDL audio driver: alsa @ 44100 Hz
+[0m[21:44:14] execing [1;32mvalve.rc[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "s_refgain"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "s_refdelay"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "s_occfactor"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "s_verbwet"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "s_distance"
+[0m[21:44:14] execing [1;32mlanguage.cfg[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "sv_language"
+[0m[21:44:14] execing [1;32mjoystick.cfg[0m
+[0m[21:44:14] execing [1;32mcontroller.cfg[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:44:14] execing [1;32mautoexec.cfg[0m
+[0m[21:44:14] execing [1;32mviolence.cfg[0m
+[0m[21:44:14] execing [1;32mcontroller.cfg[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:44:14] execing [1;32mconfig.cfg[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "ati_npatch"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "bgmvolume"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "cl_mousegrab"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "con_mono"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "console"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_ansio"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_dither"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_flipmatrix"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_lightholes"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_lowlatency"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_lowlatency_debugoutput"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_lowlatency_maxslop_ms"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_lowlatency_minslop_ms"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_monolights"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_picmip"
+[0m[21:44:14] gl_round_down is read-only.
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_spriteblend"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_texturemode"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_use_shaders"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_wateramp"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "gl_widescreen_yfov"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "graphheight"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "hisound"
+[0m[21:44:14] [1;31mError: [0mhpk_maxsize is deprecated, use hpk_max_size
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_customaccel"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_customaccel_exponent"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_customaccel_max"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_customaccel_scale"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_filter"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "m_mousethread_sleep"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "r_prefertexturefiltering"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "sp_decals"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "tfc_newmodels"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "voice_forcemicrecord"
+[0m[21:44:14] execing [1;32mcontroller.cfg[0m
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:44:14] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:44:14] execing [1;32muserconfig.cfg[0m
+[0m[21:44:14] Time to first frame: 1.682 seconds
+[0m[21:44:16] LoadBackground: found steam background in game directory
+[0m[21:44:16] execing [1;32mmainui.cfg[0m
+[0m[21:44:16] Localize_AddToDict( resource/mainui_english.txt ): couldn't open file. Some strings will not be localized!.
+[0m[21:44:16] Reading config script file settings.scr
+[0m[21:44:16] Reading config script file user.scr
+[0m[roku-sdl] FRAME_FILE /media/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+[roku-sdl] FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=0 mode=logical scale=fit filter=nearest pages_mode=current geom=/media/miragem/sdl_roku_geom
+[roku-sdl] GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/media/miragem/sdl_roku_geom
+[roku-sdl] glReadPixels format=RGBA
+[roku-sdl] STATS frames=163 fps=32.5 read_ms=12.51 convert_ms=3.21 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=333 fps=33.8 read_ms=11.93 convert_ms=3.28 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=499 fps=33.1 read_ms=11.99 convert_ms=3.22 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=667 fps=33.4 read_ms=11.96 convert_ms=3.25 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=831 fps=32.8 read_ms=11.98 convert_ms=3.18 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=995 fps=32.6 read_ms=12.06 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1160 fps=32.8 read_ms=12.01 convert_ms=3.17 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1328 fps=33.6 read_ms=12.02 convert_ms=3.23 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=1497 fps=33.7 read_ms=12.03 convert_ms=3.21 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1659 fps=32.3 read_ms=12.13 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1822 fps=32.5 read_ms=12.02 convert_ms=3.21 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=2 ws_msgs=0 http_state=2 applied=3
+[roku-sdl] STATS frames=1991 fps=33.8 read_ms=11.88 convert_ms=3.23 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:45:19] Host_EndGame: The End
+[0m[21:45:19] Host_EndGame: The End
+[0m[21:45:19] Spawn Server: c0a0
+[0m[21:45:19] execing [1;32mmaps/c0a0_load.cfg[0m
+[0m[21:45:19] 
+GAME SKILL LEVEL:3
+[0m[21:45:21] 
+*Graph Loaded!
+[0m[21:45:21] 
+0 entities inhibited
+[0m[21:45:21] Dead end link trainstop27
+[0m[21:45:21] Game started
+[0m[21:45:21] level loaded at 1.92 sec
+[0m[21:45:21] execing [1;32mspserver.cfg[0m
+[0m[21:45:21] [1;33mWarning: [0mUnknown command "sv_allow_shaders"
+[0m[21:45:21] Trying to connect with modern protocol
+[0m[21:45:21] [1;33mWarning: [0mFS_SysOpen: can't create anonymous file valve/demoheader.tmp: Invalid argument
+[0m[21:45:21] Spooling demo header.
+[0m[21:45:21] 
+[1;33mBUILD 4279 SERVER (0 CRC)
+Server #1
+[0m[21:45:21] creating HPAK custom.hpk.
+[0m[21:45:21] [1;33mWarning: [0munexpected end of sprites/hud.txt (257 should be 247)
+[0m[21:45:21] Unable to open commandmenu.txt
+[0m[21:45:21] Verifying and downloading resources...
+[0m[21:45:22] Setting up renderer...
+[0m[21:45:22] SKY:  [0mdesertrt, [0mdesertbk, [0mdesertlf, [0mdesertft, [0mdesertup, [0mdesertdn. [0mdone
+[0m[roku-sdl] STATS frames=2084 fps=16.4 read_ms=11.53 convert_ms=3.44 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:45:22] Verifying and uploading resources...
+[0m[21:45:22] Custom resources total 5.05K
+[0m[21:45:22]   Decals:  5.05K
+[0m[21:45:22] ----------------------
+[0m[21:45:22] resources to request: 0 bytes
+[0m[21:45:22] **Graph Pointers Set!
+[0m[21:45:22] Custom resource propagation complete.
+[0m[21:45:23] Signon network traffic:  12.140 Kb from server, 363 bytes to server
+[0m[21:45:23] client connected at 1.54 sec
+[0m[21:45:23] Couldn't open file overviews/c0a0.txt. Using default values for overiew mode.
+[0m[21:45:23] Couldn't open file overviews/c0a0.txt. Using default values for overiew mode.
+[0m[21:45:23] Found walker1, but can't play!
+[0m[21:45:23] Found walker2, but can't play!
+[0m[21:45:23] loading models\barney01.mdl
+[0m[21:45:24] Found walker1, but can't play!
+[0m[roku-sdl] STATS frames=2166 fps=16.3 read_ms=12.70 convert_ms=3.05 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+[21:45:28] loading: models/scientist01.mdl
+[0m[roku-sdl] STATS frames=2288 fps=24.2 read_ms=10.96 convert_ms=3.17 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2439 fps=30.1 read_ms=10.10 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2599 fps=31.9 read_ms=9.89 convert_ms=3.25 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:45:42] loading models\scientist03.mdl
+[0m[21:45:42] loading models\scientist02.mdl
+[0m[roku-remote] STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+[roku-sdl] STATS frames=2689 fps=17.9 read_ms=12.15 convert_ms=3.01 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:45:51] loading: models/scientist04.mdl
+[0m[roku-sdl] STATS frames=2827 fps=27.6 read_ms=10.47 convert_ms=3.10 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=2986 fps=31.7 read_ms=10.07 convert_ms=3.23 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+[21:46:01] CHANGE LEVEL: c0a0a c0a0toa
+[0m[21:46:01] Spawn Server: c0a0a [c0a0toa]
+[0m[21:46:01] Loading game from save/c0a0a.HL1...
+[0m[21:46:01] [1;31mError: [0mCouldn't open save data file save/c0a0a.HL1.
+[0m[21:46:01] execing [1;32mmaps/c0a0_unload.cfg[0m
+[0m[21:46:01] execing [1;32mmaps/c0a0a_load.cfg[0m
+[0m[21:46:01] 
+GAME SKILL LEVEL:3
+[0m[21:46:01] 
+0 entities inhibited
+[0m[21:46:01] Loading game from save/c0a0.HL1...
+[0m[21:46:01] Merging changes for global: func_tracktrain
+[0m[21:46:01] Loading game from save/c0a0b.HL1...
+[0m[21:46:01] [1;31mError: [0mCouldn't open save data file save/c0a0b.HL1.
+[0m[21:46:01] Game started
+[0m[21:46:01] level loaded at 0.37 sec
+[0m[21:46:01] execing [1;32mspserver.cfg[0m
+[0m[21:46:01] Server changing, reconnecting
+[0m[21:46:01] Trying to connect with modern protocol
+[0m[21:46:01] [1;33mWarning: [0mFS_SysOpen: can't create anonymous file valve/demoheader.tmp: Invalid argument
+[0m[21:46:01] Spooling demo header.
+[0m[21:46:01] 
+[1;33mBUILD 4279 SERVER (0 CRC)
+Server #2
+[0m[21:46:01] Verifying and downloading resources...
+[0m[21:46:02] Setting up renderer...
+[0m[21:46:02] SKY:  [0mdesertrt, [0mdesertbk, [0mdesertlf, [0mdesertft, [0mdesertup, [0mdesertdn. [0mdone
+[0m[21:46:02] Verifying and uploading resources...
+[0m[21:46:02] Custom resources total 5.05K
+[0m[21:46:02]   Decals:  5.05K
+[0m[21:46:02] ----------------------
+[0m[21:46:02] resources to request: 0 bytes
+[0m[21:46:02] Loading decals from c0a0
+[0m[21:46:02] Loading decals from c0a0b
+[0m[21:46:02] Custom resource propagation complete.
+[0m[roku-sdl] STATS frames=3112 fps=23.5 read_ms=9.71 convert_ms=3.27 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:46:03] Signon network traffic:  11.673 Kb from server, 297 bytes to server
+[0m[21:46:03] client connected at 1.14 sec
+[0m[roku-sdl] STATS frames=3245 fps=26.6 read_ms=10.70 convert_ms=3.19 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=6 ws_msgs=0 http_state=6 applied=7
+[roku-sdl] STATS frames=3371 fps=25.0 read_ms=10.91 convert_ms=3.11 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3503 fps=26.3 read_ms=11.27 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3658 fps=30.8 read_ms=10.09 convert_ms=3.19 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=3795 fps=27.1 read_ms=10.66 convert_ms=3.18 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=3931 fps=27.1 read_ms=11.00 convert_ms=3.14 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=4063 fps=26.3 read_ms=11.77 convert_ms=3.24 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=4213 fps=29.9 read_ms=10.96 convert_ms=3.39 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:46:46] CHANGE LEVEL: c0a0b c0a0tob
+[0m[21:46:46] Spawn Server: c0a0b [c0a0tob]
+[0m[21:46:46] Loading game from save/c0a0b.HL1...
+[0m[21:46:46] [1;31mError: [0mCouldn't open save data file save/c0a0b.HL1.
+[0m[21:46:46] execing [1;32mmaps/c0a0a_unload.cfg[0m
+[0m[21:46:46] execing [1;32mmaps/c0a0b_load.cfg[0m
+[0m[21:46:46] 
+GAME SKILL LEVEL:3
+[0m[21:46:47] 
+0 entities inhibited
+[0m[21:46:47] Loading game from save/c0a0a.HL1...
+[0m[21:46:47] Merging changes for global: func_tracktrain
+[0m[21:46:47] Loading game from save/c0a0c.HL1...
+[0m[21:46:47] [1;31mError: [0mCouldn't open save data file save/c0a0c.HL1.
+[0m[21:46:47] Game started
+[0m[21:46:47] level loaded at 0.74 sec
+[0m[21:46:47] execing [1;32mspserver.cfg[0m
+[0m[21:46:47] Server changing, reconnecting
+[0m[21:46:47] Trying to connect with modern protocol
+[0m[21:46:47] [1;33mWarning: [0mFS_SysOpen: can't create anonymous file valve/demoheader.tmp: Invalid argument
+[0m[21:46:47] Spooling demo header.
+[0m[21:46:47] 
+[1;33mBUILD 4279 SERVER (0 CRC)
+Server #3
+[0m[21:46:47] Verifying and downloading resources...
+[0m[21:46:47] FS_AddGameHierarchy( valve )
+[0m[21:46:47] Adding directory: /media/RW/ext1:/hl/valve/
+[0m[21:46:47] Adding directory: valve_downloads/
+[0m[21:46:47] Adding directory: valve/
+[0m[21:46:47] Adding directory: valve/custom/
+[0m[21:46:47] Setting up renderer...
+[0m[21:46:47] SKY:  [0m2desertrt, [0m2desertbk, [0m2desertlf, [0m2desertft, [0m2desertup, [0m2desertdn. [0mdone
+[0m[21:46:47] Verifying and uploading resources...
+[0m[21:46:47] Custom resources total 5.05K
+[0m[21:46:47]   Decals:  5.05K
+[0m[21:46:47] ----------------------
+[0m[21:46:47] resources to request: 0 bytes
+[0m[21:46:47] Loading decals from c0a0a
+[0m[21:46:47] Loading decals from c0a0c
+[0m[21:46:47] Custom resource propagation complete.
+[0m[roku-sdl] STATS frames=4293 fps=14.6 read_ms=10.91 convert_ms=3.08 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:46:48] Signon network traffic:  12.709 Kb from server, 297 bytes to server
+[0m[21:46:48] client connected at 1.57 sec
+[0m[roku-sdl] STATS frames=4469 fps=35.1 read_ms=9.63 convert_ms=3.45 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=4648 fps=35.6 read_ms=9.49 convert_ms=3.18 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=4830 fps=36.4 read_ms=9.27 convert_ms=3.25 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=5008 fps=35.6 read_ms=9.71 convert_ms=3.29 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=5202 fps=38.7 read_ms=9.21 convert_ms=3.24 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=5390 fps=37.6 read_ms=9.38 convert_ms=3.30 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=5528 fps=27.5 read_ms=10.53 convert_ms=3.13 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:47:27] loading models\scientist04.mdl
+[0m[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=5671 fps=28.5 read_ms=10.61 convert_ms=3.09 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=5847 fps=35.1 read_ms=9.75 convert_ms=3.38 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=5969 fps=24.3 read_ms=10.91 convert_ms=3.15 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=6154 fps=36.8 read_ms=9.33 convert_ms=3.42 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=6330 fps=35.0 read_ms=9.76 convert_ms=3.27 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=6496 fps=33.1 read_ms=10.05 convert_ms=3.33 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=6662 fps=33.2 read_ms=9.85 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=6821 fps=31.7 read_ms=10.12 convert_ms=3.23 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=6981 fps=31.9 read_ms=10.94 convert_ms=3.17 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=7141 fps=31.9 read_ms=10.61 convert_ms=3.14 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:48:14] CHANGE LEVEL: c0a0c c0a0btoc
+[0m[21:48:14] Spawn Server: c0a0c [c0a0btoc]
+[0m[21:48:15] Loading game from save/c0a0c.HL1...
+[0m[21:48:15] [1;31mError: [0mCouldn't open save data file save/c0a0c.HL1.
+[0m[21:48:15] execing [1;32mmaps/c0a0b_unload.cfg[0m
+[0m[21:48:15] execing [1;32mmaps/c0a0c_load.cfg[0m
+[0m[21:48:15] 
+GAME SKILL LEVEL:3
+[0m[21:48:15] 
+0 entities inhibited
+[0m[21:48:15] Loading game from save/c0a0d.HL1...
+[0m[21:48:15] [1;31mError: [0mCouldn't open save data file save/c0a0d.HL1.
+[0m[21:48:15] Loading game from save/c0a0b.HL1...
+[0m[21:48:15] Merging changes for global: func_tracktrain
+[0m[21:48:15] Game started
+[0m[21:48:15] level loaded at 0.66 sec
+[0m[21:48:15] execing [1;32mspserver.cfg[0m
+[0m[21:48:15] Server changing, reconnecting
+[0m[21:48:15] Trying to connect with modern protocol
+[0m[21:48:15] [1;33mWarning: [0mFS_SysOpen: can't create anonymous file valve/demoheader.tmp: Invalid argument
+[0m[21:48:15] Spooling demo header.
+[0m[21:48:15] 
+[1;33mBUILD 4279 SERVER (0 CRC)
+Server #4
+[0m[21:48:15] Verifying and downloading resources...
+[0m[21:48:15] FS_AddGameHierarchy( valve )
+[0m[21:48:15] Adding directory: /media/RW/ext1:/hl/valve/
+[0m[21:48:15] Adding directory: valve_downloads/
+[0m[21:48:15] Adding directory: valve/
+[0m[21:48:15] Adding directory: valve/custom/
+[0m[21:48:15] Setting up renderer...
+[0m[21:48:15] SKY:  [0mdesertrt, [0mdesertbk, [0mdesertlf, [0mdesertft, [0mdesertup, [0mdesertdn. [0mdone
+[0m[21:48:16] Verifying and uploading resources...
+[0m[21:48:16] Custom resources total 5.05K
+[0m[21:48:16]   Decals:  5.05K
+[0m[21:48:16] ----------------------
+[0m[21:48:16] resources to request: 0 bytes
+[0m[21:48:16] Loading decals from c0a0d
+[0m[21:48:16] Loading decals from c0a0b
+[0m[21:48:16] Custom resource propagation complete.
+[0m[21:48:17] Signon network traffic:  14.941 Kb from server, 297 bytes to server
+[0m[21:48:17] client connected at 1.56 sec
+[0m[roku-sdl] STATS frames=7218 fps=15.3 read_ms=11.20 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=7373 fps=30.9 read_ms=10.09 convert_ms=3.06 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=9 ws_msgs=0 http_state=9 applied=40
+[roku-sdl] STATS frames=7543 fps=33.9 read_ms=9.70 convert_ms=3.26 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+XASH_LAUNCHER_START pid=25627 uid=500 appdir=/pkg_ rodir=/media/RW/ext1:/hl rw=/media/miragem/xash3d_home logdir=/media/miragem
+XASH_LAUNCHER_ENV LD_LIBRARY_PATH=/pkg_/bin:/pkg_/lib:/pkg_/libDfb:/lib:/usr/lib helper=/pkg_/bin/roku_display_helper libDfb=/pkg_/libDfb extras=/media/RW/ext1:/hl/valve/extras.pk3
+XASH_LAUNCHER_GAMELIBS server=/pkg_/valve/dlls/hl_armv7l.so client=/pkg_/valve/cl_dlls/client_armv7l.so
+[21:48:59] Console initialized.
+[0m[roku-sdl] DISPLAY_HELPER spawned pid=25631 helper=/pkg_/bin/roku_display_helper libdfb=/pkg_/libDfb mode=logical
+[roku-remote] PHONE_REMOTE_LISTEN port=8123 pages=http://<tv-ip>:8123/ /pad /slice ws=/ws status=/status
+[21:48:59] FS_LoadProgs: filesystem_stdio successfully loaded
+[0m[21:48:59] /media/miragem/xash3d_home is working directory now
+[0m[21:48:59] Adding directory: /media/RW/ext1:/hl/
+[0m[21:48:59] Adding directory: ./
+[0m[21:48:59] Program args: [1;33m[0mxash3d [0m-game [0mvalve [0m-rodir [0m/media/RW/ext1:/hl [0m-dll [0m/pkg_/valve/dlls/hl_armv7l.so [0m-clientlib [0m/pkg_/valve/cl_dlls/client_armv7l.so [0m-width [0m640 [0m-height [0m480 [0m-windowed [0m-noavi [0m-dev [0m1 [0m[0m
+[0m[21:48:59] Developer level: [1;33m1[0m
+[0m[21:48:59] execing [1;32mvalve/vfs.cfg[0m
+[0m[21:48:59] FS_AddGameHierarchy( valve )
+[0m[21:48:59] Adding directory: /media/RW/ext1:/hl/valve/
+[0m[21:48:59] Adding directory: valve_downloads/
+[0m[21:48:59] Adding directory: valve/
+[0m[21:48:59] Adding directory: valve/custom/
+[0m[21:48:59] Touch_Init()
+[0m[21:48:59] [1;33mWarning: [0mSV_LoadProgs: couldn't get physics API
+[0m[21:48:59] Dll loaded for game [1;32m"Half-Life"
+[0m[21:48:59] execing [1;32mskill.cfg[0m
+[0m[21:48:59] execing [1;32mvideo.cfg[0m
+[0m[21:48:59] Loading renderer: gles3compat -> libref_gles3compat.so
+[0m[21:48:59] execing [1;32mopengl.cfg[0m
+[0m[21:48:59] Trying safe opengl mode 0
+[0m[21:48:59] bpp 24
+[0m[21:49:00] Video: [1;32mSDL[0m
+[0m[21:49:00] Video driver: [1;32moffscreen[0m
+[0m[21:49:00] Window size: [1;32m640x480[0m ([1;33mreal 640x480[0m)
+[0m[21:49:00] Window position: [1;32m192x144[0m
+[0m[21:49:00] Window mode: [1;36mwindowed[0m
+[0m[21:49:00] Window bordered: [1;32mtrue[0m
+[0m[21:49:00] Window resizable: [1;32mtrue[0m
+[0m[21:49:00] Window maximized: [1;31mfalse[0m
+[0m[21:49:00] Window display index: [1;32m0[0m
+[0m[21:49:00] Window display mode: [1;32m640x480@0[0m
+[0m[21:49:00] [1;32mNote: [0mfound glTexGenfOES
+[0m[21:49:00] [1;32mNote: [0mfound glTexGenfvOES
+[0m[21:49:00] [1;32mNote: [0mfound glTexGeniOES
+[0m[21:49:00] [1;32mNote: [0mfound glActiveTexture
+[0m[21:49:00] [1;32mNote: [0mfound glClientActiveTexture
+[0m[21:49:00] [1;32mNote: [0mfound glActiveTexture
+[0m[21:49:00] [1;32mNote: [0mfound glClientActiveTexture
+[0m[21:49:00] [1;32mNote: [0mfound glBindBuffer
+[0m[21:49:00] [1;32mNote: [0mfound glDeleteBuffers
+[0m[21:49:00] [1;32mNote: [0mfound glGenBuffers
+[0m[21:49:00] [1;32mNote: [0mfound glIsBuffer
+[0m[21:49:00] [1;32mNote: [0mfound glBufferData
+[0m[21:49:00] [1;32mNote: [0mfound glBufferSubData
+[0m[21:49:00] [1;32mNote: [0mfound glBufferStorageEXT
+[0m[21:49:00] [1;32mNote: [0mfound glUnmapBuffer
+[0m[21:49:00] [1;32mNote: [0mGL2_ShimInit: config: BUF_STOR COHERENT ASYNC INC VAO MAP CYCLE=4 VER=310
+[0m[21:49:00] [1;32mNote: [0mGL2_ShimInit: 1441792 bytes allocated for vertex buffer
+[0m[21:49:00] [1;32mNote: [0mGL2_InitProgs: Pre-generating 8 progs, version 310...
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0001
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0001
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0005
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0005
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0007
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0007
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0015
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0015
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0021
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0021
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0025
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0025
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0027
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0027
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generating progs for 0x0035
+[0m[21:49:00] [1;32mNote: [0mGL2_GetProg: Generated progs for 0x0035
+[0m[21:49:00] 
+[0m[21:49:00] GL_VENDOR: ARM
+[0m[21:49:00] GL_RENDERER: Mali-G31
+[0m[21:49:00] GL_VERSION: OpenGL ES 3.2 v1.r43p0-01eac0.0ffd710318ca6a33d29bbfd284c78ebb
+[0m[21:49:00] GL_MAX_TEXTURE_SIZE: 16383
+[0m[21:49:00] GL_MAX_TEXTURE_UNITS_ARB: 16
+[0m[21:49:00] GL_MAX_CUBE_MAP_TEXTURE_SIZE_ARB: 16383
+[0m[21:49:00] 
+[0m[21:49:00] MODE: 640x480
+[0m[21:49:00] 
+[0m[21:49:00] Color 24 bits, Alpha 8 bits, Depth 24 bits, Stencil 8 bits
+[0m[21:49:00] [1;31mOpenGL Error: [0mGL_INVALID_ENUM while uploading *default [2D]
+[0m[21:49:00] UI_ApplyCustomColors: colors.lst not found
+[0m[21:49:00] Rendering Trebuchet MS(16, 500) took 0.025717 seconds
+[0m[21:49:00] Rendering Trebuchet MS(12, 500) took 0.006207 seconds
+[0m[21:49:00] Rendering Trebuchet MS(25, 500) took 0.022346 seconds
+[0m[21:49:00] Rendering Trebuchet MS(16, 1000) took 0.011765 seconds
+[0m[21:49:00] Rendering Trebuchet MS(16, 500) took 0.011769 seconds
+[0m[21:49:00] Rendering Trebuchet MS(16, 500) took 0.022973 seconds
+[0m[21:49:00] Rendering Tahoma(11, 500) took 0.015756 seconds
+[0m[21:49:00] AVI: Not supported
+[0m[sndpcm.pl.set.period.cb] SetPeiodCallback in use. Callback: 1
+[21:49:00] Using SDL audio driver: alsa @ 44100 Hz
+[0m[21:49:01] execing [1;32mvalve.rc[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "s_refgain"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "s_refdelay"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "s_occfactor"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "s_verbwet"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "s_distance"
+[0m[21:49:01] execing [1;32mlanguage.cfg[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "sv_language"
+[0m[21:49:01] execing [1;32mjoystick.cfg[0m
+[0m[21:49:01] execing [1;32mcontroller.cfg[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:49:01] execing [1;32mautoexec.cfg[0m
+[0m[21:49:01] execing [1;32mviolence.cfg[0m
+[0m[21:49:01] execing [1;32mcontroller.cfg[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:49:01] execing [1;32mconfig.cfg[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "ati_npatch"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "bgmvolume"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "cl_mousegrab"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "con_mono"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "console"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_ansio"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_dither"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_flipmatrix"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_lightholes"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_lowlatency"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_lowlatency_debugoutput"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_lowlatency_maxslop_ms"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_lowlatency_minslop_ms"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_monolights"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_picmip"
+[0m[21:49:01] gl_round_down is read-only.
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_spriteblend"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_texturemode"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_use_shaders"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_wateramp"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "gl_widescreen_yfov"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "graphheight"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "hisound"
+[0m[21:49:01] [1;31mError: [0mhpk_maxsize is deprecated, use hpk_max_size
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_customaccel"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_customaccel_exponent"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_customaccel_max"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_customaccel_scale"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_filter"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "m_mousethread_sleep"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "r_prefertexturefiltering"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "sp_decals"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "tfc_newmodels"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "voice_forcemicrecord"
+[0m[21:49:01] execing [1;32mcontroller.cfg[0m
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[21:49:01] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[21:49:01] execing [1;32muserconfig.cfg[0m
+[0m[21:49:01] Time to first frame: 1.380 seconds
+[0m[21:49:02] LoadBackground: found steam background in game directory
+[0m[21:49:02] execing [1;32mmainui.cfg[0m
+[0m[21:49:02] Localize_AddToDict( resource/mainui_english.txt ): couldn't open file. Some strings will not be localized!.
+[0m[21:49:02] Reading config script file settings.scr
+[0m[21:49:02] Reading config script file user.scr
+[0m[roku-sdl] FRAME_FILE /media/miragem/sdl_roku_frame size=3686400 (tmpfs shared memory for DirectFB helper)
+[roku-sdl] FB1 /dev/fb1 1280x720 virt_y=1440 stride=5120 bpp=32 pages=2 yoff=720 mode=logical scale=fit filter=nearest pages_mode=current geom=/media/miragem/sdl_roku_geom
+[roku-sdl] GEOM logical=640x480 rect=(160,0 960x720) scale=fit filter=nearest file=/media/miragem/sdl_roku_geom
+[roku-sdl] glReadPixels format=RGBA
+[roku-sdl] STATS frames=164 fps=32.7 read_ms=12.12 convert_ms=3.33 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=315 fps=30.1 read_ms=12.61 convert_ms=3.49 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=478 fps=32.5 read_ms=12.10 convert_ms=3.25 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=645 fps=33.2 read_ms=12.00 convert_ms=3.23 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=816 fps=34.1 read_ms=11.94 convert_ms=3.22 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=983 fps=33.4 read_ms=11.88 convert_ms=3.19 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1156 fps=34.5 read_ms=11.86 convert_ms=3.22 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-sdl] STATS frames=1325 fps=33.7 read_ms=11.91 convert_ms=3.24 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[roku-remote] STATUS ws_clients=0 msgs=0 ws_msgs=0 http_state=0 applied=0
+[roku-sdl] STATS frames=1496 fps=34.0 read_ms=11.90 convert_ms=3.20 logical=640x480 rect=(160,0 960x720) mode=logical filter=nearest
+[21:49:50] [1;32mNote: [0mIssuing host shutdown due to reason "menu"
+[0m[21:49:50] FS_SaveVFSConfig()
+[0m[21:49:50] CL_Shutdown()
+[0m[21:49:50] Shutting down audio.
+[0m[roku-sdl] DISPLAY_HELPER stopped pid=25631
+[roku-sdl] EXIT frames=1565
