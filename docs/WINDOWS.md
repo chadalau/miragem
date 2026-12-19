@@ -7,8 +7,9 @@ No Windows, dentro de `Desktop\pastas\miragem\repo`:
 - O menu oferece:
   1. Abrir Doom na TV (usa SSH `homelab` para rodar o `run.sh` no Linux, que
      checa root/patch e lança; se o Linux estiver desligado, o erro aparece);
-  2. Espelhar TV ao vivo com áudio: inicia o `fbserve` na TV via `tools/tvput.py`
-     + `tools/tvcmd.py`, inicia a captura ALSA da TV no chroot Alpine
+  2. Espelhar TV ao vivo com áudio: inicia o `fbserve` na TV via SSH/SCP
+     (`tools/tvput.py` + `tools/tvcmd.py`; porta 22, fallback legado 2222/2323),
+     inicia a captura ALSA da TV no chroot Alpine
      (`tcp://0.0.0.0:2390?listen=1`), toca o áudio no Windows com `ffplay`
      (`-nodisp`) e abre a janela do espelho (`tvscreen.py` + `ffplay`, 640×360
      escalado 2x = 1280×720). Para OBS: Window Capture na janela "Miragem - TV"
@@ -17,9 +18,15 @@ No Windows, dentro de `Desktop\pastas\miragem\repo`:
   4. Status (root, canal dev, Doom/manager);
   5. Parar espelho/áudio na TV (fbserve/ffmpeg e chroot Alpine).
 - Requisitos no Windows: Python 3 (instalado), `ffplay`/`ffmpeg` (WinGet FFmpeg),
-  chave SSH `homelab` configurada (`~/.ssh/config`) e o pacote `lz4` do Python
-  se usar gravação (o espelho ao vivo só usa stdlib/ffplay).
-- O `run.sh` no Linux usa root ativo na TV (2222); o espelho/áudio também exige
-  root para subir `fbserve` (2323) e o chroot/ALSA. Sem root o menu avisa.
+  cliente **OpenSSH** (`ssh.exe`/`scp.exe`, já vem no Windows 10+ ou instale
+  `OpenSSH Client`; tools usam `ssh`/`scp` para a TV e a chave em
+  `%USERPROFILE%\.ssh` ou `ROKU_SSH_KEY`), chave SSH `homelab` configurada
+  (`~/.ssh/config`) para o Linux e o pacote `lz4` do Python se usar gravação
+  (o espelho ao vivo só usa stdlib/ffplay).
+- O `run.sh` no Linux usa root ativo na TV (SSH 22; fallback legado 2222); o
+  espelho/áudio também exige root para subir `fbserve` e o chroot/ALSA. Sem
+  root o menu avisa. Para instalar/renovar a chave pública na TV:
+  `ROKU_HOST=<TV> bash tools/ssh_setup.sh` (no Linux/WSL) — detalhes em
+  `docs/SSH.md`.
 - Para gravar arquivo direto (sem OBS) continue usando no Linux
   `tools/screen_record.sh`; no Windows o foco é o espelho ao vivo para OBS.

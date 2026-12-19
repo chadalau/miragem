@@ -6,14 +6,16 @@ quando o Miragem não foi iniciado.
 
 ## Fluxo
 
-1. **`tools/auto_root.py`** (PC) detecta o shell root `2222` (`uid=0`) e roda
-   `tools/install_manager.sh`. Em seguida chama
+1. **`tools/auto_root.py`** (PC) detecta o shell root legado `2222` (`uid=0`) e
+   roda `tools/install_manager.sh` (que também instala/sobe o Dropbear
+   SSH/SCP/SFTP na porta 22 via `tools/ssh_setup.sh`). Em seguida chama
    `tools/miragem_bootstrap.sh` em background (não bloqueia o root; loga em
    `/tmp/opencode/auto_root.log` e `/tmp/opencode/miragem_bootstrap.log`;
    não duplica execução e tem cooldown de retry).
 2. **`tools/miragem_bootstrap.sh`** (PC → TV, idempotente; log na TV em
    `/tmp/miragem/bootstrap.log`):
-   - **a.** espera/verifica root `2222` + `uid=0`; confere `kernels.json`
+   - **a.** espera/verifica root (SSH 22 ou legado `2222`) + `uid=0`; garante
+     o SSH (`ssh_setup.sh --ensure`, se ainda não estiver de pé); confere `kernels.json`
      (alvo `ROKU_TARGET`, default `h536x-15.0.4.5537`) contra
      `/etc/build-info` (sufixo do build) e `/proc/version` (kernel). Se não
      conferir, para sem escrever nada;
@@ -76,6 +78,7 @@ quando o Miragem não foi iniciado.
 | `/nvram/miragem/store/packages/` | pacotes do catálogo disponíveis offline |
 | `/nvram/miragem/bin/` | helpers ARM persistentes (`patchtool`, `pluglist`, `attrdump`, `procwrite`, `ptraceput`) |
 | `/nvram/miragem/srpatch` | binário do superroot persistido |
+| `/nvram/miragem/ssh/` | Dropbear + `sftp-server`/`scp` + `start.sh` + host key + `authorized_keys` (ver `docs/SSH.md`) |
 | `/nvram/miragem/apps.sh`, `/nvram/miragem/miragem_bootstrap.sh` | cópias persistidas dos scripts |
 | `/tmp/miragem/apps.sh` | script executado pelo `miragemd` (8090) |
 | `/tmp/miragem/bootstrap.log`, `/tmp/miragem/apps.log` | logs da TV |

@@ -81,6 +81,7 @@ miragem-usb.zip
 ├─ ginga/installed/<id2>/index.html        (Instalador do Miragem)
 ├─ ferramentas/tvsh
 ├─ ferramentas/tvcmd.py
+├─ ferramentas/tvtransport.py
 └─ LEIA-ME.txt
 ```
 
@@ -106,6 +107,7 @@ existe (não substitua a pasta inteira). O resultado:
 <USB>/ginga/installed/<id2>/...
 <USB>/ferramentas/tvsh
 <USB>/ferramentas/tvcmd.py
+<USB>/ferramentas/tvtransport.py
 ```
 
 `ferramentas/` é para o PC; a TV não usa.
@@ -130,8 +132,9 @@ ROKU_TARGET=h536x-15.0.4.5537 ROKU_PC_IP=192.168.1.2 \
 | 47190 | exploit GhostLock + bindsh 2222 | `gx_bind.rld` |
 | 47192 | agente root (PTY) | `rootagent7` |
 | 47193 | servidor local do gerenciador (8090) | `miragemd.arm` |
-| 2222 | shell root (PTY) | `tvsh` |
-| 2323 | agente de comando/transferência (opcional) | `tvget`/`tvput` |
+| 22 | **SSH/SCP/SFTP na TV** (Dropbear; sobe no `install_manager.sh`/bootstrap) | `ssh`/`scp`/`sftp`, `tvsh`/`tvcmd`/`tvput`/`tvget` |
+| 2222 | shell root legado (PTY; fallback e trigger do `auto_root`) | `bindsh` / `tvsh --raw` |
+| 2323 | agente legado de comando/transferência (fallback) | `tvget`/`tvput` |
 
 `start_servers.sh` confere a porta contra `/proc/<pid>/cmdline` e reinicia quem
 estiver servindo o arquivo errado; `--force` reinicia tudo, inclusive o
@@ -257,25 +260,44 @@ Com root no ar, `miragemd.arm` serve o gerenciador em `127.0.0.1:8090`
 desligar o `tvsh`), **Aplicativos** (lista `/nvram/plugins`), **Ajustes**
 (flags de dev mode).
 
-Do PC:
+Do PC (SSH/SCP por padrão, porta 22; fallback legado 2222/2323 automático):
 
 ```sh
-ROKU_HOST=192.168.1.100 ./tools/tvsh          # shell root, Ctrl-] sai
-ROKU_HOST=192.168.1.100 ./tools/tvcmd.py "id; uname -a"
+ROKU_HOST=192.168.1.100 ./tools/tvsh          # shell root via SSH/PTY (exit/Ctrl-D)
+ROKU_HOST=192.168.1.100 python3 tools/tvcmd.py "id; uname -a"
+ROKU_HOST=192.168.1.100 python3 tools/tvput.py /tmp/arquivo arquivo.bin
+ssh root@192.168.1.100 'id'                   # Dropbear direto (chave pública)
+scp arquivo.bin root@192.168.1.100:/tmp/      # SCP moderno (SFTP) ou scp -O
+sftp root@192.168.1.100                       # subsystem SFTP
 ```
 
-> O shell e o agente 2323 são **sem autenticação**. Rede confiável e desligue
-> quando terminar (`/api/tvsh/stop` no gerenciador).
+Instalar/atualizar o SSH na mão (também chamado por `install_manager.sh`):
+
+```sh
+ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh
+```
+
+O Dropbear/`sftp-server`/`scp` ficam em `/nvram/miragem/ssh` (persistem) e são
+restaurados em `/tmp/miragem/ssh` a cada sessão root; a autenticação é **somente
+chave pública** (o `ssh_setup.sh` envia as chaves públicas do PC, sem nenhuma
+chave privada). Detalhes, variáveis e build: **`docs/SSH.md`**.
+
+> O SSH 22 exige chave pública. O shell legado 2222 e o agente 2323 continuam
+> **sem autenticação** enquanto `bindsh`/`ra6` estiverem no ar (fallback/root
+> inicial). Rede confiável e desligue-os quando terminar (`/api/tvsh/stop` no
+> gerenciador; `sh /nvram/miragem/ssh/start.sh stop` para o SSH).
 
 ## 8. Limites conhecidos
 
 - Root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
   U-Boot e o payload nativo não executa (PaX MPROTECT / mounts `noexec`).
   Reabra o instalador depois de ligar a TV. Ver `docs/RE.md`.
-- A instalação depende do PC: o loader nativo abre TCP direto para o host e o
-  `gx_bind` usa o IP do PC (informado no instalador). O site, o instalador, o catálogo e
-  os utilitários do gerenciador já são servidos por **HTTPS** (`docs/SITE.md`);
-  falta só tirar o IP do binário para a instalação ser 100% remota.
+- A instalação **inicial** ainda depende do PC: o loader nativo abre TCP direto
+  para o host e o `gx_bind` usa o IP do PC (informado no instalador). O site, o
+  instalador, o catálogo, `tools/ssh/*` e os utilitários do gerenciador já são
+  servidos por **HTTPS** (`docs/SITE.md`); o SSH/SCP/SFTP na TV elimina o uso
+  do PC para shell/arquivos depois do root, mas não substitui o callback
+  TCP/47190/47192 do exploit (veja `docs/SSH.md` § Limitações).
 - `payload/<id>/` começa vazio: publique binários só se quiser (veja
   `payload/README.md`); o alvo funciona igual com os offsets de
   `kernels.json`.

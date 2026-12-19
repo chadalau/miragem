@@ -9,7 +9,7 @@
   "trailingSlash": false,
   "functions": {
     "api/*.js": {
-      "includeFiles": "{payload/**,tools/miragemd.arm,tools/tvsh,tools/tvcmd.py,tools/tvget.py,tools/tvput.py}",
+      "includeFiles": "{payload/**,tools/miragemd.arm,tools/tvsh,tools/tvcmd.py,tools/tvget.py,tools/tvput.py,tools/tvtransport.py}",
       "memory": 1024,
       "maxDuration": 10
     }

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""tvsh - interactive root shell on the Roku TV (PTY over TCP).
+"""tvsh - shell root interativo na TV (SSH/PTY por padrao; fallback legado 2222).
 
-Usage: ./tvsh [-h HOST] [-p PORT] [-w SECONDS]
-Exit:  Ctrl-]
+Uso: ./tvsh [-h HOST] [-p PORTA] [-w SEGUNDOS] [--ssh|--raw]
+Exit:  exit / Ctrl-D  (no fallback legado: Ctrl-])
+
+Padrao: SSH (porta 22) com a chave do PC. Se o SSH nao estiver ativo, cai no
+shell legado bindsh 2222 (quando aberto pelo exploit/instalador).
 """
 import os
 import select
@@ -12,9 +15,15 @@ import termios
 import time
 import tty
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import tvtransport
+
 HOST = os.environ.get("ROKU_HOST", "192.168.1.100")
-PORT = int(os.environ.get("ROKU_PORT", "2222"))
 WAIT = float(os.environ.get("ROKU_WAIT", "0") or 0)
+PORT = None
+FORCE = None  # None=auto, "ssh", "raw"
 
 args = sys.argv[1:]
 while args:
@@ -25,72 +34,147 @@ while args:
         PORT = int(args.pop(0))
     elif a in ("-w", "--wait") and args:
         WAIT = float(args.pop(0))
+    elif a == "--ssh":
+        FORCE = "ssh"
+    elif a == "--raw":
+        FORCE = "raw"
     elif a in ("-?", "--help"):
         print(__doc__)
         sys.exit(0)
 
+mode = FORCE or os.environ.get("ROKU_TRANSPORT", "auto").strip().lower()
+if mode not in ("auto", "ssh", "raw"):
+    mode = "auto"
 
-def connect(host, port, wait):
-    """Tenta conectar; com wait > 0 fica tentando ate o shell root subir."""
-    deadline = time.time() + max(0.0, wait)
+
+def tcp_open(port, timeout=0.6):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        return s.connect_ex((HOST, int(port))) == 0
+    except Exception:
+        return False
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+
+
+def ssh_ready(port):
+    return tvtransport.ssh_probe(HOST, port, timeout=3)
+
+
+def choose_transport():
+    """Retorna ('ssh', porta) ou ('raw', porta) ou (None, None)."""
+    if mode == "ssh":
+        p = PORT if PORT is not None else tvtransport.ssh_port()
+        if tcp_open(p, 1.0) and ssh_ready(p):
+            return "ssh", p
+        return None, None
+    if mode == "raw":
+        p = PORT if PORT is not None else tvtransport.raw_shell_port()
+        return ("raw", p) if tcp_open(p, 1.0) else (None, None)
+    # auto: SSH primeiro; se indisponivel, bindsh legado na 2222 (ou -p)
+    if PORT is not None and PORT == tvtransport.raw_shell_port() and PORT != tvtransport.ssh_port():
+        return ("raw", PORT) if tcp_open(PORT, 0.6) else (None, None)
+    sp = PORT if PORT is not None else tvtransport.ssh_port()
+    if tcp_open(sp, 0.6) and ssh_ready(sp):
+        return "ssh", sp
+    rp = PORT if PORT is not None else tvtransport.raw_shell_port()
+    if tcp_open(rp, 0.6):
+        return "raw", rp
+    return None, None
+
+
+def wait_transport():
+    deadline = time.time() + max(0.0, WAIT)
     told = False
     while True:
-        try:
-            return socket.create_connection((host, port), timeout=8)
-        except OSError as e:
-            if time.time() >= deadline:
-                sys.stderr.write(f"\ntvsh: {host}:{port}: {e}\n")
-                sys.stderr.write(
-                    "Abra a pagina GINGA LAB na TV (entrada Antena TV) e aperte OK\n"
-                    "no controle; o exploit sobe o shell root na 2222.\n"
-                )
-                sys.exit(1)
-            if not told:
-                sys.stderr.write(
-                    "tvsh: esperando o shell root na 2222 (aperte OK na TV)...\n"
-                )
-                told = True
-            sys.stderr.write(".")
-            sys.stderr.flush()
-            time.sleep(2)
+        tr, port = choose_transport()
+        if tr:
+            return tr, port
+        if time.time() >= deadline:
+            return None, None
+        if not told:
+            sys.stderr.write(
+                "tvsh: esperando root/SSH na TV %s (abra o instalador e aperte OK)...\n" % HOST)
+            told = True
+        sys.stderr.write(".")
+        sys.stderr.flush()
+        time.sleep(2)
 
 
-s = connect(HOST, PORT, WAIT)
-s.setblocking(False)
-
-fd = sys.stdin.fileno()
-old = termios.tcgetattr(fd)
-tty.setraw(fd)
-
-# Ajusta o PTY do outro lado ao tamanho do terminal local.
-try:
-    cols, rows = os.get_terminal_size()
-    s.sendall(f"stty cols {cols} rows {rows} 2>/dev/null\n".encode())
-except OSError:
-    pass
-
-sys.stdout.write("\r\n*** root@roku (Ctrl-] para sair) ***\r\n")
-sys.stdout.flush()
-
-try:
-    while True:
-        r, _, _ = select.select([s, fd], [], [], 0.2)
-        if s in r:
-            data = s.recv(65536)
-            if not data:
-                break
-            os.write(sys.stdout.fileno(), data)
-        if fd in r:
-            data = os.read(fd, 65536)
-            if not data:
-                break
-            if b"\x1d" in data:  # Ctrl-]
-                break
-            s.sendall(data)
-finally:
+def run_ssh(port):
+    argv = tvtransport.ssh_argv(None, HOST, port, timeout=8, tty=True)
+    banner = "\r\n*** root@roku via SSH (porta %d; exit/Ctrl-D sai) ***\r\n" % port
     try:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        sys.stdout.write(banner)
+        sys.stdout.flush()
     except Exception:
         pass
-    s.close()
-    sys.stdout.write("\r\n")
+    try:
+        os.execv(argv[0], argv)
+    except Exception as e:
+        sys.stderr.write("tvsh: falha ao executar ssh (%s): %s\n" % (argv[0], e))
+        sys.exit(1)
+
+
+def run_raw(host, port):
+    """Relay PTY legado do bindsh (Ctrl-] sai)."""
+    s = socket.create_connection((host, port), timeout=8)
+    s.setblocking(False)
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    tty.setraw(fd)
+    try:
+        cols, rows = os.get_terminal_size()
+        s.sendall(("stty cols %d rows %d 2>/dev/null\n" % (cols, rows)).encode())
+    except OSError:
+        pass
+    sys.stdout.write("\r\n*** root@roku (fallback legado porta %d; Ctrl-] sai) ***\r\n" % port)
+    sys.stdout.flush()
+    try:
+        while True:
+            r, _, _ = select.select([s, fd], [], [], 0.2)
+            if s in r:
+                data = s.recv(65536)
+                if not data:
+                    break
+                os.write(sys.stdout.fileno(), data)
+            if fd in r:
+                data = os.read(fd, 65536)
+                if not data:
+                    break
+                if b"\x1d" in data:
+                    break
+                s.sendall(data)
+    finally:
+        try:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        except Exception:
+            pass
+        s.close()
+        sys.stdout.write("\r\n")
+
+
+tr, port = wait_transport()
+if not tr:
+    if mode == "raw" or (mode == "auto" and PORT is not None):
+        port = PORT if PORT is not None else tvtransport.raw_shell_port()
+        sys.stderr.write("\ntvsh: %s:%d indisponivel (root/SSH fechado).\n" % (HOST, port))
+        sys.stderr.write(
+            "Abra a pagina GINGA LAB na TV (entrada Antena TV) e aperte OK no controle;\n"
+            "o exploit sobe o root/legado em 2222 e o SSH (22) apos install_manager/bootstrap.\n")
+    else:
+        p = PORT if PORT is not None else tvtransport.ssh_port()
+        sys.stderr.write("\ntvsh: SSH indisponivel em %s:%d (root fechado?)\n" % (HOST, p))
+        sys.stderr.write(
+            "Abra a pagina GINGA LAB na TV (Antena TV) e aperte OK no controle;\n"
+            "depois rode tools/install_manager.sh (ou busque o root) para subir o SSH.\n")
+    sys.exit(1)
+
+if tr == "ssh":
+    run_ssh(port)
+else:
+    run_raw(HOST, port)

@@ -51,6 +51,7 @@ const subs = {
   __INSTALLER_B64__: Buffer.from(installer, 'utf8').toString('base64'),
   __TVSH_B64__: b64('tools/tvsh'),
   __TVCMD_B64__: b64('tools/tvcmd.py'),
+  __TVTRANSPORT_B64__: b64('tools/tvtransport.py'),
 };
 for (const [k, v] of Object.entries(subs)) {
   if (!html.includes(k)) { console.error('build_site: template sem ' + k); process.exit(1); }

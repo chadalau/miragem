@@ -6,15 +6,16 @@
 #   ROKU_HOST=192.168.1.100 bash tools/screen.sh start --record video.mp4
 #   ROKU_HOST=192.168.1.100 bash tools/screen.sh stop
 #
-# Requer shell root na TV (porta 2222) e o agente de upload (2323); ambos
-# sobem com o instalador/gerenciador (tools/install_manager.sh). O binario
-# fbserve.arm e enviado a cada uso para /tmp/fbserve (some no reboot).
+# Requer shell root na TV (SSH 22 com Dropbear ou legado 2222); o upload usa
+# SCP/sftp (ou fallback 2323) via tools/tvput.py. O instalador/gerenciador
+# (tools/install_manager.sh) sobe o SSH. fbserve.arm vai para /tmp/fbserve.
 #
 # A janela usa ffplay (se existir) ou Tk; --tk forca Tk, --scale N amplia.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TV="${ROKU_HOST:?defina ROKU_HOST com o IP da TV}"
+export ROKU_HOST="$TV"
 PORT="${SCREEN_PORT:-2331}"
 FPS="${SCREEN_FPS:-30}"
 BIN="$HERE/fbserve.arm"
@@ -38,20 +39,15 @@ LZ4="${SCREEN_LZ4:-1}"
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 
-have_port() {
-    timeout 2 bash -c "echo > /dev/tcp/$TV/$1" 2>/dev/null
+have_root() {
+    ROKU_HOST="$TV" python3 "$HERE/tvcmd.py" 'id' 2>/dev/null | tr -d '\r' | grep -q 'uid=0'
 }
 
 push_bin() {
-    have_port 2222 || die "shell root fechado em $TV:2222 (rode o instalador/root primeiro)"
-    if ! have_port 2323; then
-        python3 "$HERE/tvcmd.py" '/tmp/ra6 bind 2323 >/dev/null 2>&1 &' >/dev/null 2>&1 || true
-        sleep 1
-        have_port 2323 || die "upload (2323) indisponivel: rode tools/install_manager.sh"
-    fi
+    have_root || die "sem shell root na TV $TV (SSH 22/legado 2222): abra o instalador/root primeiro"
     [ -f "$BIN" ] || die "$BIN nao existe (compile com a toolchain ARM; veja docs/SCREEN.md)"
     ROKU_HOST="$TV" python3 "$HERE/tvput.py" /tmp/fbserve "$BIN" >/dev/null || die "envio do fbserve"
-    python3 "$HERE/tvcmd.py" 'chmod 755 /tmp/fbserve' >/dev/null 2>&1 || true
+    ROKU_HOST="$TV" python3 "$HERE/tvcmd.py" 'chmod 755 /tmp/fbserve' >/dev/null 2>&1 || true
 }
 
 stop_tv() {

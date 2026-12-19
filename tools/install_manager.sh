@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# install_manager.sh - instala/atualiza o gerenciador (miragemd) e o srpatch
-# na TV, com root ativo (porta 2222), e deixa o srpatch persistido em /nvram.
+# install_manager.sh - instala/atualiza o gerenciador (miragemd), o srpatch e
+# o servidor SSH (Dropbear/porta 22) na TV, com root ativo (SSH ou legado 2222),
+# e deixa srpatch/binarios SSH persistidos em /nvram/miragem.
 #
 #   ROKU_HOST=192.168.1.100 bash tools/install_manager.sh
 #   ROKU_TARGET=h536x-15.0.4.5537 (default)
@@ -38,12 +39,16 @@ KJ="$REPO/kernels.json"
 export ROKU_HOST="$TV"
 echo "== TV $TV · alvo $TARGET"
 
-# 1) agente 2323 (o tvput usa; precisa de root na 2222)
-python3 "$HERE/tvcmd.py" "/tmp/ra6 bind 2323 >/dev/null 2>&1 &" >/dev/null 2>&1 || true
-sleep 1
+# 1) diretorios basicos (tvput/tvcmd escolhem SSH 22 ou fallback legado 2222/2323)
+python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /tmp/miragem/ssh/bin /tmp/miragem/ssh/home /nvram/miragem /nvram/miragem/ssh /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || true
 
-# 2) envia os binarios (o diretorio precisa existir antes do tvput)
-python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || true
+# 1b) SSH (Dropbear 22 + SCP/SFTP): envia/persiste binarios e chaves e sobe
+if [ -f "$HERE/ssh_setup.sh" ]; then
+    echo "== SSH (Dropbear) na TV"
+    if ! ROKU_HOST="$TV" bash "$HERE/ssh_setup.sh"; then
+        echo "aviso: SSH nao configurou; seguindo com o transporte legado se disponivel"
+    fi
+fi
 python3 "$HERE/tvput.py" /tmp/miragemd "$MG" || { echo "ERRO: envio do miragemd"; exit 1; }
 python3 "$HERE/tvput.py" /tmp/miragem/www/index.html "$REPO/app/manager.html" || { echo "ERRO: envio do manager.html"; exit 1; }
 python3 "$HERE/tvput.py" /tmp/srpatch "$SR" || { echo "ERRO: envio do srpatch"; exit 1; }
@@ -122,10 +127,10 @@ rm -f "$TENV"
 python3 "$HERE/tvcmd.py" '
 set -e
 mkdir -p /tmp/miragem /tmp/miragem/zipapp/backup /tmp/miragem/dlna /tmp/miragem/www /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin
-cp /tmp/srpatch /nvram/miragem/srpatch
-cp /tmp/srpatch /tmp/miragem/srpatch
-cp /tmp/miragemd /tmp/miragem/miragemd
-chmod 755 /tmp/miragem/miragemd /tmp/srpatch /nvram/miragem/srpatch
+cp -f /tmp/srpatch /nvram/miragem/srpatch.new && mv -f /nvram/miragem/srpatch.new /nvram/miragem/srpatch
+cp -f /tmp/srpatch /tmp/miragem/srpatch.new && chmod 755 /tmp/miragem/srpatch.new && mv -f /tmp/miragem/srpatch.new /tmp/miragem/srpatch
+cp -f /tmp/miragemd /tmp/miragem/miragemd.new && chmod 755 /tmp/miragem/miragemd.new && mv -f /tmp/miragem/miragemd.new /tmp/miragem/miragemd
+chmod 755 /tmp/srpatch /nvram/miragem/srpatch
 chmod 644 /tmp/miragem/target.env /tmp/miragem/kernels.json 2>/dev/null
 chmod 755 /tmp/miragem/mqfd /tmp/miragem/ecp /tmp/miragem/zipapp_apply.sh /tmp/miragem/dlna_apply.sh /tmp/miragem/fbserve
 [ -f /tmp/miragem/apps.sh ] && { cp -f /tmp/miragem/apps.sh /nvram/miragem/apps.sh; chmod 755 /tmp/miragem/apps.sh /nvram/miragem/apps.sh; }
@@ -154,7 +159,7 @@ else
   printf "1|Miragem Apps|%s\n" "$NEWURL" > "$REPOS"
 fi
 chmod 644 "$REPOS" 2>/dev/null || true
-for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); [ "$c" = "miragemd" ] && kill ${p#/proc/} 2>/dev/null; done
+for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null) || true; if [ "$c" = "miragemd" ]; then kill ${p#/proc/} 2>/dev/null || true; fi; done
 sleep 1
 nohup /tmp/miragem/miragemd -a 0.0.0.0 -p 8090 -d /tmp/miragem/www >/tmp/miragem/miragemd.log 2>&1 &
 sleep 1

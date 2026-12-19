@@ -21,7 +21,7 @@ manifesto do pacote.
 > "Roku Media Player" com DLNA. A loja escolhe a variante por aparelho/conta;
 > TVs costumam receber a USB-only.
 
-## Ligar (root ativo, porta 2222)
+## Ligar (root ativo via SSH 22 ou legado 2222)
 
 ```sh
 ROKU_HOST=192.168.1.100 bash tools/rmp_dlna.sh apply

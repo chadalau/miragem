@@ -14,6 +14,7 @@
  *   tvcmd.py      um comando por vez pelo PTY
  *   tvget.py      baixar arquivo da TV
  *   tvput.py      enviar arquivo para a TV
+ *   tvtransport.py transporte SSH/SCP (fallback legado 2222/2323)
  *
  * Assim o PC (ou a propria TV, depois do root) pega o binario por HTTPS em vez
  * de copiar do repositorio:
@@ -26,7 +27,7 @@ const path = require('path');
 const ROOT = path.join(process.cwd(), 'tools');
 const FILES = ['miragemd.arm', 'mqfd.arm', 'ecp.arm', 'zipapp.sh', 'ecp_relay.py',
   'zipapp_apply.sh', 'dlna_apply.sh', 'fbserve.arm', 'screen.sh', 'tvscreen.py',
-  'tvsh', 'tvcmd.py', 'tvget.py', 'tvput.py'];
+  'tvsh', 'tvcmd.py', 'tvget.py', 'tvput.py', 'tvtransport.py'];
 const TYPES = {
   '.arm': 'application/octet-stream',
   '.py': 'text/x-python; charset=utf-8',

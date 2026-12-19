@@ -13,14 +13,14 @@
 # Como funciona (provado em 2026-11-16, Roku OS 15.0.4.5537):
 #   1. o ZIP <dir|zip> e' sobreposto no pacote ORIGINAL do slot (manifest
 #      original preservado -> token/permissoes do slot);
-#   2. o ZIP vai para /tmp/miragem/zipapp/<slot>.zip (tvput na 2323);
+#   2. o ZIP vai para /tmp/miragem/zipapp/<slot>.zip (tvput/SSH-SCP; fallback 2323);
 #   3. o helper na TV monta o ZIP pelo ZipMountServer (mqfd, mqueue fd 4/5),
 #      faz bind sobre /tmp/plugin/<dir>/pkg:, apaga mod_cache/<slot>.{mod,ccc},
 #      mata SO o SdkLauncher do app e relanca por ECP /launch/<slot>.
 #
 # O restore remove bind/mount, devolve o cache original (byte a byte) e
 # relanca o app stock. Nada e' escrito em /plugins, /nvram, rootfs ou flash.
-# Precisa de root (uid 0) na 2222 e superroot (mount) ativo.
+# Precisa de root (uid 0, via SSH 22 ou legado 2222) e superroot (mount) ativo.
 set -u
 
 HOST="${ROKU_HOST:?defina ROKU_HOST com o IP da TV}"
@@ -101,11 +101,9 @@ ensure_relay() { # sobe o relay do PC (ECP recusa loopback na TV) e grava o IP
 }
 
 ensure_2323() {
-    if port_open "$HOST" 2323; then return 0; fi
-    info "subindo agente 2323 (precisa de root na 2222)"
-    tv "/tmp/ra6 bind 2323 >/dev/null 2>&1 &" >/dev/null 2>&1 || true
-    sleep 1
-    port_open "$HOST" 2323 || die "porta 2323 fechada (root ativo? /tmp/ra6 existe?)"
+    # compatibilidade: tvtransport/tvput escolhem SSH/SCP (ou o legado 2323)
+    if tv 'id' | tr -d '\r' | grep -q 'uid=0'; then return 0; fi
+    die "sem root na TV (SSH 22 ou legado 2222 nao responderam uid=0)"
 }
 
 valid_slot() {

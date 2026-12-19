@@ -61,8 +61,9 @@ open(dst, 'wb').write(d.replace(ph, ip.encode('ascii') + b'\x00' * (len(ph) - le
 PY
 }
 
-root_up() {  # shell root na TV?
-    timeout 2 bash -c "echo > /dev/tcp/$TV/2222" 2>/dev/null
+root_up() {  # root na TV (SSH 22 ou shell legado 2222)?
+    timeout 2 bash -c "echo > /dev/tcp/$TV/2222" 2>/dev/null && return 0
+    timeout 2 bash -c "echo > /dev/tcp/$TV/22" 2>/dev/null
 }
 
 serve() {  # $1 = porta, $2 = arquivo
@@ -130,10 +131,8 @@ start_auto() {
 sync_apps_min() {  # prepara /tmp/miragem + apps.sh/bootstrap/store na TV (root)
     local _port_pid _f _n _base
     root_up || return 0
-    python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /nvram/miragem /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || return 0
-    if ! timeout 2 bash -c "echo > /dev/tcp/$TV/2323" 2>/dev/null; then
-        python3 "$HERE/tvcmd.py" "(/tmp/ra6 bind 2323 >/dev/null 2>&1 </dev/null &); sleep 1" >/dev/null 2>&1 || true
-    fi
+    python3 "$HERE/tvcmd.py" "mkdir -p /tmp/miragem /tmp/miragem/store/packages /tmp/miragem/apps /tmp/miragem/bin /tmp/miragem/ssh/bin /tmp/miragem/ssh/home /nvram/miragem /nvram/miragem/ssh /nvram/miragem/apps/packages /nvram/miragem/apps/backups /nvram/miragem/store/packages /nvram/miragem/bin" >/dev/null 2>&1 || return 0
+    # tvput/tvcmd usam SSH 22 quando ativo; senao o fallback legado sobe o 2323 sozinho
     [ -f "$HERE/apps.sh" ] && python3 "$HERE/tvput.py" /tmp/miragem/apps.sh "$HERE/apps.sh" >/dev/null 2>&1 && \
         python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/apps.sh /nvram/miragem/apps.sh; chmod 755 /tmp/miragem/apps.sh /nvram/miragem/apps.sh" >/dev/null 2>&1 || true
     [ -f "$HERE/miragem_bootstrap.sh" ] && python3 "$HERE/tvput.py" /tmp/miragem/miragem_bootstrap.sh "$HERE/miragem_bootstrap.sh" >/dev/null 2>&1 && \
@@ -152,6 +151,7 @@ sync_apps_min() {  # prepara /tmp/miragem + apps.sh/bootstrap/store na TV (root)
         python3 "$HERE/tvput.py" "/tmp/miragem/bin/$_n" "$NATIVE_POC/tools/$_n" >/dev/null 2>&1 && \
             python3 "$HERE/tvcmd.py" "cp -f /tmp/miragem/bin/$_n /nvram/miragem/bin/$_n; chmod 755 /nvram/miragem/bin/$_n" >/dev/null 2>&1 || true
     done
+    [ -f "$HERE/ssh_setup.sh" ] && ROKU_HOST="$TV" bash "$HERE/ssh_setup.sh" --ensure >/dev/null 2>&1 || true
     return 0
 }
 
@@ -179,15 +179,15 @@ serve 47193 "$MG"
 if [ "$FORCE" = 1 ]; then
     start_auto
 elif root_up; then
-    log "2222 ja aberta na TV ($TV) - root no ar, auto_root nao precisa rodar"
+    log "root ja ativo na TV ($TV: SSH 22 ou legado 2222) - auto_root nao precisa rodar"
 else
-    log "2222 fechada - preparando o auto_root para o proximo OK na TV"
+    log "root fechado (SSH 22/legado 2222) - preparando o auto_root para o proximo OK na TV"
     start_auto
 fi
 
 echo
 if root_up; then
-    echo "PRONTO: shell root ativo em $TV:2222 (use tvsh)."
+    echo "PRONTO: root ativo em $TV (SSH 22 com Dropbear/tvsh; shell legado 2222 como fallback)."
     sync_apps_min
     if [ "$BOOTSTRAP" = "1" ]; then
         if [ -f "$REPO/tools/miragem_bootstrap.sh" ]; then
@@ -200,7 +200,7 @@ if root_up; then
     fi
 else
     echo "PRONTO: servidores no ar. Na TV: abra a pagina GINGA LAB (Antena TV)"
-    echo "        e aperte OK no controle; em ~20-30 s o shell root sobe na 2222."
+    echo "        e aperte OK no controle; em ~20-30 s o root sobe (SSH 22 + fallback 2222)."
     if [ "$BOOTSTRAP" = "1" ]; then
         echo "        O auto_root.py chamara o bootstrap automaticamente quando o root subir."
     fi

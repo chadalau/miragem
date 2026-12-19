@@ -38,8 +38,9 @@ ROKU_HOST=192.168.1.100 bash tools/screen.sh stop
 
 Requisitos:
 
-- **shell root** na TV (porta 2222) e o agente de upload (2323) — os mesmos do
-  instalador/gerenciador (`tools/install_manager.sh` sobe os dois);
+- **shell root** na TV (SSH 22 via Dropbear ou fallback legado 2222); o
+  upload/download usa `tvput.py`/`tvget.py` (SCP/SFTP por SSH, fallback 2323).
+  O `tools/install_manager.sh`/bootstrap sobe o SSH (veja `docs/SSH.md`);
 - no PC, `ffplay` (pacote `ffmpeg`) **ou** `python3-tk` (Tk). Com PIL a janela
   fica mais rápida; sem PIL o Tk usa PPM.
 - o binário vai para `/tmp/fbserve` a cada uso (some no reboot). A porta padrão
@@ -132,8 +133,8 @@ controle remoto; não é vídeo em 30/60 fps nem transmissão de vídeo.
 
 | sintoma | causa/providência |
 |---|---|
-| `shell root fechado em ...:2222` | rode o instalador/root (a TV perdeu o root no boot) |
-| `upload (2323) indisponivel` | `tools/install_manager.sh` ou reabra o instalador (agente `ra6`) |
+| `sem shell root na TV ... (SSH 22/legado 2222)` | rode o instalador/root (a TV perdeu o root no boot) ou `tools/install_manager.sh` |
+| `envio do fbserve` / upload falhou | SSH/SCP ou fallback 2323 sem acesso | `ROKU_HOST=TV bash tools/install_manager.sh` (instala SSH) e teste `ssh root@TV id` |
 | `ffplay nao abriu a janela (sem DISPLAY?)` | rode no desktop ou use `--tk` |
 | `bind: Address in use` | outro `fbserve` vivo: `screen.sh stop` e tente de novo |
 | janela preta | tela realmente preta (HDMI/entrada de vídeo) ou fb0; abra o Home |
@@ -182,7 +183,7 @@ O `screen.sh --record` grava só vídeo. Para gravar **com áudio da TV**:
 ROKU_HOST=192.168.18.76 bash tools/screen_record.sh ~/doom_av.mp4 --duration 60
 ```
 
-Como funciona: com root ativo (2222), monta o chroot Alpine do pendrive
+Como funciona: com root ativo (SSH 22 ou legado 2222), monta o chroot Alpine do pendrive
 (`/media/RW/ext1:/alpine/alpine.img` em `/tmp/alp`), captura o playback loopback
 do ALSA `hw:0,1` (`ffmpeg -f alsa -i hw:0,1` → WAV 48 kHz estéreo), grava o
 vídeo pelo espelho LZ4 (`screen.sh start --record ...`) e no PC faz o mux
@@ -199,7 +200,7 @@ enviado por TCP (`2390`) e tocado no PC (`pw-play` ou `ffplay`). Assim dá para
 fazer *Window Capture* da janela do espelho + *Desktop Audio* no OBS (ou
 qualquer gravador de tela) sem arquivo intermediário. `SCREEN_AUDIO=0` desliga
 e deixa só vídeo; `SCREEN_AUDIO_PORT=2390` muda a porta. O áudio só liga com
-root ativo na TV (2222); sem root avisa e segue só vídeo. `tools/screen.sh
+root ativo na TV (SSH 22 ou legado 2222); sem root avisa e segue só vídeo. `tools/screen.sh
 stop` encerra vídeo e áudio; `--record` e `shot` não usam esse streaming (para
 arquivo use `tools/screen_record.sh`).
 

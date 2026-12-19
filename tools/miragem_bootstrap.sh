@@ -6,7 +6,7 @@
 #
 # Passos (idempotentes; log na TV em /tmp/miragem/bootstrap.log e no PC em
 # ${MIRAGEM_BOOTSTRAP_LOG:-/tmp/opencode/miragem_bootstrap.log}):
-#   a) espera root 2222/uid=0; valida alvo de kernels.json (build+kernel);
+#   a) espera root (SSH 22 ou legado 2222)/uid=0; garante SSH; valida alvo de kernels.json (build+kernel);
 #   b) aplica superroot (manager apply/lock rapido, fallback races/direto)
 #      usando /nvram/miragem/srpatch -> /tmp/srpatch; nunca escreve particao;
 #   c) garante manager+helpers (install_manager.sh quando faltar), sincroniza
@@ -42,6 +42,9 @@ WAIT_ROOT = int(os.environ.get("MIRAGEM_WAIT_ROOT", "20") or "20")
 HERE = os.path.join(REPO, "tools")
 TVCMD = os.path.join(HERE, "tvcmd.py")
 TVPUT = os.path.join(HERE, "tvput.py")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import tvtransport
 install_mgr = os.path.join(HERE, "install_manager.sh")
 apps_sh = os.path.join(HERE, "apps.sh")
 self_sh = os.path.join(HERE, "miragem_bootstrap.sh")
@@ -106,45 +109,17 @@ def port_open(port, host=HOST, timeout=1.0):
 
 def tv_run(cmd, timeout=60.0):
     try:
-        s = socket.create_connection((HOST, 2222), timeout=6)
+        out, rc = tvtransport.run(cmd, hostname=HOST, timeout=timeout)
     except Exception as e:
         return None, 255, str(e)
-    s.settimeout(1.0)
-    try:
-        try:
-            s.recv(4096)
-        except Exception:
-            pass
-        wire = ("printf '%s%s\\n' '__BOUT' 'BEG__'; ( " + cmd + " ); __rc=$?; "
-                "printf '\\n%s%s=%s\\n' '__BOUT' 'END__' \"$__rc\"\n")
-        s.sendall(wire.encode())
-        buf = b""; t0 = time.time()
-        while time.time() - t0 < timeout:
-            try:
-                d = s.recv(65536)
-                if not d:
-                    break
-                buf += d
-                if b"__BOUTEND__=" in buf:
-                    break
-            except socket.timeout:
-                continue
-            except Exception:
-                break
-        txt = buf.decode("utf-8", "replace")
-        m = re.search(r"__BOUTBEG__\r?\n(.*?)\r?\n?__BOUTEND__=(\d+)", txt, re.S)
-        if not m:
-            return txt, 124, txt[-400:]
-        return m.group(1), int(m.group(2)), ""
-    finally:
-        s.close()
+    out = out or ""
+    if rc in (124, 255) and out.startswith("ERRO "):
+        return out, rc, out[-400:]
+    return out, rc, ""
 
 def ensure_2323():
-    if port_open(2323):
-        return True
-    tv_run("(/tmp/ra6 bind 2323 >/dev/null 2>&1 </dev/null &); sleep 1; echo ok", timeout=10)
-    time.sleep(0.8)
-    return port_open(2323)
+    # compatibilidade: tvtransport escolhe SSH/SCP ou sobe o 2323 no fallback
+    return True
 
 def md5_bytes(path):
     h = hashlib.md5()
@@ -161,18 +136,13 @@ def remote_md5(path):
     return m[-1] if m else ""
 
 def tv_put(remote, local):
-    if not ensure_2323():
-        return False
-    env = dict(os.environ, ROKU_HOST=HOST, ROKU_PORT="2323")
-    for _ in range(2):
+    for _ in range(3):
         try:
-            p = subprocess.run([sys.executable, TVPUT, remote, local],
-                               env=env, capture_output=True, text=True, timeout=90)
-            out = (p.stdout or "") + (p.stderr or "")
-            if p.returncode == 0 and "put:" in out:
-                return True
-        except Exception:
-            pass
+            out, rc = tvtransport.put(remote, local, hostname=HOST)
+        except Exception as e:
+            out, rc = str(e), 255
+        if rc == 0 and "put:" in (out or ""):
+            return True
         time.sleep(0.3)
     return False
 
@@ -382,15 +352,26 @@ def main():
     deadline = time.time() + WAIT_ROOT
     root_ok = False
     while time.time() < deadline:
-        if port_open(2222):
-            out, rc, _ = tv_run("id", timeout=8)
-            if out and "uid=0" in out:
-                root_ok = True
-                break
+        out, rc, _ = tv_run("id", timeout=8)
+        if out and "uid=0" in out:
+            root_ok = True
+            break
         time.sleep(1)
     if not root_ok:
-        raise RuntimeError("root nao disponivel em %s:2222 (uid=0)" % HOST)
-    log("root ok (2222/uid=0)")
+        raise RuntimeError("root nao disponivel em %s (SSH 22 ou legado 2222/uid=0)" % HOST)
+    log("root ok (SSH 22 ou legado 2222 / uid=0)")
+
+    # garante o Dropbear (SSH/SCP/SFTP) junto do bootstrap, se ainda nao estiver no ar
+    ssh_setup = os.path.join(HERE, "ssh_setup.sh")
+    if os.path.isfile(ssh_setup):
+        try:
+            env_s = dict(os.environ, ROKU_HOST=HOST, ROKU_TRANSPORT="auto")
+            p_s = subprocess.run(["bash", ssh_setup, "--ensure"], env=env_s,
+                                 capture_output=True, text=True, timeout=180)
+            log("ssh_setup --ensure rc=%d %s" % (p_s.returncode,
+                ((p_s.stdout or "") + (p_s.stderr or "")).strip()[-200:]))
+        except Exception as e:
+            log("aviso: ssh_setup --ensure falhou: %r" % (e,))
 
     tinfo, sr = load_targets()
     build = str(tinfo.get("build") or "")

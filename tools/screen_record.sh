@@ -5,7 +5,8 @@
 #   ROKU_HOST=192.168.18.76 bash tools/screen_record.sh saida.mp4 --duration 30
 #   (opcoes extras sao repassadas ao screen.sh start --record, ex.: --fps 30)
 #
-# Requer root na TV (2222) para o chroot/ALSA e o agente 2323 (upload/fetch).
+# Requer root na TV (SSH 22 ou legado 2222) para o chroot/ALSA; tvcmd/tvget
+# usam SSH/SCP (com fallback 2222/2323).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -18,11 +19,10 @@ VTMP="/tmp/opencode/miragem_video_$$.mp4"
 ATMP="/tmp/opencode/miragem_audio_$$.wav"
 SYNC="/tmp/opencode/miragem_sync_$$"
 mkdir -p /tmp/opencode
-port_open() { timeout 1 bash -c "echo > /dev/tcp/$TV/$1" 2>/dev/null; }
-tv() { python3 "$HERE/tvcmd.py" "$1" 2>/dev/null; }
+tv() { ROKU_HOST="$TV" python3 "$HERE/tvcmd.py" "$1" 2>/dev/null; }
 
 AUDIO_OK=0; MOUNTED=0
-if port_open 2222 && tv 'id' | tr -d '\r' | grep -q 'uid=0'; then
+if tv 'id' | tr -d '\r' | grep -q 'uid=0'; then
   # monta o chroot Alpine (se ja estiver montado, reutiliza)
   RES="$(tv '
 M=/tmp/alp; LOOP=/dev/loop30; IMG="/media/RW/ext1:/alpine/alpine.img"
@@ -42,15 +42,14 @@ mount $LOOP $M 2>/dev/null && echo MOUNTED || echo MOUNTFAIL
     sleep 1
   fi
 else
-  echo "AVISO: sem root na TV (2222) - gravando somente video." >&2
+  echo "AVISO: sem root na TV (SSH 22/legado 2222) - gravando somente video." >&2
 fi
 
 TVSCREEN_SYNC_FILE="$SYNC" bash "$HERE/screen.sh" start --record "$VTMP" "$@" || { echo "ERRO na gravacao de video" >&2; [ "$AUDIO_OK" = 1 ] && tv 'kill $(cat /tmp/miragem_audio.pid 2>/dev/null) 2>/dev/null; true' >/dev/null; exit 1; }
 
 if [ "$AUDIO_OK" = 1 ]; then
   tv 'P=$(cat /tmp/miragem_audio.pid 2>/dev/null); [ -n "$P" ] && kill -INT "$P" 2>/dev/null; sleep 1; [ -n "$P" ] && kill -9 "$P" 2>/dev/null; sleep 1; ls -l /tmp/alp/tmp/miragem_audio.wav 2>&1' >/dev/null
-  if ! port_open 2323; then tv '(nohup /tmp/ra6 bind 2323 >/dev/null 2>&1 &); sleep 1' >/dev/null; fi
-  if python3 "$HERE/tvget.py" /tmp/alp/tmp/miragem_audio.wav "$ATMP" >/dev/null 2>&1 && [ -s "$ATMP" ]; then
+  if ROKU_HOST="$TV" python3 "$HERE/tvget.py" /tmp/alp/tmp/miragem_audio.wav "$ATMP" >/dev/null 2>&1 && [ -s "$ATMP" ]; then
     VDUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$VTMP" 2>/dev/null || echo 0)"
     ADUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$ATMP" 2>/dev/null || echo 0)"
     VSTART="$(sed -n '1p' "$SYNC" 2>/dev/null || echo 0)"

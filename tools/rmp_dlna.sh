@@ -11,7 +11,7 @@
 # pkg:/manifest. Depois reinicia o SdkLauncher (cold start) — sem isso o app
 # vem de instant-resume e não relê o manifesto.
 #
-# Uso (com root ativo na TV, porta 2222):
+# Uso (com root ativo na TV, SSH 22 ou legado 2222):
 #   ROKU_HOST=192.168.1.100 bash tools/rmp_dlna.sh status
 #   ROKU_HOST=192.168.1.100 bash tools/rmp_dlna.sh apply
 #   ROKU_HOST=192.168.1.100 bash tools/rmp_dlna.sh restore

@@ -1,0 +1,136 @@
+--- a/src/svr-authpubkey.c
++++ b/src/svr-authpubkey.c
+@@ -452,6 +452,7 @@
+ 	int line_num;
+ 	uid_t origuid;
+ 	gid_t origgid;
++	int changed_ids = 0;
+ 
+ 	TRACE(("enter checkpubkey"))
+ 
+@@ -459,9 +460,12 @@
+ 	/* access the file as the authenticating user. */
+ 	origuid = getuid();
+ 	origgid = getgid();
+-	if ((setegid(ses.authstate.pw_gid)) < 0 ||
+-		(seteuid(ses.authstate.pw_uid)) < 0) {
+-		dropbear_exit("Failed to set euid");
++	if (origuid != ses.authstate.pw_uid || origgid != ses.authstate.pw_gid) {
++		if ((setegid(ses.authstate.pw_gid)) < 0 ||
++			(seteuid(ses.authstate.pw_uid)) < 0) {
++			dropbear_exit("Failed to set euid");
++		}
++		changed_ids = 1;
+ 	}
+ #endif
+ 	/* check file permissions, also whether file exists */
+@@ -485,9 +489,11 @@
+ 		}
+ 	}
+ #if DROPBEAR_SVR_MULTIUSER
+-	if ((seteuid(origuid)) < 0 ||
+-		(setegid(origgid)) < 0) {
+-		dropbear_exit("Failed to revert euid");
++	if (changed_ids) {
++		if ((seteuid(origuid)) < 0 ||
++			(setegid(origgid)) < 0) {
++			dropbear_exit("Failed to revert euid");
++		}
+ 	}
+ #endif
+ 
+@@ -542,35 +548,14 @@
+ 
+ 	TRACE(("enter checkpubkeyperms"))
+ 
+-	/* Walk back up path checking permissions, stopping at either homedir,
+-	 * or root if the path is outside of the homedir. */
+-	while (1) {
+-		if (strlen(path) == 0) {
+-			/* top */
+-			ret = DROPBEAR_SUCCESS;
+-			break;
+-		}
+-		if (checkfileperm(path) != DROPBEAR_SUCCESS) {
+-			TRACE(("checkpubkeyperms: bad perm on %s", path))
+-			break;
+-		}
+-
+-		if (strcmp(path, ses.authstate.pw_dir) == 0) {
+-			/* homedir */
+-			TRACE(("homedir '%s'", path));
+-			ret = DROPBEAR_SUCCESS;
+-			break;
+-		}
+-
++	/* Miragem: authorized_keys lives in /tmp/miragem/ssh (the /tmp parent is
++	 * world-writable on Roku). Check only the file and its immediate dir. */
++	if (checkfileperm(path) == DROPBEAR_SUCCESS) {
+ 		sep = strrchr(path, '/');
+-		if (sep == NULL) {
+-			/* top directory has been checked */
+-			TRACE(("top"));
+-			ret = DROPBEAR_SUCCESS;
+-			break;
++		if (sep != NULL) {
++			*sep = '\0';
++			ret = checkfileperm(path);
+ 		}
+-		/* Drop the end path segment */
+-		*sep = '\0';
+ 	}
+ 
+ 	m_free(path);
+--- a/src/svr-auth.c
++++ b/src/svr-auth.c
+@@ -501,6 +501,12 @@
+ void svr_switch_user(void) {
+ 	assert(ses.authstate.authdone);
+ 
++	/* Roku grsecurity denies set*id even to the same credentials; if we are
++	 * already the target user there is nothing to switch. */
++	if (getuid() == ses.authstate.pw_uid && getgid() == ses.authstate.pw_gid) {
++		return;
++	}
++
+ 	/* We can only change uid/gid as root ... */
+ 	if (getuid() == 0) {
+ 
+--- a/src/svr-chansession.c
++++ b/src/svr-chansession.c
+@@ -929,7 +929,9 @@
+ 		channel->readfd = chansess->master;
+ 		/* don't need to set stderr here */
+ 		ses.maxfd = MAX(ses.maxfd, chansess->master);
+-		channel->bidir_fd = 0;
++		/* Roku devpts: closing the master on client EOF kills output. Keep
++		 * the fd and track read/write shutdown directions separately. */
++		channel->bidir_fd = 1;
+ 
+ 		setnonblocking(chansess->master);
+ 
+@@ -1007,7 +1009,7 @@
+ 	/* set env vars */
+ 	addnewvar("USER", ses.authstate.pw_name);
+ 	addnewvar("LOGNAME", ses.authstate.pw_name);
+-	addnewvar("HOME", ses.authstate.pw_dir);
++	addnewvar("HOME", MIRAGEM_SSH_HOME);
+ 	addnewvar("SHELL", get_user_shell());
+ 	if (getuid() == 0) {
+ 		addnewvar("PATH", DEFAULT_ROOT_PATH);
+@@ -1044,13 +1046,11 @@
+ 	}
+ #endif
+ 
+-	/* change directory */
+-	if (chdir(ses.authstate.pw_dir) < 0) {
+-		int e = errno;
++	/* change directory (root's /etc/passwd home /root does not exist on Roku) */
++	if (chdir(MIRAGEM_SSH_HOME) < 0) {
+ 		if (chdir("/") < 0) {
+ 			dropbear_exit("chdir(\"/\") failed");
+ 		}
+-		fprintf(stderr, "Failed chdir '%s': %s\n", ses.authstate.pw_dir, strerror(e));
+ 	}
+ 
+ 

@@ -77,9 +77,13 @@ avise os mantenedores.
 
 ## 7. Segurança operacional
 
-- As portas **2222** (shell PTY) e **2323** (comando/transferência) não têm
-  autenticação. Mantenha a TV e o PC em rede confiável, sem exposição à
-  internet, e desligue os agentes quando não estiver usando.
+- O **SSH (porta 22, Dropbear)** usa somente chave pública (sem senha; host
+  key gerada na própria TV; chaves públicas do PC em `authorized_keys`; nenhuma
+  chave privada é distribuída neste repositório). As portas legadas **2222**
+  (shell PTY) e **2323** (comando/transferência) continuam sem autenticação
+  enquanto `bindsh`/`ra6` rodam (fallback/root inicial). Mantenha a TV e o PC
+  em rede confiável, sem exposição à internet, prefira o SSH e desligue os
+  agentes/SSH quando não estiver usando (`docs/SSH.md`).
 - O footprint do exploit (`randomize_va_space=0`, `modprobe_path` corrompido,
   futex presos) só é restaurado com reboot — e o reboot perde o root.
 - Não aceite atualização de sistema durante a pesquisa. O Roku OS 16.0 remove

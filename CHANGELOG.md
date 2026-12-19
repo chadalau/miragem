@@ -4,6 +4,32 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v0.5.0 — 2026-12-19
+
+### Adicionado
+
+- **SSH/SCP/SFTP na TV**: Dropbear 2026.95 estático (musl ARMv7) na porta **22**
+  com autenticação somente por chave pública, host key Ed25519 gerada e
+  persistida na TV, e servidores mínimos de **SFTP v3** (`scp` moderno/`sftp`)
+  e **SCP legado** (`scp -O`). Binários, fontes, patch de build, licença e
+  script reproduzível em `tools/ssh/`; detalhes em `docs/SSH.md`.
+- Persistência em `/nvram/miragem/ssh` (binários/chaves/`start.sh`), restauração
+  em `/tmp/miragem/ssh` e início automático via `tools/ssh_setup.sh` chamado
+  por `install_manager.sh`, `miragem_bootstrap.sh` e `start_servers.sh`.
+- `tools/tvtransport.py`: camada comum SSH/SCP com fallback automático para o
+  protocolo legado 2222/2323. `tvcmd.py`, `tvput.py`, `tvget.py`, `tvsh`,
+  `apps.sh`, `screen*.sh`, `zipapp.sh`, `miragem_cli.py` e o pacote USB passam a
+  usá-la; uploads são atômicos (temporário + `mv`) e preservam modo do arquivo.
+
+### Mantido (compatibilidade)
+
+- O exploit continua subindo `bindsh 2222` e o agente `ra6 2323` como fallback
+  (e o `auto_root.py`/gerenciador seguem usando a 2222 legada; ver
+  `docs/SSH.md` § Limitações). Nada de flash/MTD/U-Boot/reboot.
+- Correções no fluxo de instalação: `install_manager.sh` não deixa o
+  `miragemd` parado em loop de `set -e` e substitui executáveis em uso de forma
+  atômica.
+
 ## v0.4.5 — 2026-11-20
 
 ### Corrigido

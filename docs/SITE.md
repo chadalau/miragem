@@ -73,7 +73,7 @@ A troca é só de string (mesmo tamanho), então o resto do binário é idêntic
 ### `GET /api/manager?file=<nome>`
 
 Serve `tools/miragemd.arm`, `tools/tvsh`, `tools/tvcmd.py`, `tools/tvget.py`,
-`tools/tvput.py` por HTTPS (allowlist fechada).
+`tools/tvput.py`, `tools/tvtransport.py` por HTTPS (allowlist fechada).
 
 ## 4. Instalador em etapas
 
@@ -119,6 +119,7 @@ monta o zip com `MANIFEST`, `_carousel_metadata.json`, `index.html` dos apps e
 | `INSTALLER_B64` | `app/installer.html` |
 | `TVSH_B64` | `tools/tvsh` |
 | `TVCMD_B64` | `tools/tvcmd.py` |
+| `TVTRANSPORT_B64` | `tools/tvtransport.py` |
 
 ## 6. Deploy no Vercel (a partir do repo)
 
@@ -171,5 +172,6 @@ mesmas funções de `api/` (não precisa de Vercel CLI).
 - O zip do USB é montado localmente; o servidor não recebe `MANIFEST` nenhum.
 - Conteúdo de pesquisa no próprio aparelho. Não redistribua firmware da Roku
   nem use em TV de terceiros (veja `docs/LEGAL.md`).
-- Blobs `TVSH_B64`/`TVCMD_B64` são gerados das versões sanitizadas de
-  `tools/tvsh` e `tools/tvcmd.py`.
+- Blobs `TVSH_B64`/`TVCMD_B64`/`TVTRANSPORT_B64` são gerados das versões
+  sanitizadas de `tools/tvsh`, `tools/tvcmd.py` e `tools/tvtransport.py`
+  (transporte SSH/SCP com fallback legado; ver `docs/SSH.md`).

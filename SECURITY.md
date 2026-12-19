@@ -15,10 +15,18 @@ kernel write primitive, a bad flash write, or a partial update can brick the TV.
 
 - Run it **only** on hardware you own or are explicitly authorized to test.
 - Keep the TV and the host PC on a trusted, isolated LAN.
-- The root agent opens **unauthenticated** shells on TCP **2222** (PTY) and
-  optionally **2323** (command/file transfer). Anyone on the same network can
-  use them while they are up. Stop them when you are done (`/api/tvsh/stop` in
-  the manager, or kill the agent) and never expose them to the internet.
+- The installed **SSH server (Dropbear, TCP 22)** accepts **public-key auth
+  only** (password login disabled; forwarding/agent forwarding disabled). The
+  PC's `tools/ssh_setup.sh` uploads only public keys; no private key is stored
+  in the repo or the TV. Host keys are generated on the TV under
+  `/nvram/miragem/ssh`. See `docs/SSH.md`.
+- The **legacy** root agent still opens **unauthenticated** shells on TCP
+  **2222** (PTY) and optionally **2323** (command/file transfer) for the
+  initial root flow and as fallback. Anyone on the same network can use them
+  while they are up. Prefer SSH, stop the legacy agent when done
+  (`/api/tvsh/stop` in the manager, or kill the agent), stop SSH with
+  `sh /nvram/miragem/ssh/start.sh stop`, and never expose these ports to the
+  internet.
 - The mitmproxy foothold impersonates third-party hosts and uses a forged
   certificate chain. Do not point it at traffic that is not yours.
 - Do not accept a Roku OS update while researching this chain: 16.0 removes the

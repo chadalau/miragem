@@ -9,7 +9,7 @@
 #   ROKU_HOST=<ip> bash tools/apps.sh remove <id>
 #
 # Saida: JSON no stdout (status/list-slots/install/remove); logs em
-# /tmp/miragem/apps.log (TV). Requer root (uid=0) na 2222 e superroot
+# /tmp/miragem/apps.log (TV). Requer root (uid=0) via SSH 22 ou legado 2222 e superroot
 # (mount) para instalar apps; list-slots/status sao somente leitura.
 #
 # Modo TV (POSIX /bin/sh, sem python): os helpers ARM ficam em
@@ -1607,6 +1607,9 @@ TARGET = os.environ.get("ROKU_TARGET", "h536x-15.0.4.5537")
 TOOLS = HERE
 TVCMD = os.path.join(TOOLS, "tvcmd.py")
 TVPUT = os.path.join(TOOLS, "tvput.py")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+import tvtransport
 
 def die(msg):
     sys.stderr.write("apps.sh: %s\n" % msg)
@@ -1623,64 +1626,25 @@ if CMD not in ("list-slots", "status", "install", "remove", "restore"):
 if CMD == "restore":
     ARGS[0] = CMD = "remove"
 
-def port_open(port, host=HOST, timeout=1.0):
-    s = socket.socket(); s.settimeout(timeout)
-    try:
-        return s.connect_ex((host, int(port))) == 0
-    except Exception:
-        return False
-    finally:
-        s.close()
-
 def tv_run(cmd, timeout=60.0):
     try:
-        s = socket.create_connection((HOST, 2222), timeout=6)
+        out, rc = tvtransport.run(cmd, hostname=HOST, timeout=timeout)
     except Exception as e:
         return None, 255, str(e)
-    s.settimeout(1.0)
-    try:
-        try:
-            s.recv(4096)
-        except Exception:
-            pass
-        wire = ("printf '%s%s\\n' '__MAB' 'EG__'; ( " + cmd + " ); __rc=$?; "
-                "printf '\\n%s%s=%s\\n' '__MAE' 'ND__' \"$__rc\"\n")
-        s.sendall(wire.encode())
-        buf = b""; t0 = time.time()
-        while time.time() - t0 < timeout:
-            try:
-                d = s.recv(65536)
-                if not d:
-                    break
-                buf += d
-                if b"__MAEND__=" in buf:
-                    break
-            except socket.timeout:
-                continue
-            except Exception:
-                break
-        txt = buf.decode("utf-8", "replace")
-        m = re.search(r"__MABEG__\r?\n(.*?)\r?\n?__MAEND__=(\d+)", txt, re.S)
-        if not m:
-            return txt, 124, txt[-300:]
-        return m.group(1), int(m.group(2)), ""
-    finally:
-        s.close()
+    out = out or ""
+    if rc in (124, 255) and out.startswith("ERRO "):
+        return out, rc, out[-300:]
+    return out, rc, ""
 
 def ensure_root():
-    if not port_open(2222):
-        die("sem root na TV (%s:2222 fechada). Reative root/GhostLock primeiro" % HOST)
     out, rc, err = tv_run("id", timeout=10)
-    if out is None or "uid=0" not in out:
-        die("2222 nao respondeu como uid=0: %s" % (err or (out or "")[-200:]))
+    if not out or "uid=0" not in out:
+        die("sem root na TV (%s): SSH (22) e legado 2222/2323 nao responderam uid=0. "
+            "Reative root/GhostLock primeiro (%s)" % (HOST, (out or err or "")[-160:]))
 
 def ensure_2323():
-    if port_open(2323):
-        return
-    tv_run("(/tmp/ra6 bind 2323 >/dev/null 2>&1 </dev/null &); sleep 1; echo ok", timeout=10)
-    time.sleep(0.8)
-    if not port_open(2323):
-        die("porta 2323 fechada (root ativo? /tmp/ra6 existe?)")
+    # compatibilidade: tvtransport escolhe SSH/SCP ou sobe o 2323 sozinho no fallback
+    return True
 
 def md5_bytes(path):
     h = hashlib.md5()
@@ -1751,13 +1715,12 @@ def find_local_package(id_):
     return None
 
 def tv_put(remote, local):
-    ensure_2323()
-    env = dict(os.environ, ROKU_HOST=HOST, ROKU_PORT="2323")
-    for _ in range(2):
-        p = subprocess.run([sys.executable, TVPUT, remote, local],
-                           env=env, capture_output=True, text=True, timeout=60)
-        out = (p.stdout or "") + (p.stderr or "")
-        if p.returncode == 0 and "put:" in out:
+    for _ in range(3):
+        try:
+            out, rc = tvtransport.put(remote, local, hostname=HOST)
+        except Exception as e:
+            out, rc = str(e), 255
+        if rc == 0 and "put:" in (out or ""):
             return True
         time.sleep(0.3)
     return False

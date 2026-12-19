@@ -26,8 +26,7 @@ stop_all() {
 }
 case "${1:-start}" in
   start)
-    port_open 2222 || { echo "screen_audio: sem root na TV (2222); audio desligado" >&2; exit 1; }
-    [ "$(tv 'id' | tr -d '\r' | grep -c 'uid=0')" -ge 1 ] || { echo "screen_audio: 2222 sem uid=0; audio desligado" >&2; exit 1; }
+    [ "$(tv 'id' | tr -d '\r' | grep -c 'uid=0')" -ge 1 ] || { echo "screen_audio: sem root na TV (SSH 22/legado 2222); audio desligado" >&2; exit 1; }
     PC_IP="${ROKU_PC_IP:-$(ip route get "$TV" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)}"
     [ -n "$PC_IP" ] || { echo "screen_audio: IP do PC nao detectado" >&2; exit 1; }
     # PC receiver/player

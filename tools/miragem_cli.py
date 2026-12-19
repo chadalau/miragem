@@ -42,22 +42,16 @@ def tvcmd(cmd, timeout=35, check=False):
     return out
 
 def ensure_root():
-    if not port_open(TV, 2222):
-        print("ERRO: sem root na TV (%s:2222 fechada)." % TV)
-        print("Reative o root na TV (Ginga/instalador) e rode de novo.")
-        return False
     out = tvcmd("id")
     if "uid=0" not in out:
-        print("ERRO: 2222 respondeu, mas nao como uid=0. Reative o root/superroot.")
+        print("ERRO: sem root na TV (%s). SSH 22 (Dropbear) e fallback legado 2222 nao responderam uid=0." % TV)
+        print("Reative o root na TV (Ginga/instalador) e rode de novo. %s" % out.strip()[-120:])
         return False
     return True
 
 def ensure_2323():
-    if port_open(TV, 2323):
-        return True
-    tvcmd('(nohup /tmp/ra6 bind 2323 >/dev/null 2>&1 &); sleep 1')
-    time.sleep(0.5)
-    return port_open(TV, 2323)
+    # compatibilidade: tvput/tvcmd usam SSH/SCP (ou fallback legado automatico)
+    return True
 
 def http_get(url, timeout=3):
     try:
@@ -68,8 +62,10 @@ def http_get(url, timeout=3):
 
 def do_status():
     print("== Miragem / TV %s ==" % TV)
-    print("root 2222:", "aberta" if port_open(TV, 2222) else "fechada",
-          "| 2323:", "aberta" if port_open(TV, 2323) else "fechada",
+    ssh_port = int(os.environ.get("ROKU_SSH_PORT", "22"))
+    print("SSH %d:" % ssh_port, "aberta" if port_open(TV, ssh_port) else "fechada",
+          "| legado 2222:", "aberta" if port_open(TV, 2222) else "fechada",
+          "| legado 2323:", "aberta" if port_open(TV, 2323) else "fechada",
           "| manager 8090:", "aberto" if port_open(TV, 8090) else "fechado")
     if port_open(TV, 8060):
         print("active-app:", http_get(ECP + "/query/active-app").replace("\n", " ")[:250])
@@ -80,7 +76,7 @@ def do_status():
         print("ECP 8060 offline")
     st = http_get("http://%s:45679/status" % TV) if port_open(TV, 45679) else "(Doom parado/porta 45679 fechada)"
     print("doom:", st[:420])
-    if port_open(TV, 2222):
+    if "uid=0" in tvcmd("id"):
         o = tvcmd("echo F=$(cat /proc/sys/kernel/grsecurity/chroot_findtask 2>/dev/null) L=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null)")
         print("superroot:", o.strip().splitlines()[-1] if o.strip() else "?")
 
@@ -143,9 +139,6 @@ def start_tv_audio():
 
 def do_mirror():
     if not ensure_root():
-        return 1
-    if not ensure_2323():
-        print("ERRO: nao consegui abrir a 2323 (root/ra6).")
         return 1
     env = dict(os.environ, ROKU_HOST=TV)
     print("== enviando fbserve para a TV ==")
