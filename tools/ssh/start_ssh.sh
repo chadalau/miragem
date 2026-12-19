@@ -38,6 +38,20 @@ for b in dropbear dropbearkey sftp-server scp cryptpw; do
     fi
 done
 
+# neofetch (.sh POSIX): no home do SSH e no PATH da sessao
+if [ -f "$PERSIST/neofetch" ]; then
+    for dst in "$DIR/home/neofetch" "$DIR/home/neofetch.sh" "$BIN/neofetch"; do
+        cp -f "$PERSIST/neofetch" "$dst.new" 2>/dev/null || cp -f "$PERSIST/neofetch" "$dst" 2>/dev/null || true
+        if [ -f "$dst.new" ]; then
+            mv -f "$dst.new" "$dst" 2>/dev/null || rm -f "$dst.new" 2>/dev/null
+        fi
+        if [ -f "$dst" ]; then
+            chown 0:0 "$dst" 2>/dev/null || true
+            chmod 755 "$dst" 2>/dev/null || true
+        fi
+    done
+fi
+
 # authorized_keys: /tmp/miragem/ssh/authorized_keys (Dropbear -D /tmp/miragem/ssh)
 if [ -f "$PERSIST/authorized_keys" ]; then
     cp -f "$PERSIST/authorized_keys" "$DIR/authorized_keys.new" 2>/dev/null || true

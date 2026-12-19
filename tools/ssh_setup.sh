@@ -46,7 +46,8 @@ fi
 
 SSH_DIR="$HERE/ssh"
 for f in "$SSH_DIR/dropbear.arm" "$SSH_DIR/dropbearkey.arm" \
-         "$SSH_DIR/sftp-server.arm" "$SSH_DIR/scp.arm" "$SSH_DIR/cryptpw.arm" "$SSH_DIR/start_ssh.sh"; do
+         "$SSH_DIR/sftp-server.arm" "$SSH_DIR/scp.arm" "$SSH_DIR/cryptpw.arm" \
+         "$SSH_DIR/start_ssh.sh" "$SSH_DIR/neofetch.sh"; do
     [ -f "$f" ] || { echo "ssh_setup: falta $f (rode tools/ssh/build_dropbear.sh)" >&2; exit 1; }
 done
 
@@ -94,7 +95,8 @@ put_retry /nvram/miragem/ssh/sftp-server "$SSH_DIR/sftp-server.arm"
 put_retry /nvram/miragem/ssh/scp "$SSH_DIR/scp.arm"
 put_retry /nvram/miragem/ssh/cryptpw "$SSH_DIR/cryptpw.arm"
 put_retry /nvram/miragem/ssh/start.sh "$SSH_DIR/start_ssh.sh"
-python3 "$HERE/tvcmd.py" 'chmod 755 /nvram/miragem/ssh/dropbear /nvram/miragem/ssh/dropbearkey /nvram/miragem/ssh/sftp-server /nvram/miragem/ssh/scp /nvram/miragem/ssh/cryptpw /nvram/miragem/ssh/start.sh; chown 0:0 /nvram/miragem/ssh/* 2>/dev/null' >/dev/null || {
+put_retry /nvram/miragem/ssh/neofetch "$SSH_DIR/neofetch.sh"
+python3 "$HERE/tvcmd.py" 'chmod 755 /nvram/miragem/ssh/dropbear /nvram/miragem/ssh/dropbearkey /nvram/miragem/ssh/sftp-server /nvram/miragem/ssh/scp /nvram/miragem/ssh/cryptpw /nvram/miragem/ssh/start.sh /nvram/miragem/ssh/neofetch; chown 0:0 /nvram/miragem/ssh/* 2>/dev/null' >/dev/null || {
     echo "ssh_setup: falha ao ajustar permissoes no /nvram" >&2; exit 1; }
 
 # authorized_keys: monta arquivo local (fora do repo) e envia

@@ -69,7 +69,10 @@ Porta e autenticação:
   `dropbearkey` e persistida em `/nvram/miragem/ssh/dropbear_ed25519_host_key`
   (assim o `known_hosts` do PC não muda a cada boot/root).
 - O `HOME` do root na TV é `/tmp/miragem/ssh/home` (a raiz da TV é somente
-  leitura e não tem `/root`); cwd dos comandos/SFTP também cai ali.
+  leitura e não tem `/root`); cwd dos comandos/SFTP também cai ali. O
+  `start.sh` restaura de `/nvram/miragem/ssh/neofetch` o mini **neofetch**
+  POSIX (BusyBox ash) em `~/neofetch` (e `~/neofetch.sh` / `bin/neofetch`);
+  no SSH basta rodar `neofetch`.
 - Forwarding TCP/stream/agent e X11 ficam **compilados fora** do Dropbear.
 
 ### Como o Dropbear foi adaptado ao Roku

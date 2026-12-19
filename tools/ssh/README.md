@@ -10,6 +10,9 @@ Binários ARMv7 (musl estático) e fontes do servidor SSH usado pelo Miragem:
 - `cryptpw.arm` — gera hash SHA-512 crypt `$6$` da senha root na TV
   (`miragem_cryptpw.c`; usado por `start.sh --set-password`)
 - `start_ssh.sh` — script que roda na TV (`/nvram/miragem/ssh/start.sh`)
+- `neofetch.sh` — mini neofetch POSIX (BusyBox ash): instalado em
+  `/nvram/miragem/ssh/neofetch` e restaurado no HOME do SSH
+  (`/tmp/miragem/ssh/home/neofetch` / `neofetch.sh`) e no PATH
 - `build_dropbear.sh` — build reproduzível (baixa o tarball fixado 2026.95 e
   confere SHA-256; use `DROPBEAR_TARBALL=...` offline)
 - `LICENSE-Dropbear` — licença do Dropbear (copiada do tarball)

@@ -28,6 +28,9 @@ corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
   protocolo legado 2222/2323. `tvcmd.py`, `tvput.py`, `tvget.py`, `tvsh`,
   `apps.sh`, `screen*.sh`, `zipapp.sh`, `miragem_cli.py` e o pacote USB passam a
   usá-la; uploads são atômicos (temporário + `mv`) e preservam modo do arquivo.
+- `neofetch` POSIX (BusyBox ash, `tools/ssh/neofetch.sh`) no HOME do SSH
+  (`/tmp/miragem/ssh/home/neofetch` / `neofetch.sh`) e no PATH da sessão
+  (`bin/neofetch`), restaurado de `/nvram/miragem/ssh/neofetch` pelo `start.sh`.
 
 ### Mantido (compatibilidade)
 
