@@ -1,21 +1,21 @@
 ' =====================================================================
 ' Miragem - canal Roku (SceneGraph)
-' Inicio/status, Tweaks (instalar/restaurar via manager), Sistema/
-' Diagnostico/Logs, Controle (ECP via /api/remote), Loja e Ajustes.
+' Inicio/status, Sistema/Diagnostico/Logs, Controle (ECP via /api/remote),
+' Loja de apps (GitHub + manager) e Ajustes.
 ' =====================================================================
 
 sub init()
     m.defaultManager = "http://127.0.0.1:8090"
-    m.defaultStore = "http://192.168.18.150:8800"
-    m.defaultLang = "pt"
+    m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
+    m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.1.0"
+    m.appVersion = "1.2.0"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
     m.debugForceDiscovery = false
 
-    m.nav = ["home", "tweaks", "system", "control", "store", "settings"]
+    m.nav = ["home", "system", "control", "store", "settings"]
     m.navIndex = 0
     m.view = "home"
     m.mode = "manager"
@@ -25,14 +25,17 @@ sub init()
     m.visibleRows = []
     m.sel = 0
     m.scroll = 0
-    m.maxRowsHome = 4
+    m.maxRowsHome = 5
     m.maxRows = 7
 
     m.manager = m.defaultManager
     m.storeUrl = m.defaultStore
-    m.lang = m.defaultLang
+    m.langMode = "auto"
+    m.lang = "pt"
+    m.locale = ""
     m.launchId = m.defaultLaunchId
     loadConfig()
+    resolveLang()
 
     m.statusData = invalid
     m.statusOnline = false
@@ -49,17 +52,39 @@ sub init()
     m.storeOnline = false
     m.storeLoaded = false
     m.storeError = ""
-    m.storeBase = trimSlash(m.storeUrl)
-    m.twRepos = []
-    m.twReposLoaded = false
-    m.twRepoIndex = invalid
-    m.repoBase = ""
-    m.twStatusLoaded = false
+    m.storeBase = dirOf(m.storeUrl)
+    m.storeCatalog = []
+    m.catalogSeen = {}
+    m.storeMeta = invalid
+    m.storeRepos = []
+    m.repoFetched = {}
+    m.catalogLoading = false
+    m.catalogStarted = false
+    m.primaryStoreDone = false
+    m.localStoreData = invalid
+    m.localStoreReady = false
+    m.storeFallback = false
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.storeBusy = false
+    m.storeOp = ""
+    m.storeOpId = ""
+    m.storeOpName = ""
+    m.storeOpMsg = ""
+    m.storeOpPkgErr = ""
+    m.storeFeedback = ""
     m.installed = {}
-    m.twEngine = false
-    m.twYoutube = 0
-    m.twLoading = false
+    m.appSlots = []
+    m.appsLoaded = false
+    m.appsLoading = false
+    m.slotsLoaded = false
+    m.slotsLoading = false
+    m.appHelper = true
+    m.appMsg = ""
+    m.appError = ""
     m.modalOpen = false
+    m.modalAction = ""
+    m.modalData = invalid
     m.kbDialog = invalid
     m.kbTarget = ""
     m.reqSeq = 0
@@ -112,7 +137,7 @@ sub init()
     m.top.appendChild(m.pollTimer)
 
     m.tvIp = getTvIp()
-    print "MIRAGEM: init manager="; m.manager; " store="; m.storeUrl; " lang="; m.lang
+    print "MIRAGEM: init manager="; m.manager; " store="; m.storeUrl; " lang="; m.lang; " mode="; m.langMode; " locale="; m.locale
 
     m.bsTargets = loadTargetsFile("pkg:/targets.json")
     if targetCount(m.bsTargets) = 0 then m.bsTargets = loadTargetsFile("pkg:/bin/targets.json")
@@ -145,7 +170,7 @@ sub loadConfig()
     end if
     if getStr(cfg, "manager") <> "" then m.manager = getStr(cfg, "manager")
     if getStr(cfg, "store") <> "" then m.storeUrl = getStr(cfg, "store")
-    if getStr(cfg, "lang") <> "" then m.lang = LCase(getStr(cfg, "lang"))
+    if getStr(cfg, "lang") <> "" then m.langMode = LCase(getStr(cfg, "lang"))
     if getStr(cfg, "launchId") <> "" then m.launchId = getStr(cfg, "launchId")
     if jsonFlag(cfg, "debugForceInstaller") then m.debugForceInstaller = true
     if jsonFlag(cfg, "debugSkipGhostlock") then m.debugSkipGhostlock = true
@@ -153,19 +178,33 @@ sub loadConfig()
     if jsonFlag(cfg, "debugForceDiscovery") then m.debugForceDiscovery = true
 
     sec = CreateObject("roRegistrySection", "Miragem")
+    oldStoreDemo = false
     if sec <> invalid then
         v = sec.Read("manager")
         if v <> invalid and v <> "" then m.manager = v
         v = sec.Read("store")
-        if v <> invalid and v <> "" then m.storeUrl = v
-        v = sec.Read("lang")
-        if v <> invalid and v <> "" then m.lang = LCase(v)
+        if v <> invalid and v <> "" then
+            if LCase(trimSlash(v)) = "http://192.168.18.150:8800" then
+                ' default antigo de demo (IP local): migra para o catalogo do GitHub
+                oldStoreDemo = true
+            else
+                m.storeUrl = v
+            end if
+        end if
+        ' Override manual novo (langMode); o antigo "lang" automatico das versoes
+        ' anteriores e ignorado para o default continuar sendo auto.
+        v = sec.Read("langMode")
+        if v <> invalid and v <> "" then m.langMode = LCase(v)
         v = sec.Read("launchId")
         if v <> invalid and v <> "" then m.launchId = v
     end if
     m.manager = trimSlash(m.manager)
     m.storeUrl = trimSlash(m.storeUrl)
-    if m.lang <> "en" and m.lang <> "pt" then m.lang = "pt"
+    if m.langMode <> "auto" and m.langMode <> "pt" and m.langMode <> "en" then m.langMode = "auto"
+    if oldStoreDemo and sec <> invalid then
+        sec.Write("store", m.storeUrl)
+        sec.Flush()
+    end if
 end sub
 
 sub saveConfig()
@@ -173,10 +212,40 @@ sub saveConfig()
     if sec <> invalid then
         sec.Write("manager", m.manager)
         sec.Write("store", m.storeUrl)
-        sec.Write("lang", m.lang)
+        sec.Write("langMode", m.langMode)
         sec.Write("launchId", m.launchId)
         sec.Flush()
     end if
+end sub
+
+function detectLocale() as String
+    loc = ""
+    di = CreateObject("roDeviceInfo")
+    if di <> invalid then
+        v = di.GetCurrentLocale()
+        if type(v) = "String" then loc = v
+    end if
+    return loc
+end function
+
+sub resolveLang()
+    if m.langMode = "pt" then
+        m.lang = "pt"
+        return
+    end if
+    if m.langMode = "en" then
+        m.lang = "en"
+        return
+    end if
+    loc = detectLocale()
+    m.locale = loc
+    low = LCase(loc)
+    if Left(low, 2) = "pt" then
+        m.lang = "pt"
+    else
+        m.lang = "en"
+    end if
+    print "MIRAGEM: lang auto locale='"; loc; "' -> "; m.lang
 end sub
 
 ' ---------------------------------------------------------------- strings
@@ -184,13 +253,11 @@ end sub
 sub setupStrings()
     m.str = {
         pt: {
-            nav_home: "Início", nav_tweaks: "Tweaks", nav_system: "Sistema",
+            nav_home: "Início", nav_system: "Sistema",
             nav_control: "Controle", nav_store: "Loja", nav_settings: "Ajustes",
             eyebrow: "MIRAGEM · CANAL ROKU",
             home_title: "Sua TV, outras possibilidades.",
-            home_sub: "Root, tweaks, diagnóstico e controle em um só app.",
-            tweaks_title: "Tweaks",
-            tweaks_sub: "Loja local de tweaks: instale ou restaure pelo gerenciador da TV.",
+            home_sub: "Root, diagnóstico, controle e loja de apps em um só app.",
             system_title: "Sistema",
             system_sub: "Informações da TV, diagnóstico e logs do gerenciador.",
             logs_title: "Logs",
@@ -198,34 +265,83 @@ sub setupStrings()
             control_title: "Controle",
             control_sub: "Envie teclas ECP e comandos pela API do gerenciador.",
             store_title: "Loja",
-            store_sub: "Catálogo do repositório de tweaks configurado.",
+            store_sub: "Apps do repositório Miragem Apps no GitHub: instale ou remova pelo gerenciador da TV.",
             settings_title: "Ajustes",
             settings_sub: "Endereços do manager e da loja, idioma e app padrão.",
             on: "Ativo", off: "Desligado", offline: "Offline", online: "Online",
             loading: "Carregando…",
             tile_root: "ROOT", tile_superroot: "SUPERROOT", tile_shell: "SHELL 2222 · DEV", tile_store: "LOJA",
-            refresh: "Atualizar", open: "Abrir", install: "Instalar", restore: "Restaurar",
+            refresh: "Atualizar", open: "Abrir", install: "Instalar", remove: "Remover",
             view: "Ver", send: "Enviar", edit: "Editar", test: "Testar", reset: "Restaurar",
-            retry: "Tentar",
+            retry: "Tentar", details: "Detalhes", use: "Usar",
             home_refresh: "Atualizar status",
-            home_tweaks: "Tweaks", home_system: "Sistema e diagnóstico",
-            home_control: "Controle remoto", home_store: "Loja de tweaks",
+            home_system: "Sistema e diagnóstico",
+            home_control: "Controle remoto", home_store: "Loja de apps",
             manager_online: "Manager online",
             manager_offline: "Manager offline",
-            manager_offline_sub: "Sem resposta do manager. A loja ainda pode ser usada; instalar tweaks exige o manager.",
+            manager_offline_sub: "Sem resposta do manager. A loja do GitHub ainda pode ser consultada; instalar/remover apps exige o manager.",
             logging: "Carregando…",
-            tw_refresh: "Atualizar lista e status",
-            store_refresh: "Atualizar loja",
-            tw_offline: "Manager offline: veja a loja, mas instalar/restaurar exige o manager.",
-            tw_store_fail: "Loja offline ou inacessível",
-            tw_status: "Status de instalação indisponível",
+            store_refresh: "Atualizar catálogo e apps",
+            store_offline: "Loja offline ou inacessível",
+            store_manager_required: "Manager offline: não dá para instalar ou remover apps agora.",
+            store_no_apps: "Nenhum app disponível no catálogo.",
+            store_installed_tag: "INSTALADO",
+            store_available_tag: "DISPONÍVEL",
+            store_status_installed: "Instalado",
+            store_status_available: "Disponível",
+            store_warning: "Aviso",
+            store_target_hint: "Slot / alvo",
+            store_label_id: "ID",
+            store_label_version: "Versão",
+            store_label_kind: "Tipo",
+            store_label_author: "Autor",
+            store_label_entry: "Entry",
+            store_label_target: "Target",
+            store_label_package: "Pacote",
+            store_label_size: "Tamanho",
+            store_label_md5: "MD5",
+            store_label_repo: "Repositório",
+            store_label_status: "Status",
+            store_label_requires_root: "Requer root",
+            store_label_slot: "Slot",
+            store_yes: "Sim", store_no: "Não",
+            store_detail_hint_install: "OK: escolher slot e instalar · Back: fechar",
+            store_detail_hint_remove: "OK: remover app · Back: fechar",
+            store_fail_title: "Falha na loja",
+            store_ok_title: "Loja",
+            store_feedback_installed: "Instalado:",
+            store_feedback_removed: "Removido:",
+            store_feedback_fail: "Falhou:",
+            store_already: "já estava instalado",
+            store_pkg_both_failed: "Pacote: {pkg} · Instalação: {local}",
+            store_msg_download: "Baixando pacote de",
+            store_msg_uploading: "Enviando pacote de",
+            store_msg_installing: "Instalando",
+            store_msg_removing: "Removendo",
+            store_msg_fallback: "Fallback: instalando sem reenviar pacote:",
+            store_slot_title: "Escolher slot",
+            store_slot_sub: "Selecione Automático (slot seguro) ou um slot livre; Back cancela.",
+            store_slot_auto: "Automático (slot seguro)",
+            store_slot_auto_desc: "Deixa o apps.sh escolher um slot oculto seguro (recomendado).",
+            store_slot_empty: "Nenhum slot livre encontrado; use Automático ou atualize.",
+            store_slot_loading: "Carregando slots…",
+            store_slot_kind_theme: "tema",
+            store_slot_kind_screensaver: "protetor de tela",
+            store_slot_kind_app: "app",
+            store_slot_kind_ndk: "ndk",
+            store_slot_kind_other: "slot",
+            store_slot_recommended: "recomendado",
+            store_slot_safe: "seguro",
+            store_slot_hidden: "oculto",
+            store_slot_protected: "protegido",
+            store_slot_used_by: "em uso:",
             sys_refresh: "Atualizar sistema e diagnóstico",
             sys_logs: "Abrir logs (miragemd · home-lite · dmesg)",
             sys_summary: "Resumo do diagnóstico",
             sys_info_sys: "Sistema",
             sys_info_mem: "Memória e disco",
             sys_info_root: "Root e Superroot",
-            sys_info_net: "Rede, DNS e tweaks",
+            sys_info_net: "Rede e DNS",
             logs_refresh: "Atualizar logs",
             log_view: "Ver",
             ctrl_home: "Home", ctrl_back: "Voltar", ctrl_up: "Cima", ctrl_down: "Baixo",
@@ -237,34 +353,34 @@ sub setupStrings()
             ctrl_query: "Consultar app ativo (active-app)",
             ctrl_launch: "Abrir app por ID",
             ctrl_setid: "Definir ID do app…",
-            set_manager: "Manager (TV)", set_store: "Loja de tweaks",
+            set_manager: "Manager (TV)", set_store: "Loja de apps (index.json)",
             set_lang: "Idioma / Language", set_launchid: "ID do app para abrir",
             set_test: "Testar conexões", set_reset: "Restaurar endereços padrão",
             set_info: "Configuração",
+            lang_auto: "Automático",
+            lang_detected: "detectado",
+            lang_pt: "Português (PT)",
+            lang_en: "English (EN)",
             kb_hint: "Digite o valor e escolha OK", kb_ok: "OK", kb_cancel: "Cancelar",
             modal_hint: "OK ou Back para fechar",
-            run_ok: "Tweak concluído", run_fail: "Falha no tweak",
             ctrl_fail: "Falha no controle", ctrl_query_title: "App ativo",
             toast_sent: "Comando enviado", toast_launch: "Abrindo app ",
             toast_refresh: "Atualizando…", toast_saved: "Configuração salva",
-            toast_tw_start: "Baixando script…", toast_tw_run: "Executando ",
             toast_offline: "Manager offline", toast_reset: "Endereços padrão restaurados",
             toast_test: "Testando conexões…",
             hint_nav: "↑↓ menu · → ou OK entrar · Replay atualizar · Back voltar/sair",
             hint_content: "↑↓ rolar · OK selecionar · ← menu · Back voltar · Replay atualizar",
             hint_modal: "OK ou Back para fechar",
-            nav_foot: "miragem 1.0.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
+            nav_foot: "miragem 1.2.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
             no_internet: "sem conexão",
             experimental: "EXPERIMENTAL"
         },
         en: {
-            nav_home: "Home", nav_tweaks: "Tweaks", nav_system: "System",
+            nav_home: "Home", nav_system: "System",
             nav_control: "Control", nav_store: "Store", nav_settings: "Settings",
             eyebrow: "MIRAGEM · ROKU CHANNEL",
             home_title: "Your TV, other possibilities.",
-            home_sub: "Root, tweaks, diagnostics and remote control in one app.",
-            tweaks_title: "Tweaks",
-            tweaks_sub: "Local tweak store: install or restore through the TV manager.",
+            home_sub: "Root, diagnostics, remote control and app store in one app.",
             system_title: "System",
             system_sub: "TV information, diagnostics and manager logs.",
             logs_title: "Logs",
@@ -272,34 +388,83 @@ sub setupStrings()
             control_title: "Control",
             control_sub: "Send ECP keys and commands through the manager API.",
             store_title: "Store",
-            store_sub: "Catalog from the configured tweak repository.",
+            store_sub: "Apps from the Miragem Apps repository on GitHub: install or remove through the TV manager.",
             settings_title: "Settings",
             settings_sub: "Manager and store addresses, language and default app.",
             on: "Active", off: "Off", offline: "Offline", online: "Online",
             loading: "Loading…",
             tile_root: "ROOT", tile_superroot: "SUPERROOT", tile_shell: "SHELL 2222 · DEV", tile_store: "STORE",
-            refresh: "Refresh", open: "Open", install: "Install", restore: "Restore",
+            refresh: "Refresh", open: "Open", install: "Install", remove: "Remove",
             view: "View", send: "Send", edit: "Edit", test: "Test", reset: "Reset",
-            retry: "Retry",
+            retry: "Retry", details: "Details", use: "Use",
             home_refresh: "Refresh status",
-            home_tweaks: "Tweaks", home_system: "System & diagnostics",
-            home_control: "Remote control", home_store: "Tweak store",
+            home_system: "System & diagnostics",
+            home_control: "Remote control", home_store: "App store",
             manager_online: "Manager online",
             manager_offline: "Manager offline",
-            manager_offline_sub: "No response from manager. The store can still be browsed; installing tweaks requires the manager.",
+            manager_offline_sub: "No response from manager. The GitHub store can still be browsed; installing/removing apps requires the manager.",
             logging: "Loading…",
-            tw_refresh: "Refresh list and status",
-            store_refresh: "Refresh store",
-            tw_offline: "Manager offline: you can browse the store, but install/restore requires the manager.",
-            tw_store_fail: "Store offline or unreachable",
-            tw_status: "Install status unavailable",
+            store_refresh: "Refresh catalog and apps",
+            store_offline: "Store offline or unreachable",
+            store_manager_required: "Manager offline: cannot install or remove apps right now.",
+            store_no_apps: "No apps available in the catalog.",
+            store_installed_tag: "INSTALLED",
+            store_available_tag: "AVAILABLE",
+            store_status_installed: "Installed",
+            store_status_available: "Available",
+            store_warning: "Warning",
+            store_target_hint: "Slot / target",
+            store_label_id: "ID",
+            store_label_version: "Version",
+            store_label_kind: "Kind",
+            store_label_author: "Author",
+            store_label_entry: "Entry",
+            store_label_target: "Target",
+            store_label_package: "Package",
+            store_label_size: "Size",
+            store_label_md5: "MD5",
+            store_label_repo: "Repository",
+            store_label_status: "Status",
+            store_label_requires_root: "Requires root",
+            store_label_slot: "Slot",
+            store_yes: "Yes", store_no: "No",
+            store_detail_hint_install: "OK: pick a slot and install · Back: close",
+            store_detail_hint_remove: "OK: remove app · Back: close",
+            store_fail_title: "Store failure",
+            store_ok_title: "Store",
+            store_feedback_installed: "Installed:",
+            store_feedback_removed: "Removed:",
+            store_feedback_fail: "Failed:",
+            store_already: "already installed",
+            store_pkg_both_failed: "Package: {pkg} · Install: {local}",
+            store_msg_download: "Downloading package for",
+            store_msg_uploading: "Uploading package for",
+            store_msg_installing: "Installing",
+            store_msg_removing: "Removing",
+            store_msg_fallback: "Fallback: installing without re-uploading package:",
+            store_slot_title: "Pick a slot",
+            store_slot_sub: "Choose Automatic (safe slot) or a free slot; Back cancels.",
+            store_slot_auto: "Automatic (safe slot)",
+            store_slot_auto_desc: "Let apps.sh choose a safe hidden slot (recommended).",
+            store_slot_empty: "No free slot found; use Automatic or refresh.",
+            store_slot_loading: "Loading slots…",
+            store_slot_kind_theme: "theme",
+            store_slot_kind_screensaver: "screensaver",
+            store_slot_kind_app: "app",
+            store_slot_kind_ndk: "ndk",
+            store_slot_kind_other: "slot",
+            store_slot_recommended: "recommended",
+            store_slot_safe: "safe",
+            store_slot_hidden: "hidden",
+            store_slot_protected: "protected",
+            store_slot_used_by: "used by:",
             sys_refresh: "Refresh system and diagnostics",
             sys_logs: "Open logs (miragemd · home-lite · dmesg)",
             sys_summary: "Diagnostics summary",
             sys_info_sys: "System",
             sys_info_mem: "Memory and disk",
             sys_info_root: "Root and Superroot",
-            sys_info_net: "Network, DNS and tweaks",
+            sys_info_net: "Network and DNS",
             logs_refresh: "Refresh logs",
             log_view: "View",
             ctrl_home: "Home", ctrl_back: "Back", ctrl_up: "Up", ctrl_down: "Down",
@@ -311,23 +476,25 @@ sub setupStrings()
             ctrl_query: "Query active app (active-app)",
             ctrl_launch: "Launch app by ID",
             ctrl_setid: "Set app ID…",
-            set_manager: "Manager (TV)", set_store: "Tweak store",
+            set_manager: "Manager (TV)", set_store: "App store (index.json)",
             set_lang: "Idioma / Language", set_launchid: "App ID to launch",
             set_test: "Test connections", set_reset: "Restore default addresses",
             set_info: "Configuration",
+            lang_auto: "Auto",
+            lang_detected: "detected",
+            lang_pt: "Português (PT)",
+            lang_en: "English (EN)",
             kb_hint: "Type the value and choose OK", kb_ok: "OK", kb_cancel: "Cancel",
             modal_hint: "OK or Back to close",
-            run_ok: "Tweak finished", run_fail: "Tweak failed",
             ctrl_fail: "Remote failed", ctrl_query_title: "Active app",
             toast_sent: "Command sent", toast_launch: "Launching app ",
             toast_refresh: "Refreshing…", toast_saved: "Settings saved",
-            toast_tw_start: "Downloading script…", toast_tw_run: "Running ",
             toast_offline: "Manager offline", toast_reset: "Default addresses restored",
             toast_test: "Testing connections…",
             hint_nav: "↑↓ menu · → or OK enter · Replay refresh · Back back/exit",
             hint_content: "↑↓ scroll · OK select · ← menu · Back back · Replay refresh",
             hint_modal: "OK or Back to close",
-            nav_foot: "miragem 1.0.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
+            nav_foot: "miragem 1.2.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
             no_internet: "no connection",
             experimental: "EXPERIMENTAL"
         }
@@ -347,11 +514,14 @@ function tr(k as String) as String
 end function
 
 sub toggleLang()
-    if m.lang = "pt" then
-        m.lang = "en"
+    if m.langMode = "auto" then
+        m.langMode = "pt"
+    else if m.langMode = "pt" then
+        m.langMode = "en"
     else
-        m.lang = "pt"
+        m.langMode = "auto"
     end if
+    resolveLang()
     saveConfig()
     showToast(T("toast_saved"))
 end sub
@@ -435,6 +605,82 @@ function dirOf(u as String) as String
     end while
     if lastSlash <= 8 then return s
     return Mid(s, 1, lastSlash - 1)
+end function
+
+function startsHttp(u as String) as Boolean
+    if u = invalid then return false
+    l = LCase(u)
+    return (Left(l, 7) = "http://" or Left(l, 8) = "https://")
+end function
+
+function absUrl(rel as String, base as String) as String
+    if rel = invalid or rel = "" then return ""
+    if startsHttp(rel) then return rel
+    r = rel
+    while Left(r, 1) = "/"
+        r = Mid(r, 2)
+    end while
+    if base = invalid or base = "" then return r
+    return trimSlash(base) + "/" + r
+end function
+
+function validId(s as String) as Boolean
+    if s = invalid or s = "" or Len(s) > 63 then return false
+    if s = "." or s = ".." then return false
+    for i = 1 to Len(s)
+        c = Mid(s, i, 1)
+        ok = false
+        if c >= "A" and c <= "Z" then ok = true
+        if c >= "a" and c <= "z" then ok = true
+        if c >= "0" and c <= "9" then ok = true
+        if c = "." or c = "_" or c = "-" then ok = true
+        if not ok then return false
+    end for
+    return true
+end function
+
+function fmtSize(bytes as Integer) as String
+    if bytes <= 0 then return ""
+    if bytes >= 1048576 then
+        tenths = Int(bytes / 104857.6)
+        ip = Int(tenths / 10)
+        fp = tenths - ip * 10
+        return Str(ip).Trim() + "." + Str(fp).Trim() + " MB (" + Str(bytes).Trim() + " B)"
+    end if
+    if bytes >= 1024 then
+        tenths = Int(bytes / 102.4)
+        ip = Int(tenths / 10)
+        fp = tenths - ip * 10
+        return Str(ip).Trim() + "." + Str(fp).Trim() + " KB (" + Str(bytes).Trim() + " B)"
+    end if
+    return Str(bytes).Trim() + " B"
+end function
+
+function firstStr(o as Object, keys as Object) as String
+    if o = invalid or type(o) <> "roAssociativeArray" then return ""
+    for each k in keys
+        if o.DoesExist(k) then
+            v = o[k]
+            if v <> invalid then
+                t = type(v)
+                if t = "String" or t = "roString" then
+                    if v <> "" then return v
+                else if t = "Integer" or t = "LongInteger" then
+                    return Str(v).Trim()
+                end if
+            end if
+        end if
+    end for
+    return ""
+end function
+
+function isFlagFalse(o as Object, k as String) as Boolean
+    if o = invalid or type(o) <> "roAssociativeArray" then return false
+    if not o.DoesExist(k) then return false
+    v = o[k]
+    if v = false or v = 0 then return true
+    if type(v) = "String" and LCase(v) = "false" then return true
+    return false
 end function
 
 function clip(s as String, n as Integer) as String
@@ -524,13 +770,25 @@ end function
 
 function isManagerTag(tag as String) as Boolean
     if tag = "status" or tag = "sysinfo" or tag = "diag" or tag = "logs" then return true
-    if tag = "twstatus" or tag = "twrepos" or tag = "tweakrun" or tag = "remote" then return true
+    if tag = "remote" or tag = "storelocal" or tag = "storerepos" then return true
+    if tag = "apps" or tag = "slots" then return true
+    if tag = "storeupload" or tag = "storeinstall" or tag = "storeremove" then return true
     return false
 end function
 
 sub queueReq(url as String, method as String, body as String, tag as String, extra)
     if url = invalid or url = "" then return
     if UCase(method) = "GET" then url = addCacheBust(url)
+    op = "http"
+    filePath = ""
+    contentType = ""
+    timeoutSec = 14
+    if extra <> invalid and type(extra) = "roAssociativeArray" then
+        if getStr(extra, "op") <> "" then op = getStr(extra, "op")
+        if getStr(extra, "filePath") <> "" then filePath = getStr(extra, "filePath")
+        if getStr(extra, "contentType") <> "" then contentType = getStr(extra, "contentType")
+        if getInt(extra, "timeout") > 0 then timeoutSec = getInt(extra, "timeout")
+    end if
     m.reqSeq = m.reqSeq + 1
     req = {
         id: Str(m.reqSeq).Trim(),
@@ -538,7 +796,11 @@ sub queueReq(url as String, method as String, body as String, tag as String, ext
         method: UCase(method),
         body: body,
         tag: tag,
-        extra: extra
+        extra: extra,
+        op: op,
+        filePath: filePath,
+        contentType: contentType,
+        timeout: timeoutSec
     }
     m.reqQueue.Push(req)
     pumpQueue()
@@ -555,6 +817,10 @@ sub pumpQueue()
     m.task.url = req.url
     m.task.method = req.method
     m.task.body = req.body
+    m.task.op = req.op
+    m.task.filePath = req.filePath
+    m.task.contentType = req.contentType
+    m.task.timeoutSec = req.timeout
     m.reqStartedAt = CreateObject("roDateTime").AsSeconds()
     m.task.control = "RUN"
 end sub
@@ -600,7 +866,13 @@ sub onPollTick()
     end if
     if m.reqPending then
         sec = CreateObject("roDateTime").AsSeconds()
-        if sec - m.reqStartedAt > 14 then
+        req = m.curReq
+        limit = 16
+        if req <> invalid then
+            tmo = getInt(req, "timeout")
+            if tmo > 0 then limit = tmo + 2
+        end if
+        if sec - m.reqStartedAt > limit then
             req = m.curReq
             if req <> invalid then
                 m.reqPending = false
@@ -727,105 +999,213 @@ sub processResponse(req as Object, res as Object)
             m.logsError = res.error
         end if
 
-    else if tag = "twstatus" then
-        m.twStatusLoaded = true
-        m.installed = {}
+    else if tag = "store" then
+        ex = req.extra
+        base = ""
+        repoUrl = req.url
+        repoName = ""
+        primary = false
+        if ex <> invalid then
+            base = getStr(ex, "base")
+            repoUrl = getStr(ex, "repoUrl")
+            repoName = getStr(ex, "repoName")
+            primary = jsonFlag(ex, "primary")
+        end if
+        if base = "" then base = dirOf(repoUrl)
+        if repoName = "" then repoName = hostOf(repoUrl)
         if res.ok then
             j = parseJson(res.body)
-            if j <> invalid and j.installed <> invalid then
-                for each it in j.installed
-                    tid = getStr(it, "id")
-                    if tid <> "" then m.installed[tid] = true
+            okCat = false
+            if j <> invalid then okCat = ingestCatalog(j, base, repoName, repoUrl, primary)
+            if okCat then
+                print "MIRAGEM: store catalog ok repo="; repoUrl; " apps="; m.storeCatalog.Count(); " primary="; primary
+                if primary then
+                    m.storeBase = base
+                    m.primaryStoreDone = true
+                    m.catalogLoading = false
+                    m.storeLoaded = true
+                    m.storeFallback = false
+                end if
+            else
+                print "MIRAGEM: store catalog invalid repo="; repoUrl
+                if primary then
+                    m.primaryStoreDone = true
+                    m.catalogLoading = false
+                    m.storeError = "JSON invalido"
+                    maybeApplyLocalFallback()
+                end if
+            end if
+        else
+            print "MIRAGEM: store catalog fail repo="; repoUrl; " err="; res.error
+            if primary then
+                m.primaryStoreDone = true
+                m.catalogLoading = false
+                m.storeError = res.error
+                maybeApplyLocalFallback()
+            end if
+        end if
+
+    else if tag = "storelocal" then
+        if res.ok then
+            j = parseJson(res.body)
+            if j <> invalid then m.localStoreData = j else m.localStoreData = invalid
+        else
+            m.localStoreData = invalid
+        end if
+        m.localStoreReady = true
+        maybeApplyLocalFallback()
+        print "MIRAGEM: store local ok="; res.ok
+
+    else if tag = "storerepos" then
+        if res.ok then
+            j = parseJson(res.body)
+            if j <> invalid and j.repos <> invalid then
+                m.storeRepos = j.repos
+                for each r in m.storeRepos
+                    if jsonFlag(r, "enabled") then
+                        u = getStr(r, "url")
+                        if startsHttp(u) and not m.repoFetched.DoesExist(u) then
+                            m.repoFetched[u] = true
+                            rn = getStr(r, "name")
+                            if rn = "" then rn = hostOf(u)
+                            print "MIRAGEM: store repo "; u
+                            queueReq(u, "GET", "", "store", {
+                                base: dirOf(u), repoUrl: u, repoName: rn, primary: false, timeout: 20
+                            })
+                        end if
+                    end if
                 end for
             end if
-            if j <> invalid then
-                m.twEngine = jsonFlag(j, "engine")
-                m.twYoutube = getInt(j, "youtube")
-            end if
         end if
 
-    else if tag = "twrepos" then
-        m.twReposLoaded = true
-        if res.ok then
-            j = parseJson(res.body)
-            if j <> invalid and j.repos <> invalid then m.twRepos = j.repos
-        end if
-        if m.storeLoaded and not m.storeOnline then queueFallbackRepo()
-
-    else if tag = "store" then
-        m.storeLoaded = true
+    else if tag = "apps" then
+        m.appsLoading = false
+        m.appsLoaded = true
         if res.ok then
             j = parseJson(res.body)
             if j <> invalid then
-                m.storeData = j
-                m.storeOnline = true
-                m.storeError = ""
-                m.storeBase = trimSlash(m.storeUrl)
+                if j.DoesExist("helper") and isFlagFalse(j, "helper") then
+                    m.appHelper = false
+                else
+                    m.appHelper = true
+                end if
+                m.appMsg = getStr(j, "msg")
+                st = j.status
+                if type(st) = "String" then st = parseJson(st)
+                if st <> invalid then parseInstalledFromStatus(st)
+                if j.slots <> invalid then
+                    sl = parseSlots(j.slots)
+                    if sl.Count() > 0 then m.appSlots = sl
+                end if
+                if st <> invalid and type(st) = "roAssociativeArray" and st.slots <> invalid and m.appSlots.Count() = 0 then
+                    sl = parseSlots(st.slots)
+                    if sl.Count() > 0 then m.appSlots = sl
+                end if
+                m.appError = ""
+                print "MIRAGEM: apps installed="; installedCount(); " slots="; m.appSlots.Count(); " helper="; m.appHelper
             else
-                m.storeData = invalid
-                m.storeOnline = false
-                m.storeError = "JSON invalido"
+                m.appError = "JSON invalido"
+                m.appHelper = false
+                print "MIRAGEM: apps JSON invalido"
             end if
         else
-            m.storeData = invalid
-            m.storeOnline = false
-            m.storeError = res.error
-            queueFallbackRepo()
+            m.appError = res.error
+            print "MIRAGEM: apps fail err="; res.error
         end if
+        if m.appSlots.Count() > 0 then m.slotsLoaded = true
+        if m.appSlots.Count() = 0 and not m.slotsLoading then loadSlots(false)
 
-    else if tag = "repoindex" then
+    else if tag = "slots" then
+        m.slotsLoading = false
+        m.slotsLoaded = true
         if res.ok then
             j = parseJson(res.body)
             if j <> invalid then
-                m.twRepoIndex = j
-                if req.extra <> invalid then m.repoBase = getStr(req.extra, "base")
+                sl = parseSlots(j.slots)
+                m.appSlots = sl
+                print "MIRAGEM: slots="; m.appSlots.Count()
             end if
         end if
 
-    else if tag = "tweakscript" then
+    else if tag = "storedl" then
+        ex = req.extra
+        app = invalid
+        slot = ""
+        id = ""
+        name = ""
+        tmp = ""
+        if ex <> invalid then
+            app = ex.app
+            slot = getStr(ex, "slot")
+            id = getStr(ex, "id")
+            name = getStr(ex, "name")
+            tmp = getStr(ex, "filePath")
+        end if
         if res.ok then
-            ex = req.extra
-            if ex <> invalid then
-                b64 = b64Encode(res.body)
-                form = "id=" + urlEncode(getStr(ex, "id")) + "&kind=" + urlEncode(getStr(ex, "kind")) + "&script=" + urlEncode(b64)
-                showToast(T("toast_tw_run") + getStr(ex, "name") + "…")
-                queueReq(m.manager + "/api/tweaks/run", "POST", form, "tweakrun", {
-                    id: getStr(ex, "id"),
-                    kind: getStr(ex, "kind"),
-                    name: getStr(ex, "name")
-                })
-            end if
+            print "MIRAGEM: store pkg downloaded id="; id; " status="; res.status
+            m.storeOpMsg = T("store_msg_uploading") + " " + name
+            showToast(m.storeOpMsg)
+            queueReq(m.manager + "/api/store/package/" + urlEncode(id), "POST", "", "storeupload", {
+                op: "postfile", filePath: tmp, contentType: "text/plain", timeout: 120,
+                app: app, slot: slot, id: id, name: name, filePath: tmp
+            })
         else
-            body = T("run_fail") + Chr(10) + req.url + Chr(10) + res.error
-            if res.body <> "" then body = body + Chr(10) + clip(res.body, 800)
-            showModal(T("run_fail"), body, T("modal_hint"))
+            perr = res.error
+            print "MIRAGEM: store pkg download fail id="; id; " err="; perr
+            m.storeOpPkgErr = perr
+            m.storeOpMsg = T("store_msg_fallback") + " " + name
+            showToast(m.storeOpMsg)
+            queueStoreInstallApi(app, slot)
         end if
 
-    else if tag = "tweakrun" then
-        ok = false
-        out = ""
+    else if tag = "storeupload" then
+        ex = req.extra
+        app = invalid
+        slot = ""
+        id = ""
+        name = ""
+        tmp = ""
+        if ex <> invalid then
+            app = ex.app
+            slot = getStr(ex, "slot")
+            id = getStr(ex, "id")
+            name = getStr(ex, "name")
+            tmp = getStr(ex, "filePath")
+        end if
+        cleanupStoreTemp(tmp)
+        upOk = false
+        upErr = ""
         if res.ok then
             j = parseJson(res.body)
-            if j <> invalid then
-                ok = jsonFlag(j, "ok")
-                out = getStr(j, "output")
-                if out = "" then out = getStr(j, "msg")
+            if j <> invalid and j.DoesExist("ok") and jsonFlag(j, "ok") then
+                upOk = true
+                print "MIRAGEM: store pkg uploaded id="; id; " bytes="; getInt(j, "bytes")
+            else if j <> invalid then
+                upErr = firstStr(j, ["msg", "error"])
+                if upErr = "" then upErr = clip(res.body, 300)
+            else
+                upErr = "JSON invalido"
             end if
         else
-            out = res.error
-            if res.body <> "" then out = out + Chr(10) + clip(res.body, 1200)
+            upErr = res.error
+            if res.body <> "" then upErr = upErr + " " + clip(res.body, 300)
         end if
-        if ok then
-            if out = "" then out = "(sem saída)"
-            showModal(T("run_ok"), tailText(out, 3600), T("modal_hint"))
+        if upOk then
+            m.storeOpPkgErr = ""
+            queueStoreInstallApi(app, slot)
         else
-            if out = "" then out = "(sem detalhes)"
-            showModal(T("run_fail"), tailText(out, 3600), T("modal_hint"))
+            print "MIRAGEM: store pkg upload fail id="; id; " err="; upErr
+            m.storeOpPkgErr = "upload " + upErr
+            m.storeOpMsg = T("store_msg_fallback") + " " + name
+            showToast(m.storeOpMsg)
+            queueStoreInstallApi(app, slot)
         end if
-        m.twStatusLoaded = false
-        queueReq(m.manager + "/api/tweaks/status", "GET", "", "twstatus", invalid)
-        m.sysLoaded = false
-        queueReq(m.manager + "/api/sysinfo", "GET", "", "sysinfo", invalid)
+
+    else if tag = "storeinstall" then
+        finishStoreAction("install", res, req.extra)
+
+    else if tag = "storeremove" then
+        finishStoreAction("remove", res, req.extra)
 
     else if tag = "remote" then
         act = ""
@@ -863,24 +1243,156 @@ sub processResponse(req as Object, res as Object)
     refreshView()
 end sub
 
-' ---------------------------------------------------------------- loaders
+' ---------------------------------------------------------------- loaders / loja
 
-sub queueFallbackRepo()
-    if m.storeOnline then return
-    if m.twRepoIndex <> invalid then return
-    if m.twFallbackTried then return
-    if m.twRepos = invalid then return
-    m.twFallbackTried = true
-    storeIdx = trimSlash(m.storeUrl) + "/index.json"
-    for each r in m.twRepos
-        if m.twRepoIndex = invalid and jsonFlag(r, "enabled") then
-            u = getStr(r, "url")
-            if u <> "" and u <> storeIdx then
-                print "MIRAGEM: loja direta falhou; tentando repo "; u
-                queueReq(u, "GET", "", "repoindex", { base: dirOf(u) })
+function subst(s as String, token as String, val as String) as String
+    r = s
+    p = Instr(1, r, token)
+    guard = 0
+    while p > 0 and guard < 16
+        guard = guard + 1
+        r = Left(r, p - 1) + val + Mid(r, p + Len(token))
+        p = Instr(p + Len(val), r, token)
+    end while
+    return r
+end function
+
+function decodeUnicode(s as String) as String
+    if s = invalid or s = "" then return ""
+    if Instr(1, s, "\u") = 0 then return s
+    out = ""
+    i = 1
+    n = Len(s)
+    while i <= n
+        if i + 5 <= n and Mid(s, i, 2) = "\u" then
+            code = hexToInt(Mid(s, i + 2, 4))
+            if code > 0 then
+                out = out + Chr(code)
+                i = i + 6
+            else
+                out = out + Mid(s, i, 1)
+                i = i + 1
+            end if
+        else
+            out = out + Mid(s, i, 1)
+            i = i + 1
+        end if
+    end while
+    return out
+end function
+
+sub resetCatalogState()
+    m.storeLoaded = false
+    m.storeOnline = false
+    m.storeError = ""
+    m.storeData = invalid
+    m.storeCatalog = []
+    m.catalogSeen = {}
+    m.storeMeta = invalid
+    m.storeRepos = []
+    m.repoFetched = {}
+    m.catalogLoading = false
+    m.catalogStarted = false
+    m.primaryStoreDone = false
+    m.localStoreData = invalid
+    m.localStoreReady = false
+    m.storeFallback = false
+end sub
+
+sub loadCatalog(force as Boolean)
+    if force then resetCatalogState()
+    if m.catalogStarted then return
+    m.catalogStarted = true
+    m.catalogLoading = true
+    base = dirOf(m.storeUrl)
+    m.repoFetched[m.storeUrl] = true
+    print "MIRAGEM: load store catalog "; m.storeUrl
+    queueReq(m.storeUrl, "GET", "", "store", {
+        base: base, repoUrl: m.storeUrl, repoName: "Miragem Apps", primary: true, timeout: 20
+    })
+    queueReq(m.manager + "/api/store/repos", "GET", "", "storerepos", invalid)
+    queueReq(m.manager + "/api/store", "GET", "", "storelocal", invalid)
+end sub
+
+function copyCatalogApp(src as Object, base as String, repoName as String, repoUrl as String) as Object
+    id = getStr(src, "id")
+    if not validId(id) then return invalid
+    o = {}
+    fields = ["name", "title", "subtitle", "description", "warning", "version", "kind", "package", "url", "md5", "target", "target_hint", "entry", "author"]
+    for each f in fields
+        o[f] = decodeUnicode(getStr(src, f))
+    end for
+    o["id"] = id
+    if o["name"] = "" then
+        if o["title"] <> "" then
+            o["name"] = o["title"]
+        else
+            o["name"] = id
+        end if
+    end if
+    o["size"] = getInt(src, "size")
+    o["experimental"] = jsonFlag(src, "experimental")
+    o["requires_root"] = jsonFlag(src, "requires_root")
+    o["_repoName"] = repoName
+    o["_repoUrl"] = repoUrl
+    o["_base"] = base
+    rel = o["url"]
+    if rel = "" and o["package"] <> "" then rel = "packages/" + o["package"]
+    o["_pkgUrl"] = absUrl(rel, base)
+    return o
+end function
+
+function ingestCatalog(j as Object, base as String, repoName as String, repoUrl as String, primary as Boolean) as Boolean
+    if j = invalid then return false
+    apps = invalid
+    if type(j) = "roArray" then
+        apps = j
+    else if type(j) = "roAssociativeArray" then
+        if not j.DoesExist("apps") then return false
+        apps = j.apps
+        if primary or m.storeMeta = invalid then
+            m.storeMeta = { name: decodeUnicode(getStr(j, "name")), description: decodeUnicode(getStr(j, "description")), updated: getStr(j, "updated") }
+        end if
+        m.storeData = j
+    else
+        return false
+    end if
+    if apps = invalid or type(apps) <> "roArray" then return false
+    added = 0
+    for each raw in apps
+        if type(raw) = "roAssociativeArray" then
+            app = copyCatalogApp(raw, base, repoName, repoUrl)
+            if app <> invalid then
+                aid = getStr(app, "id")
+                if not m.catalogSeen.DoesExist(aid) then
+                    m.catalogSeen[aid] = true
+                    m.storeCatalog.Push(app)
+                    added = added + 1
+                end if
             end if
         end if
     end for
+    print "MIRAGEM: catalog ingest repo="; repoUrl; " added="; added; " total="; m.storeCatalog.Count()
+    m.storeOnline = true
+    m.storeLoaded = true
+    if m.storeError <> "" and primary then m.storeError = ""
+    return true
+end function
+
+sub maybeApplyLocalFallback()
+    if m.storeCatalog.Count() > 0 then return
+    if not m.primaryStoreDone then return
+    if not m.localStoreReady then return
+    if m.localStoreData <> invalid then
+        if ingestCatalog(m.localStoreData, dirOf(m.storeUrl), "Miragem Apps (local)", m.storeUrl, false) then
+            m.storeFallback = true
+            print "MIRAGEM: store fallback local apps="; m.storeCatalog.Count()
+        end if
+    end if
+    if m.storeCatalog.Count() = 0 then
+        m.storeLoaded = true
+        if m.storeError = "" then m.storeError = "catalogo indisponivel"
+    end if
 end sub
 
 sub loadHome(force as Boolean)
@@ -892,47 +1404,46 @@ sub loadHome(force as Boolean)
         m.sysLoaded = true
         queueReq(m.manager + "/api/sysinfo", "GET", "", "sysinfo", invalid)
     end if
-    if force or not m.storeLoaded then
-        m.storeLoaded = true
-        m.twFallbackTried = false
-        queueReq(m.storeUrl + "/index.json", "GET", "", "store", invalid)
-    end if
+    loadCatalog(false)
     if force then showToast(T("toast_refresh"))
-end sub
-
-sub loadTweaks(force as Boolean)
-    if force then
-        m.twStatusLoaded = false
-        m.twReposLoaded = false
-        m.storeLoaded = false
-        m.twFallbackTried = false
-        m.twRepoIndex = invalid
-        showToast(T("toast_refresh"))
-    end if
-    if not m.twStatusLoaded then
-        m.twStatusLoaded = true
-        queueReq(m.manager + "/api/tweaks/status", "GET", "", "twstatus", invalid)
-    end if
-    if not m.twReposLoaded then
-        m.twReposLoaded = true
-        queueReq(m.manager + "/api/tweaks/repos", "GET", "", "twrepos", invalid)
-    end if
-    if not m.storeLoaded then
-        m.storeLoaded = true
-        queueReq(m.storeUrl + "/index.json", "GET", "", "store", invalid)
-    end if
 end sub
 
 sub loadStore(force as Boolean)
     if force then
-        m.storeLoaded = false
-        m.twFallbackTried = false
+        m.storeMode = "list"
+        m.slotApp = invalid
+        m.storeFeedback = ""
+        loadCatalog(true)
+        loadApps(true)
         showToast(T("toast_refresh"))
+        return
     end if
-    if not m.storeLoaded then
-        m.storeLoaded = true
-        queueReq(m.storeUrl + "/index.json", "GET", "", "store", invalid)
+    loadCatalog(false)
+    loadApps(false)
+end sub
+
+sub loadApps(force as Boolean)
+    if force then
+        m.appsLoaded = false
+        m.appsLoading = false
+        m.slotsLoaded = false
+        m.slotsLoading = false
+        m.appSlots = []
     end if
+    if m.appsLoading or m.appsLoaded then return
+    m.appsLoading = true
+    queueReq(m.manager + "/api/apps", "GET", "", "apps", { timeout: 70 })
+end sub
+
+sub loadSlots(force as Boolean)
+    if force then
+        m.slotsLoaded = false
+        m.slotsLoading = false
+    end if
+    if m.slotsLoading then return
+    if m.slotsLoaded and not force then return
+    m.slotsLoading = true
+    queueReq(m.manager + "/api/apps/slots", "GET", "", "slots", { timeout: 40 })
 end sub
 
 sub loadSystem(force as Boolean)
@@ -972,29 +1483,354 @@ sub sendRemote(action as String, key as String, appId as String, path as String)
     })
 end sub
 
-sub runTweak(tw as Object, kind as String, base as String)
-    if tw = invalid then return
-    demoT = T("run_fail")
-    if not m.statusOnline then
-        showModal(demoT, T("tw_offline") + Chr(10) + m.manager, T("modal_hint"))
+sub copyInstalledArray(arr as Object, into as Object)
+    for each it in arr
+        if type(it) = "String" then
+            if it <> "" then into[it] = { id: it }
+        else if type(it) = "roAssociativeArray" then
+            if not isFlagFalse(it, "installed") and not isFlagFalse(it, "enabled") then
+                iid = firstStr(it, ["id", "app_id", "app", "package", "name", "slot"])
+                if iid <> "" then
+                    info = {}
+                    keys = ["id", "app_id", "name", "title", "version", "kind", "slot", "source_slot", "runtime_id", "target", "plugin", "base", "package", "path", "md5", "installed", "enabled", "live", "hidden", "installed_at"]
+                    for each k in keys
+                        if it.DoesExist(k) then info[k] = it[k]
+                    end for
+                    info["id"] = iid
+                    into[iid] = info
+                end if
+            end if
+        end if
+    end for
+end sub
+
+sub copyInstalledMap(map as Object, into as Object)
+    for each id in map
+        v = map[id]
+        if v = false or v = invalid then
+            ' ignora
+        else if v = true or type(v) = "String" or type(v) = "Integer" or type(v) = "roString" then
+            into[id] = { id: id }
+        else if type(v) = "roAssociativeArray" then
+            if not isFlagFalse(v, "installed") and not isFlagFalse(v, "enabled") then
+                info = {}
+                keys = ["id", "app_id", "name", "title", "version", "kind", "slot", "source_slot", "runtime_id", "target", "plugin", "base", "package", "path", "md5", "installed", "enabled", "live", "hidden", "installed_at"]
+                for each k in keys
+                    if v.DoesExist(k) then info[k] = v[k]
+                end for
+                iid = firstStr(info, ["id", "app_id", "app"])
+                if iid = "" then iid = id
+                info["id"] = iid
+                into[id] = info
+            end if
+        end if
+    end for
+end sub
+
+sub parseInstalledFromStatus(status as Object)
+    m.installed = {}
+    if status = invalid or type(status) <> "roAssociativeArray" then return
+    keys = ["installed", "installed_apps", "custom", "custom_apps", "enabled", "apps"]
+    found = false
+    for each k in keys
+        if not found and status.DoesExist(k) then
+            v = status[k]
+            if type(v) = "roArray" then
+                copyInstalledArray(v, m.installed)
+                found = true
+            else if type(v) = "roAssociativeArray" then
+                copyInstalledMap(v, m.installed)
+                found = true
+            end if
+        end if
+    end for
+end sub
+
+sub collectSlot(it as Object, out as Object, seen as Object)
+    if it = invalid then return
+    if type(it) = "String" then
+        if validId(it) and not seen.DoesExist(it) then
+            seen[it] = true
+            out.Push({ value: it, title: it, label: it, kind: "", hidden: false, safe: false, recommended: false, ndk: false, protected: false, used_by: "" })
+        end if
         return
     end if
-    rel = ""
-    if kind = "install" then rel = getStr(tw, "install")
-    if kind = "restore" then rel = getStr(tw, "restore")
-    tid = getStr(tw, "id")
-    name = getStr(tw, "name")
-    if name = "" then name = tid
-    if rel = "" or tid = "" then
-        showModal(demoT, "tweak sem script " + kind + ": " + tid, T("modal_hint"))
-        return
-    end if
-    url = trimSlash(base) + "/" + rel
-    print "MIRAGEM: tweak "; tid; " "; kind; " script="; url
-    showToast(T("toast_tw_start") + " " + name)
-    queueReq(url, "GET", "", "tweakscript", {
-        tw: tw, kind: kind, base: base, id: tid, name: name
+    if type(it) <> "roAssociativeArray" then return
+    id = firstStr(it, ["id", "value", "slot", "plugin"])
+    if not validId(id) then return
+    if seen.DoesExist(id) then return
+    seen[id] = true
+    title = decodeUnicode(firstStr(it, ["name", "title", "label", "description"]))
+    if title = "" then title = id
+    out.Push({
+        value: id, title: title, label: title,
+        kind: getStr(it, "kind"),
+        hidden: jsonFlag(it, "hidden"),
+        safe: jsonFlag(it, "safe"),
+        recommended: jsonFlag(it, "recommended"),
+        ndk: jsonFlag(it, "ndk"),
+        protected: jsonFlag(it, "protected"),
+        used_by: firstStr(it, ["used_by"])
     })
+end sub
+
+sub collectSlots(x as Object, out as Object, seen as Object)
+    if x = invalid then return
+    t = type(x)
+    if t = "String" then
+        s = TrimStr(x)
+        if s = "" then return
+        if Left(s, 1) = "[" or Left(s, 1) = "{" then
+            j = parseJson(s)
+            if j <> invalid then collectSlots(j, out, seen)
+        end if
+        return
+    end if
+    if t = "roArray" then
+        for each it in x
+            if type(it) = "roAssociativeArray" and it.DoesExist("slots") then
+                collectSlots(it.slots, out, seen)
+            else
+                collectSlot(it, out, seen)
+            end if
+        end for
+        return
+    end if
+    if t = "roAssociativeArray" then
+        if x.DoesExist("slots") then
+            collectSlots(x.slots, out, seen)
+            return
+        end if
+        collectSlot(x, out, seen)
+    end if
+end sub
+
+function parseSlots(x as Object) as Object
+    out = []
+    seen = {}
+    collectSlots(x, out, seen)
+    return out
+end function
+
+function findCatalogApp(id as String) as Object
+    for each app in m.storeCatalog
+        if getStr(app, "id") = id then return app
+    end for
+    return invalid
+end function
+
+function resolveStoreApp(id as String) as Object
+    app = findCatalogApp(id)
+    if app <> invalid then return app
+    if m.installed.DoesExist(id) then
+        inf = m.installed[id]
+        nm = decodeUnicode(firstStr(inf, ["name", "title"]))
+        if nm = "" then nm = id
+        return {
+            id: id, name: nm, title: nm,
+            subtitle: "", description: "", warning: "", version: getStr(inf, "version"),
+            kind: getStr(inf, "kind"), package: getStr(inf, "package"), url: "",
+            size: 0, md5: getStr(inf, "md5"), target: "", target_hint: "", entry: "", author: "",
+            experimental: false, requires_root: false,
+            _repoName: "", _repoUrl: "", _base: "", _pkgUrl: ""
+        }
+    end if
+    return invalid
+end function
+
+sub cleanupStoreTemp(path as String)
+    if path = invalid or path = "" then return
+    fs = CreateObject("roFileSystem")
+    if fs <> invalid then
+        fs.Delete(path)
+    end if
+end sub
+
+sub queueStoreInstallApi(app as Object, slot as String)
+    if app = invalid then return
+    id = getStr(app, "id")
+    name = getStr(app, "name")
+    if name = "" then name = id
+    url = m.manager + "/api/apps/install/" + urlEncode(id)
+    body = ""
+    if slot <> "" then
+        url = url + "?slot=" + urlEncode(slot)
+        body = "slot=" + urlEncode(slot)
+    end if
+    m.storeOpMsg = T("store_msg_installing") + " " + name
+    showToast(m.storeOpMsg)
+    print "MIRAGEM: store install api id="; id; " slot='"; slot; "' url="; url
+    queueReq(url, "POST", body, "storeinstall", { timeout: 210, app: app, slot: slot, id: id, name: name })
+end sub
+
+sub startStoreInstall(app as Object, slot as String)
+    if m.storeBusy then return
+    if app = invalid then return
+    id = getStr(app, "id")
+    if not validId(id) then
+        showModal(T("store_fail_title"), "id invalido", T("modal_hint"))
+        return
+    end if
+    if slot <> "" and not validId(slot) then
+        showModal(T("store_fail_title"), "slot invalido", T("modal_hint"))
+        return
+    end if
+    if not m.statusOnline then
+        showModal(T("store_fail_title"), T("store_manager_required") + Chr(10) + m.manager, T("modal_hint"))
+        return
+    end if
+    name = getStr(app, "name")
+    if name = "" then name = id
+    m.storeBusy = true
+    m.storeOp = "install"
+    m.storeOpId = id
+    m.storeOpName = name
+    m.storeOpSlot = slot
+    m.storeOpPkgErr = ""
+    m.storeFeedback = ""
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.zone = "content"
+    m.sel = 0
+    m.scroll = 0
+    pkgUrl = getStr(app, "_pkgUrl")
+    print "MIRAGEM: store install start id="; id; " slot='"; slot; "' pkg="; pkgUrl
+    if startsHttp(pkgUrl) then
+        tmp = "tmp:/miragem_store_" + id + ".zip"
+        m.storeOpMsg = T("store_msg_download") + " " + name
+        showToast(m.storeOpMsg)
+        queueReq(pkgUrl, "GET", "", "storedl", {
+            op: "getfile", filePath: tmp, timeout: 120,
+            app: app, slot: slot, id: id, name: name, filePath: tmp
+        })
+    else
+        m.storeOpMsg = T("store_msg_installing") + " " + name
+        showToast(m.storeOpMsg)
+        queueStoreInstallApi(app, slot)
+    end if
+    refreshView()
+    updateFocusVisual()
+end sub
+
+sub startStoreRemove(app as Object)
+    if m.storeBusy then return
+    if app = invalid then return
+    id = getStr(app, "id")
+    if not validId(id) then
+        showModal(T("store_fail_title"), "id invalido", T("modal_hint"))
+        return
+    end if
+    if not m.statusOnline then
+        showModal(T("store_fail_title"), T("store_manager_required") + Chr(10) + m.manager, T("modal_hint"))
+        return
+    end if
+    name = getStr(app, "name")
+    if name = "" then name = id
+    m.storeBusy = true
+    m.storeOp = "remove"
+    m.storeOpId = id
+    m.storeOpName = name
+    m.storeOpSlot = ""
+    m.storeOpPkgErr = ""
+    m.storeFeedback = ""
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.zone = "content"
+    m.sel = 0
+    m.scroll = 0
+    m.storeOpMsg = T("store_msg_removing") + " " + name
+    showToast(m.storeOpMsg)
+    print "MIRAGEM: store remove start id="; id
+    queueReq(m.manager + "/api/apps/remove/" + urlEncode(id), "POST", "", "storeremove", {
+        timeout: 210, app: app, id: id, name: name
+    })
+    refreshView()
+    updateFocusVisual()
+end sub
+
+sub finishStoreAction(op as String, res as Object, ex)
+    id = ""
+    name = ""
+    if ex <> invalid then
+        id = getStr(ex, "id")
+        name = getStr(ex, "name")
+    end if
+    if name = "" then name = id
+    ok = false
+    msg = ""
+    raw = ""
+    already = false
+    slotOut = ""
+    if res.ok then
+        j = parseJson(res.body)
+        if j <> invalid then
+            ok = jsonFlag(j, "ok")
+            out = getStr(j, "output")
+            if out <> "" then
+                raw = out
+                inner = parseJson(out)
+                if inner <> invalid then
+                    if inner.DoesExist("ok") and not jsonFlag(inner, "ok") then ok = false
+                    em = firstStr(inner, ["error", "msg"])
+                    if em <> "" then msg = em
+                    if jsonFlag(inner, "already") then already = true
+                    so = firstStr(inner, ["slot"])
+                    if so <> "" then slotOut = so
+                end if
+            end if
+            if not ok and msg = "" then msg = firstStr(j, ["msg", "error"])
+            if not ok and msg = "" then msg = raw
+            if ok and getStr(j, "slot") <> "" then slotOut = getStr(j, "slot")
+        else
+            ok = false
+            msg = "JSON invalido"
+            raw = clip(res.body, 1200)
+        end if
+    else
+        msg = res.error
+        if res.body <> "" then msg = msg + Chr(10) + clip(res.body, 1000)
+    end if
+    pkgErr = m.storeOpPkgErr
+    m.storeBusy = false
+    m.storeOpMsg = ""
+    m.storeOpPkgErr = ""
+    if ok then
+        line = ""
+        if op = "install" then
+            line = T("store_feedback_installed") + " " + name
+        else
+            line = T("store_feedback_removed") + " " + name
+        end if
+        if slotOut <> "" then line = line + " (" + slotOut + ")"
+        if already then line = line + " · " + T("store_already")
+        m.storeFeedback = line
+        showToast(clip(line, 120))
+        print "MIRAGEM: store "; op; " ok id="; id; " slot="; slotOut
+    else
+        if pkgErr <> "" then
+            localMsg = msg
+            msg = subst(T("store_pkg_both_failed"), "{pkg}", pkgErr)
+            msg = subst(msg, "{local}", localMsg)
+        end if
+        m.storeFeedback = T("store_feedback_fail") + " " + name + ": " + clip(msg, 140)
+        print "MIRAGEM: store "; op; " fail id="; id; " err="; msg; " raw="; clip(raw, 600)
+        body = msg
+        if raw <> "" then body = body + Chr(10) + Chr(10) + clip(raw, 1800)
+        if body = "" and res.body <> "" then body = clip(res.body, 2000)
+        showModal(T("store_fail_title"), clip(body, 2400), T("modal_hint"))
+    end if
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.zone = "content"
+    m.sel = 0
+    m.scroll = 0
+    m.appsLoaded = false
+    m.appsLoading = false
+    m.slotsLoaded = false
+    m.slotsLoading = false
+    loadApps(false)
+    refreshView()
+    updateFocusVisual()
 end sub
 
 ' ---------------------------------------------------------------- chrome
@@ -1090,20 +1926,20 @@ sub showView(view as String)
     m.view = view
     if view = "home" then
         loadHome(false)
-    else if view = "tweaks" then
-        loadTweaks(false)
     else if view = "system" then
         loadSystem(false)
     else if view = "logs" then
         loadLogs(false)
     else if view = "store" then
+        m.storeMode = "list"
+        m.slotApp = invalid
         loadStore(false)
     end if
     refreshView()
 end sub
 
 function navIndexForView(view as String) as Integer
-    if view = "logs" then return 2
+    if view = "logs" then return 1
     for i = 0 to m.nav.Count() - 1
         if m.nav[i] = view then return i
     end for
@@ -1242,10 +2078,9 @@ sub renderHomeTiles()
         addTile(tg, 1, T("tile_superroot"), "—", hostOf(m.manager), "0x9A8FA3FF")
     end if
 
-    if m.storeOnline and m.storeData <> invalid then
-        cnt = 0
-        if m.storeData.tweaks <> invalid then cnt = m.storeData.tweaks.Count()
-        addTile(tg, 3, T("tile_store"), T("online"), Str(cnt).Trim() + " tweaks · " + hostOf(m.storeUrl), "0x2F7D5BFF")
+    if m.storeOnline then
+        cnt = m.storeCatalog.Count()
+        addTile(tg, 3, T("tile_store"), T("online"), Str(cnt).Trim() + " apps · " + hostOf(m.storeUrl), "0x2F7D5BFF")
     else
         addTile(tg, 3, T("tile_store"), T("offline"), hostOf(m.storeUrl), "0xA3505FFF")
     end if
@@ -1273,8 +2108,6 @@ sub renderCurrentView()
     m.top.findNode("instLogBg").visible = false
     if m.view = "home" then
         renderHome()
-    else if m.view = "tweaks" then
-        renderTweaks()
     else if m.view = "system" then
         renderSystem()
     else if m.view = "logs" then
@@ -1294,9 +2127,8 @@ sub setViewHeader(eyebrow as String, title as String, subText as String)
     m.top.findNode("viewSub").text = subText
 end sub
 
-function storeTweakCount() as Integer
-    if m.storeData <> invalid and m.storeData.tweaks <> invalid then return m.storeData.tweaks.Count()
-    return 0
+function storeAppCount() as Integer
+    return m.storeCatalog.Count()
 end function
 
 function installedCount() as Integer
@@ -1320,156 +2152,270 @@ sub renderHome()
         m.rows.Push(mkRow(T("home_refresh"), hostOf(m.manager) + " · " + T("offline"), T("refresh"), "home_refresh", invalid, "0xA3505FFF"))
         m.rows.Push(mkRow(T("manager_offline"), T("manager_offline_sub"), "", "", invalid, "0xA3505FFF"))
     end if
-    m.rows.Push(mkRow(T("home_tweaks"), Str(storeTweakCount()).Trim() + " tweaks na loja · " + Str(installedCount()).Trim() + " instalados", T("open"), "goto_tweaks", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("home_system"), hostOf(m.manager) + " · /api/sysinfo · /api/diag · /api/logs", T("open"), "goto_system", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("home_control"), "ECP via /api/remote · active-app · launch", T("open"), "goto_control", invalid, "0x4B3A55FF"))
-    m.rows.Push(mkRow(T("home_store"), hostOf(m.storeUrl) + " · index.json", T("open"), "goto_store", invalid, "0x4B3A55FF"))
+    m.rows.Push(mkRow(T("home_store"), Str(storeAppCount()).Trim() + " apps · " + hostOf(m.storeUrl), T("open"), "goto_store", invalid, "0x4B3A55FF"))
 
     renderHomeTiles()
     renderRows(m.maxRowsHome)
     m.top.findNode("footer").text = "Miragem " + m.appVersion + " · manager " + hostOf(m.manager) + " · loja " + hostOf(m.storeUrl) + " · TV IP " + m.tvIp
 end sub
 
-sub renderTweaks()
-    setViewHeader(T("eyebrow"), T("tweaks_title"), T("tweaks_sub"))
-    m.top.findNode("tiles").visible = false
-    m.top.findNode("rows").translation = [416, 312]
-    m.rows = []
+function appendBit(cur as String, bit as String) as String
+    if bit = "" then return cur
+    if cur = "" then return bit
+    return cur + " · " + bit
+end function
 
-    mgrTxt = "manager " + T("online")
-    if not m.statusOnline then mgrTxt = "manager " + T("offline")
-    m.rows.Push(mkRow(T("tw_refresh"), hostOf(m.storeUrl) + " · " + mgrTxt, T("refresh"), "tw_refresh", invalid, "0x4B3A55FF"))
-    if not m.statusOnline then
-        m.rows.Push(mkRow(T("manager_offline"), T("tw_offline"), "", "", invalid, "0xA3505FFF"))
-    end if
+function slotKindText(kind as String) as String
+    if kind = "theme" then return T("store_slot_kind_theme")
+    if kind = "screensaver" then return T("store_slot_kind_screensaver")
+    if kind = "app" then return T("store_slot_kind_app")
+    if kind = "ndk" then return T("store_slot_kind_ndk")
+    if kind = "plugin" then return T("store_slot_kind_other")
+    if kind = "" then return ""
+    return kind
+end function
 
-    idx = invalid
-    base = ""
-    if m.storeData <> invalid then
-        idx = m.storeData
-        base = m.storeBase
-    else if m.twRepoIndex <> invalid then
-        idx = m.twRepoIndex
-        base = m.repoBase
-    end if
+function slotBadgesText(s as Object) as String
+    out = ""
+    k = slotKindText(getStr(s, "kind"))
+    if k <> "" then out = appendBit(out, k)
+    if jsonFlag(s, "ndk") and k <> T("store_slot_kind_ndk") then out = appendBit(out, T("store_slot_kind_ndk"))
+    if jsonFlag(s, "recommended") then out = appendBit(out, T("store_slot_recommended"))
+    if jsonFlag(s, "safe") then out = appendBit(out, T("store_slot_safe"))
+    if jsonFlag(s, "hidden") then out = appendBit(out, T("store_slot_hidden"))
+    if jsonFlag(s, "protected") then out = appendBit(out, T("store_slot_protected"))
+    ub = getStr(s, "used_by")
+    if ub <> "" then out = appendBit(out, T("store_slot_used_by") + " " + ub)
+    return out
+end function
 
-    if idx = invalid then
-        if m.storeLoaded then
-            m.rows.Push(mkRow(T("tw_store_fail"), hostOf(m.storeUrl) + " · " + m.storeError, T("retry"), "tw_refresh", invalid, "0xA3505FFF"))
-        else
-            m.rows.Push(mkRow(T("loading"), hostOf(m.storeUrl), "", "", invalid, "0x4B3A55FF"))
+sub kvPush(lines as Object, k as String, v as String)
+    if v = invalid or v = "" then return
+    lines.Push(k + ": " + v)
+end sub
+
+function buildStoreDetailBody(app as Object) as String
+    lines = []
+    id = getStr(app, "id")
+    subtitle = clip(getStr(app, "subtitle"), 90)
+    if subtitle <> "" then lines.Push(subtitle)
+    desc = clip(getStr(app, "description"), 130)
+    if desc <> "" then lines.Push(desc)
+    warn = clip(getStr(app, "warning"), 150)
+    if warn <> "" then lines.Push("[" + T("store_warning") + "] " + warn)
+    hint = clip(getStr(app, "target_hint"), 95)
+    if hint <> "" then lines.Push("[" + T("store_target_hint") + "] " + hint)
+    installed = m.installed.DoesExist(id)
+    status = T("store_status_available")
+    slotTxt = ""
+    if installed then
+        status = T("store_status_installed")
+        inf = m.installed[id]
+        sl = firstStr(inf, ["slot"])
+        rt = firstStr(inf, ["runtime_id"])
+        if sl <> "" then
+            slotTxt = sl
+            status = status + " · slot=" + sl
         end if
-    else
-        addCatalogRows(idx, base)
+        if rt <> "" then status = status + " · runtime=" + rt
     end if
+    kvPush(lines, T("store_label_id"), id)
+    kvPush(lines, T("store_label_version"), getStr(app, "version"))
+    kvPush(lines, T("store_label_kind"), slotKindText(getStr(app, "kind")))
+    kvPush(lines, T("store_label_author"), getStr(app, "author"))
+    pkg = getStr(app, "_pkgUrl")
+    if pkg = "" then pkg = getStr(app, "package")
+    if pkg = "" then pkg = getStr(app, "url")
+    kvPush(lines, T("store_label_package"), clip(pkg, 105))
+    sz = fmtSize(getInt(app, "size"))
+    kvPush(lines, T("store_label_size"), sz)
+    kvPush(lines, T("store_label_md5"), getStr(app, "md5"))
+    rn = getStr(app, "_repoName")
+    if rn <> "" then kvPush(lines, T("store_label_repo"), clip(rn, 60))
+    if jsonFlag(app, "requires_root") then kvPush(lines, T("store_label_requires_root"), T("store_yes"))
+    kvPush(lines, T("store_label_status"), status)
+    if slotTxt <> "" then kvPush(lines, T("store_label_slot"), slotTxt)
+    out = ""
+    for each line in lines
+        if out <> "" then out = out + Chr(10)
+        out = out + line
+    end for
+    return out
+end function
 
-    renderRows(m.maxRows)
-    st = "tweaks: " + Str(storeTweakCount()).Trim() + " · instalados: " + Str(installedCount()).Trim()
-    st = st + " · engine: "
-    if m.twEngine then
-        st = st + "sim"
+sub showStoreDetail(app as Object)
+    if app = invalid then return
+    id = getStr(app, "id")
+    title = getStr(app, "name")
+    if title = "" then title = id
+    body = buildStoreDetailBody(app)
+    if m.installed.DoesExist(id) then
+        showActionModal(title, clip(body, 2200), T("store_detail_hint_remove"), "remove", app)
     else
-        st = st + "nao"
+        showActionModal(title, clip(body, 2200), T("store_detail_hint_install"), "install", app)
     end if
-    st = st + " · youtube: " + Str(m.twYoutube).Trim()
-    m.top.findNode("footer").text = st
+end sub
+
+sub openSlotPicker(app as Object)
+    if m.storeBusy then return
+    if app = invalid then return
+    m.slotApp = app
+    m.storeMode = "slots"
+    m.zone = "content"
+    m.sel = 0
+    m.scroll = 0
+    if not m.slotsLoaded and not m.slotsLoading then loadSlots(false)
+    refreshView()
+    updateFocusVisual()
+end sub
+
+sub addStoreAppRow(app as Object)
+    if app = invalid then return
+    id = getStr(app, "id")
+    if id = "" then return
+    isInst = m.installed.DoesExist(id)
+    name = getStr(app, "name")
+    if name = "" then name = id
+    ver = getStr(app, "version")
+    title = name
+    if ver <> "" then title = title + "  v" + ver
+    if jsonFlag(app, "experimental") then title = title + "  [" + T("experimental") + "]"
+    if isInst then title = title + "  · " + T("store_installed_tag")
+    subtitle = getStr(app, "subtitle")
+    if subtitle = "" then subtitle = getStr(app, "description")
+    bits = ""
+    kindTxt = slotKindText(getStr(app, "kind"))
+    if kindTxt <> "" then bits = appendBit(bits, kindTxt)
+    tgt = getStr(app, "target")
+    if tgt <> "" and tgt <> "auto" then bits = appendBit(bits, "target=" + tgt)
+    if isInst then
+        inf = m.installed[id]
+        sl = firstStr(inf, ["slot"])
+        if sl <> "" then bits = appendBit(bits, "slot=" + sl)
+    end if
+    subText = subtitle
+    if bits <> "" then
+        if subText <> "" then subText = bits + " · " + subText else subText = bits
+    end if
+    act = T("install")
+    if isInst then act = T("remove")
+    col = "0x4B3A55FF"
+    if isInst then
+        col = "0x2F7D5BFF"
+    else if jsonFlag(app, "experimental") then
+        col = "0xA3505FFF"
+    end if
+    m.rows.Push(mkRow(title, clip(subText, 150), act, "store_detail", app, col))
 end sub
 
 sub renderStore()
+    if m.storeMode = "slots" then
+        renderStoreSlots()
+        return
+    end if
     setViewHeader(T("eyebrow"), T("store_title"), T("store_sub"))
     m.top.findNode("tiles").visible = false
     m.top.findNode("rows").translation = [416, 312]
     m.rows = []
-    m.rows.Push(mkRow(T("store_refresh"), hostOf(m.storeUrl), T("refresh"), "store_refresh", invalid, "0x4B3A55FF"))
+    mgrTxt = "manager " + T("online")
+    if not m.statusOnline then mgrTxt = "manager " + T("offline")
+    m.rows.Push(mkRow(T("store_refresh"), hostOf(m.storeUrl) + " · " + mgrTxt, T("refresh"), "store_refresh", invalid, "0x4B3A55FF"))
     if not m.statusOnline then
-        m.rows.Push(mkRow(T("manager_offline"), T("tw_offline"), "", "", invalid, "0xA3505FFF"))
+        m.rows.Push(mkRow(T("manager_offline"), T("store_manager_required"), "", "", invalid, "0xA3505FFF"))
     end if
-    if m.storeData = invalid then
-        if m.storeLoaded then
-            m.rows.Push(mkRow(T("tw_store_fail"), hostOf(m.storeUrl) + " · " + m.storeError, T("retry"), "store_refresh", invalid, "0xA3505FFF"))
-        else
+    if m.storeBusy then
+        bsub = "id=" + m.storeOpId
+        if m.storeOpSlot <> "" then bsub = bsub + " · slot=" + m.storeOpSlot
+        m.rows.Push(mkRow(m.storeOpMsg, bsub, "", "", invalid, "0xB8860BFF"))
+    end if
+    if m.storeFeedback <> "" then
+        m.rows.Push(mkRow(T("store_ok_title"), clip(m.storeFeedback, 150), "", "", invalid, "0x2F7D5BFF"))
+    end if
+    if m.storeCatalog.Count() = 0 then
+        if not m.storeLoaded then
+            m.rows.Push(mkRow(T("loading"), hostOf(m.storeUrl), "", "", invalid, "0x4B3A55FF"))
             m.emptyText = T("loading")
+        else
+            m.rows.Push(mkRow(T("store_offline"), hostOf(m.storeUrl) + " · " + m.storeError, T("retry"), "store_refresh", invalid, "0xA3505FFF"))
         end if
     else
-        nm = getStr(m.storeData, "name")
-        desc = getStr(m.storeData, "description")
-        upd = getStr(m.storeData, "updated")
-        cnt = storeTweakCount()
-        m.rows.Push(mkRow(nm, hostOf(m.storeUrl) + " · " + clip(desc, 90) + " · " + Str(cnt).Trim() + " tweaks · " + upd, "", "", invalid, "0x2F7D5BFF"))
-        addCatalogRows(m.storeData, m.storeBase)
+        metaName = T("store_title")
+        metaDesc = ""
+        metaUpd = ""
+        if m.storeMeta <> invalid then
+            mn = getStr(m.storeMeta, "name")
+            if mn <> "" then metaName = mn
+            metaDesc = getStr(m.storeMeta, "description")
+            metaUpd = getStr(m.storeMeta, "updated")
+        end if
+        subText = hostOf(m.storeUrl) + " · " + Str(storeAppCount()).Trim() + " apps · " + Str(installedCount()).Trim() + " instalados"
+        if metaUpd <> "" then subText = subText + " · " + metaUpd
+        if m.storeFallback then subText = subText + " · fallback local"
+        m.rows.Push(mkRow(metaName, clip(subText, 150), "", "", invalid, "0x2F7D5BFF"))
+        for each app in m.storeCatalog
+            addStoreAppRow(app)
+        end for
+        for each iid in m.installed
+            if not m.catalogSeen.DoesExist(iid) then
+                app = resolveStoreApp(iid)
+                if app <> invalid then addStoreAppRow(app)
+            end if
+        end for
+    end if
+    if m.appError <> "" then
+        m.rows.Push(mkRow(T("store_fail_title"), clip(m.appError, 140), T("retry"), "store_refresh", invalid, "0xA3505FFF"))
     end if
     renderRows(m.maxRows)
-    m.top.findNode("footer").text = "Loja: " + m.storeUrl + " · " + Str(storeTweakCount()).Trim() + " tweaks"
+    m.top.findNode("footer").text = "Loja: " + hostOf(m.storeUrl) + " · " + Str(storeAppCount()).Trim() + " apps · " + Str(installedCount()).Trim() + " instalados"
 end sub
 
-sub addCatalogRows(idx as Object, base as String)
-    if idx = invalid then return
-    twks = idx.tweaks
-    if twks = invalid then return
-    cats = idx.categories
-    catNames = {}
-    if cats <> invalid then
-        for each c in cats
-            cid = getStr(c, "id")
-            cname = getStr(c, "name")
-            if cname = "" then cname = cid
-            if cid <> "" then catNames[cid] = cname
-        end for
+sub renderStoreSlots()
+    app = m.slotApp
+    if app = invalid then
+        m.storeMode = "list"
+        renderStore()
+        return
     end if
-    used = {}
-    if cats <> invalid then
-        for each c in cats
-            cid = getStr(c, "id")
-            cname = getStr(c, "name")
-            if cname = "" then cname = cid
-            for each tw in twks
-                tid = getStr(tw, "id")
-                if tid <> "" and not used.DoesExist(tid) and getStr(tw, "category") = cid then
-                    addCatalogRow(tw, cname, base)
-                    used[tid] = true
-                end if
-            end for
-        end for
+    name = getStr(app, "name")
+    if name = "" then name = getStr(app, "id")
+    setViewHeader(T("eyebrow"), T("store_slot_title") + " · " + name, T("store_slot_sub"))
+    m.top.findNode("tiles").visible = false
+    m.top.findNode("rows").translation = [416, 312]
+    m.rows = []
+    if m.storeBusy then
+        m.rows.Push(mkRow(m.storeOpMsg, m.storeOpId, "", "", invalid, "0xB8860BFF"))
     end if
-    for each tw in twks
-        tid = getStr(tw, "id")
-        if tid <> "" and not used.DoesExist(tid) then
-            cid = getStr(tw, "category")
-            cname = cid
-            if catNames.DoesExist(cid) then cname = catNames[cid]
-            addCatalogRow(tw, cname, base)
-            used[tid] = true
+    m.rows.Push(mkRow(T("store_slot_auto"), T("store_slot_auto_desc"), T("install"), "store_install_slot", { app: app, slot: "" }, "0x2F7D5BFF"))
+    count = 0
+    for each sl in m.appSlots
+        val = getStr(sl, "value")
+        skip = false
+        if jsonFlag(sl, "protected") then skip = true
+        if getStr(sl, "used_by") <> "" then skip = true
+        if val = "dev" then skip = true
+        if not skip then
+            title = getStr(sl, "title")
+            if title = "" then title = val
+            badges = slotBadgesText(sl)
+            ssub = "slot " + val
+            if badges <> "" then ssub = badges + " · " + ssub
+            col = "0x4B3A55FF"
+            if jsonFlag(sl, "recommended") then col = "0x2F7D5BFF"
+            m.rows.Push(mkRow(title, clip(ssub, 150), T("use"), "store_install_slot", { app: app, slot: val }, col))
+            count = count + 1
         end if
     end for
-end sub
-
-sub addCatalogRow(tw as Object, catName as String, base as String)
-    tid = getStr(tw, "id")
-    name = getStr(tw, "name")
-    if name = "" then name = tid
-    ver = getStr(tw, "version")
-    desc = getStr(tw, "description")
-    typ = getStr(tw, "type")
-    if typ = "" then typ = "script"
-    exp = jsonFlag(tw, "experimental")
-    isInst = false
-    if m.installed.DoesExist(tid) then isInst = true
-    kind = "install"
-    act = T("install")
-    col = "0x4B3A55FF"
-    if isInst then
-        kind = "restore"
-        act = T("restore")
-        col = "0x2F7D5BFF"
-    else if exp then
-        col = "0xA3505FFF"
+    if count = 0 then
+        if m.slotsLoading then
+            m.rows.Push(mkRow(T("store_slot_loading"), "/api/apps/slots", "", "", invalid, "0x4B3A55FF"))
+        else
+            m.rows.Push(mkRow(T("store_slot_empty"), "apps.sh list-slots", "", "", invalid, "0xA3505FFF"))
+        end if
     end if
-    title = name
-    if ver <> "" then title = title + "  v" + ver
-    if exp then title = title + "  [" + T("experimental") + "]"
-    subText = clip(catName + " · " + typ + " · " + desc, 150)
-    data = { tw: tw, kind: kind, base: base, id: tid, name: name }
-    m.rows.Push(mkRow(title, subText, act, "tw_run", data, col))
+    renderRows(m.maxRows)
+    m.top.findNode("footer").text = "Slot · POST /api/apps/install/" + getStr(app, "id") + "?slot=... · Back cancela"
 end sub
 
 sub renderSystem()
@@ -1509,7 +2455,7 @@ sub renderSystem()
         end if
         ub = "nao"
         if jsonFlag(si, "update_blocked") then ub = "sim"
-        m.rows.Push(mkRow(T("sys_info_net"), "DNS " + dnsTxt + " · update bloqueado: " + ub + " · tweaks instalados: " + Str(getInt(si, "tweaks_installed")).Trim(), "", "", invalid, "0x4B3A55FF"))
+        m.rows.Push(mkRow(T("sys_info_net"), "DNS " + dnsTxt + " · update bloqueado: " + ub, "", "", invalid, "0x4B3A55FF"))
     end if
 
     m.rows.Push(mkRow(T("sys_logs"), "/api/logs · miragemd · home-lite · dmesg", T("open"), "goto_logs", invalid, "0x4B3A55FF"))
@@ -1602,11 +2548,19 @@ sub renderSettings()
     m.rows = []
     m.rows.Push(mkRow(T("set_manager"), m.manager, T("edit"), "settings_edit_manager", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_store"), m.storeUrl, T("edit"), "settings_edit_store", invalid, "0x4B3A55FF"))
-    langAct = "PT → EN"
-    if m.lang = "en" then langAct = "EN → PT"
-    m.rows.Push(mkRow(T("set_lang"), "Português (PT) · English (EN)", langAct, "settings_lang", invalid, "0x4B3A55FF"))
+    langSub = ""
+    if m.langMode = "pt" then
+        langSub = T("lang_pt") + " · override manual (PT)"
+    else if m.langMode = "en" then
+        langSub = T("lang_en") + " · override manual (EN)"
+    else
+        loc = m.locale
+        if loc = "" then loc = detectLocale()
+        langSub = T("lang_auto") + " · " + T("lang_detected") + " " + loc + " → " + UCase(m.lang)
+    end if
+    m.rows.Push(mkRow(T("set_lang"), langSub, UCase(m.langMode), "settings_lang", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_launchid"), m.launchId, T("edit"), "remote_setid", invalid, "0x4B3A55FF"))
-    m.rows.Push(mkRow(T("set_test"), "GET /api/status · /api/sysinfo · /index.json", T("test"), "settings_test", invalid, "0x2F7D5BFF"))
+    m.rows.Push(mkRow(T("set_test"), "GET /api/status · /api/sysinfo · index.json (GitHub)", T("test"), "settings_test", invalid, "0x2F7D5BFF"))
     m.rows.Push(mkRow(T("set_reset"), m.defaultManager + " · " + m.defaultStore, T("reset"), "settings_reset", invalid, "0xA3505FFF"))
     m.rows.Push(mkRow(T("set_info"), "Miragem " + m.appVersion + " · SceneGraph · roRegistrySection(Miragem) + pkg:/config.json · store " + hostOf(m.storeUrl), "", "", invalid, "0x4B3A55FF"))
     renderRows(m.maxRows)
@@ -1619,35 +2573,41 @@ sub resetDefaults()
     m.manager = m.defaultManager
     m.storeUrl = m.defaultStore
     m.launchId = m.defaultLaunchId
-    m.storeBase = m.storeUrl
-    m.storeData = invalid
-    m.storeOnline = false
-    m.storeError = ""
-    m.twRepoIndex = invalid
-    m.twFallbackTried = false
+    m.langMode = m.defaultLang
+    resolveLang()
+    resetCatalogState()
     m.statusData = invalid
     m.statusOnline = false
     m.sysinfo = invalid
     m.diag = invalid
     m.logs = invalid
     m.installed = {}
+    m.appSlots = []
+    m.appsLoaded = false
+    m.appsLoading = false
+    m.slotsLoaded = false
+    m.slotsLoading = false
+    m.appError = ""
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.storeBusy = false
+    m.storeFeedback = ""
     m.statusLoaded = false
     m.sysLoaded = false
     m.diagLoaded = false
     m.logsLoaded = false
-    m.twStatusLoaded = false
-    m.twReposLoaded = false
-    m.storeLoaded = false
     saveConfig()
     showToast(T("toast_reset"))
     showView(m.view)
 end sub
 
 sub refreshCurrent()
+    if m.storeBusy then
+        showToast(m.storeOpMsg)
+        return
+    end if
     if m.view = "home" then
         loadHome(true)
-    else if m.view = "tweaks" then
-        loadTweaks(true)
     else if m.view = "system" then
         loadSystem(true)
     else if m.view = "logs" then
@@ -1687,8 +2647,6 @@ sub activateRow(index as Integer)
     end if
     if tag = "home_refresh" then
         loadHome(true)
-    else if tag = "goto_tweaks" then
-        gotoView("tweaks")
     else if tag = "goto_system" then
         gotoView("system")
     else if tag = "goto_control" then
@@ -1701,14 +2659,12 @@ sub activateRow(index as Integer)
         loadSystem(true)
     else if tag = "logs_refresh" then
         loadLogs(true)
-    else if tag = "tw_refresh" then
-        loadTweaks(true)
     else if tag = "store_refresh" then
-        loadStore(true)
-    else if tag = "tw_run" then
-        if d <> invalid then
-            runTweak(d.tw, d.kind, d.base)
-        end if
+        if not m.storeBusy then loadStore(true)
+    else if tag = "store_detail" then
+        if d <> invalid and not m.storeBusy then showStoreDetail(d)
+    else if tag = "store_install_slot" then
+        if d <> invalid then startStoreInstall(d.app, getStr(d, "slot"))
     else if tag = "log_view" then
         if d <> invalid then
             txt = getStr(d, "text")
@@ -1742,6 +2698,8 @@ end sub
 ' ---------------------------------------------------------------- modal / keyboard
 
 sub showModal(title as String, body as String, hint as String)
+    m.modalAction = ""
+    m.modalData = invalid
     m.top.findNode("modalTitle").text = title
     m.top.findNode("modalBody").text = body
     if hint = "" then hint = T("modal_hint")
@@ -1751,9 +2709,17 @@ sub showModal(title as String, body as String, hint as String)
     updateHints()
 end sub
 
+sub showActionModal(title as String, body as String, hint as String, action as String, data)
+    showModal(title, body, hint)
+    m.modalAction = action
+    m.modalData = data
+end sub
+
 sub closeModal()
     m.top.findNode("modal").visible = false
     m.modalOpen = false
+    m.modalAction = ""
+    m.modalData = invalid
     updateHints()
     updateFocusVisual()
 end sub
@@ -1847,16 +2813,18 @@ sub clearDataFlags()
     m.logs = invalid
     m.logsLoaded = false
     m.logsError = ""
-    m.storeData = invalid
-    m.storeOnline = false
-    m.storeLoaded = false
-    m.storeError = ""
-    m.twRepoIndex = invalid
-    m.twRepos = []
-    m.twReposLoaded = false
-    m.twStatusLoaded = false
+    resetCatalogState()
     m.installed = {}
-    m.twFallbackTried = false
+    m.appSlots = []
+    m.appsLoaded = false
+    m.appsLoading = false
+    m.slotsLoaded = false
+    m.slotsLoading = false
+    m.appError = ""
+    m.storeMode = "list"
+    m.slotApp = invalid
+    m.storeBusy = false
+    m.storeFeedback = ""
 end sub
 
 ' ---------------------------------------------------------------- instalador (ParseJSON UAF + Ginga)
@@ -3235,7 +4203,16 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     end if
 
     if m.modalOpen then
-        if key = "OK" or key = "back" then
+        if key = "OK" and m.modalAction <> "" then
+            act = m.modalAction
+            dat = m.modalData
+            closeModal()
+            if act = "install" then
+                openSlotPicker(dat)
+            else if act = "remove" then
+                startStoreRemove(dat)
+            end if
+        else if key = "OK" or key = "back" then
             closeModal()
         end if
         return true
@@ -3282,6 +4259,18 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
 
     if key = "replay" then
         refreshCurrent()
+        return true
+    end if
+
+    if key = "back" and m.view = "store" and m.storeMode = "slots" then
+        if not m.storeBusy then
+            m.storeMode = "list"
+            m.slotApp = invalid
+            m.sel = 0
+            m.scroll = 0
+            refreshView()
+            updateFocusVisual()
+        end if
         return true
     end if
 

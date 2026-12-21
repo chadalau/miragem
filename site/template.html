@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e7d2d8">
-<title>Miragem · para a sua TV</title>
+<title>Miragem · pacote USB (fluxo Ginga)</title>
 <style>
 @font-face{font-family:'Parisienne';font-style:normal;font-weight:400;font-display:swap;
   src:url(data:font/woff2;base64,__PARISIENNE__) format('woff2')}
@@ -56,6 +56,9 @@ button.primary{appearance:none;border:0;border-radius:999px;padding:15px 30px;fo
   box-shadow:0 14px 30px -16px rgba(60,40,70,.55)}
 button.primary:disabled{opacity:.5;cursor:default}
 .note{margin-top:14px;font-size:13px;color:var(--faint)}
+.note a{color:#7a3d4c}
+.altnote{margin:-18px 0 26px;padding:14px 18px;border-radius:16px;background:rgba(255,255,255,.45);border:1px solid var(--line);font-size:13.5px;color:var(--soft)}
+.altnote a{color:#7a3d4c}
 .result{display:none}
 .result.on{display:block}
 .dl{display:inline-block;margin:6px 0 14px;padding:14px 26px;border-radius:999px;text-decoration:none;
@@ -80,14 +83,16 @@ footer{margin-top:40px;font-size:12px;color:var(--faint);text-align:center}
     <div class="brand">miragem</div>
     <div style="display:flex;gap:12px;align-items:center">
       <span class="langs" id="langs"><button data-lang="pt">PT</button><button data-lang="en">EN</button><button data-lang="es">ES</button></span>
-      <div class="tag" data-i18n="tag">para a sua TV</div>
+      <div class="tag" data-i18n="tag">fluxo Ginga · USB</div>
     </div>
   </header>
 
   <section class="hero">
     <h1 data-i18n="hero_title">Miragem na sua TV.</h1>
-    <p data-i18n="hero_sub">A gente aproveita o app interativo que a sua TV já guarda no USB e coloca o Miragem do lado. Sem dev mode, sem trocar de canal.</p>
+    <p data-i18n="hero_sub">Fluxo Ginga preservado: a gente aproveita o app interativo que a sua TV já guarda no USB e coloca o Miragem do lado. Sem dev mode, sem trocar de canal.</p>
   </section>
+
+  <p class="altnote" data-i18n-html="alt_note">Este gerador monta o pacote USB do <b>fluxo Ginga</b> (TVs com Ginga/ISDB-Tb). Para TVs sem Ginga, use o app Roku <code>miragem-roku.zip</code> (ParseJSON UAF, dev sideload) ou o <b>Miragem Studio</b> (PC + celular): <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1" rel="noopener">release v1.0.1</a>.</p>
 
   <section class="steps">
     <div class="step"><div class="n" data-i18n="s1n">Passo 1</div><b data-i18n="s1t">Guarde um app na TV</b><span data-i18n-html="s1d">Na TV, com o USB conectado, use "Carregamento rápido" (ou a opção de armazenar app interativo) em um canal que tenha Ginga.</span></div>
@@ -152,9 +157,10 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
 
   var STR = {
     pt: {
-      tag:"para a sua TV",
+      tag:"fluxo Ginga · USB",
       hero_title:"Miragem na sua TV.",
-      hero_sub:"A gente aproveita o app interativo que a sua TV já guarda no USB e coloca o Miragem do lado. Sem dev mode, sem trocar de canal.",
+      hero_sub:"Fluxo Ginga preservado: a gente aproveita o app interativo que a sua TV já guarda no USB e coloca o Miragem do lado. Sem dev mode, sem trocar de canal.",
+      alt_note:"Este gerador monta o pacote USB do <b>fluxo Ginga</b> (TVs com Ginga/ISDB-Tb). Para TVs sem Ginga, use o app Roku <code>miragem-roku.zip</code> (ParseJSON UAF, dev sideload) ou o <b>Miragem Studio</b> (PC + celular): <a href=\"https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1\" rel=\"noopener\">release v1.0.1</a>.",
       s1n:"Passo 1", s1t:"Guarde um app na TV",
       s1d:"Na TV, com o USB conectado, use \"Carregamento rápido\" (ou a opção de armazenar app interativo) em um canal que tenha Ginga.",
       s2n:"Passo 2", s2t:"Traga o USB pro PC",
@@ -175,7 +181,7 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       q1s:"Não aparece \"Carregamento rápido\"?",
       q1a:"Na TV, o menu fica na entrada Antena TV / opções do canal.\nSe o seu controle tiver o botão de opções, procure por \"aplicativos interativos\"\nou \"carregamento rápido\". O app só aparece com o USB conectado.",
       q2s:"O instalador do Miragem precisa de quê?",
-      q2a:"Por enquanto o instalador usa o PC na mesma rede rodando os servidores do\nMiragem (as portas 47127/47140/47190/47192/47193). O gerenciador funciona\ndepois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.",
+      q2a:"Este fluxo (Ginga) usa o PC na mesma rede rodando os servidores do Miragem\n(as portas 47127/47140/47190/47192/47193). O gerenciador funciona depois que\no root sobe. Para TVs sem Ginga, o app Roku miragem-roku.zip (ParseJSON UAF)\nroda sozinho na TV depois do dev sideload pelo portal Digest (Miragem Studio).",
       footer:"Miragem · pesquisa no próprio aparelho · use só na sua TV",
       err_kind:"Esse arquivo não parece um MANIFEST de app interativo.",
       err_invalid:"Arquivo inválido.", err_build:"Falha ao gerar: ",
@@ -183,13 +189,14 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       ready:"Pronto pra gerar.",
       tree:"miragem-usb.zip\n├─ ginga/installed/\n│  ├─ {id1}/  (Miragem)\n│  └─ {id2}/  (Instalador do Miragem)\n├─ ferramentas/\n│  ├─ tvsh\n│  ├─ tvcmd.py\n│  └─ tvtransport.py\n└─ LEIA-ME.txt\n\nTamanho: {size} KB",
       rm_title:"MIRAGEM - pacote pro USB",
-      rm_steps:"1. Extraia o conteudo deste zip na raiz do USB (junto com a pasta \"ginga\" que ja existe).\n2. Voce vai ficar com:\n   ginga/installed/{id1}/   -> Miragem (gerenciador)\n   ginga/installed/{id2}/   -> Instalador do Miragem\n   ferramentas/tvsh         -> shell root da TV no PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> roda um comando na TV\n   ferramentas/tvtransport.py -> transporte SSH/SCP (fallback legado 2222/2323)\n3. Conecte o USB na TV e abra \"Carregamento rapido\" (ou aplicativos interativos).\n4. Abra o \"Instalador do Miragem\" e aperte OK em Instalar.\n5. Depois abra o \"Miragem\" para gerenciar root / shell / apps.\n\nAS PASTAS\n  ginga/       -> os apps do USB que a TV carrega (Miragem e Instalador).\n  ferramentas/ -> ferramentas de PC; nao vao pra TV. Copie pra um PC com Python 3 + OpenSSH.\n\nFERRAMENTAS DE PC (Python 3)\n  tvsh\n    Abre o shell root da TV (SSH/PTY porta 22; cai no legado 2222 se preciso).\n    Uso: ROKU_HOST=<IP da TV> ./tvsh\n    Da pra setar o IP pela variavel ROKU_HOST ou com -h <IP>. exit/Ctrl-D sai (Ctrl-] no legado).\n  tvcmd.py\n    Roda UM comando na TV e imprime a saida.\n    Uso: ROKU_HOST=<IP da TV> python3 tvcmd.py \"id\"\n  (o SSH/SCP/SFTP na TV e instalado pelo install_manager/bootstrap; veja docs/SSH.md)\n\nO instalador usa o PC na mesma rede com os servidores do Miragem.\nNada aqui e enviado pra internet: o pacote foi gerado no seu navegador.",
+      rm_steps:"1. Extraia o conteudo deste zip na raiz do USB (junto com a pasta \"ginga\" que ja existe).\n2. Voce vai ficar com:\n   ginga/installed/{id1}/   -> Miragem (gerenciador)\n   ginga/installed/{id2}/   -> Instalador do Miragem\n   ferramentas/tvsh         -> shell root da TV no PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> roda um comando na TV\n   ferramentas/tvtransport.py -> transporte SSH/SCP (fallback legado 2222/2323)\n3. Conecte o USB na TV e abra \"Carregamento rapido\" (ou aplicativos interativos).\n4. Abra o \"Instalador do Miragem\" e aperte OK em Instalar.\n5. Depois abra o \"Miragem\" para gerenciar root / shell / apps.\n\nAS PASTAS\n  ginga/       -> os apps do USB que a TV carrega (Miragem e Instalador).\n  ferramentas/ -> ferramentas de PC; nao vao pra TV. Copie pra um PC com Python 3 + OpenSSH.\n\nFERRAMENTAS DE PC (Python 3)\n  tvsh\n    Abre o shell root da TV (SSH/PTY porta 22; cai no legado 2222 se preciso).\n    Uso: ROKU_HOST=<IP da TV> ./tvsh\n    Da pra setar o IP pela variavel ROKU_HOST ou com -h <IP>. exit/Ctrl-D sai (Ctrl-] no legado).\n  tvcmd.py\n    Roda UM comando na TV e imprime a saida.\n    Uso: ROKU_HOST=<IP da TV> python3 tvcmd.py \"id\"\n  (o SSH/SCP/SFTP na TV e instalado pelo install_manager/bootstrap; veja docs/SSH.md)\n\nO instalador usa o PC na mesma rede com os servidores do Miragem (fluxo Ginga).\nPara TVs sem Ginga: use o Miragem Studio / miragem-roku.zip (ParseJSON UAF, dev sideload).\nNada aqui e enviado pra internet: o pacote foi gerado no seu navegador.",
       rm_name:"LEIA-ME.txt"
     },
     en: {
-      tag:"for your TV",
+      tag:"Ginga flow · USB",
       hero_title:"Miragem on your TV.",
-      hero_sub:"We take the interactive app your TV already stores on the USB and put Miragem next to it. No dev mode, no channel switching.",
+      hero_sub:"Preserved Ginga flow: we take the interactive app your TV already stores on the USB and put Miragem next to it. No dev mode, no channel switching.",
+      alt_note:"This generator builds the USB package for the <b>Ginga flow</b> (TVs with Ginga/ISDB-Tb). For TVs without Ginga, use the Roku app <code>miragem-roku.zip</code> (ParseJSON UAF, dev sideload) or <b>Miragem Studio</b> (PC + phone): <a href=\"https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1\" rel=\"noopener\">v1.0.1 release</a>.",
       s1n:"Step 1", s1t:"Store an app on the TV",
       s1d:"On the TV, with the USB connected, use \"Fast loading\" (or the store interactive app option) on a channel that has Ginga.",
       s2n:"Step 2", s2t:"Bring the USB to the PC",
@@ -210,7 +217,7 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       q1s:"Can't find \"Fast loading\"?",
       q1a:"On the TV, the menu is under the Antenna TV input / channel options.\nIf your remote has an options button, look for \"interactive apps\"\nor \"fast loading\". The app only shows with the USB connected.",
       q2s:"What does the Miragem installer need?",
-      q2a:"For now the installer uses the PC on the same network running the Miragem\nservers (ports 47127/47140/47190/47192/47193). The manager works\nafter root is up. The fully standalone version (no PC) is still research.",
+      q2a:"This flow (Ginga) uses the PC on the same network running the Miragem\nservers (ports 47127/47140/47190/47192/47193). The manager works after root\nis up. For TVs without Ginga, the miragem-roku.zip Roku app (ParseJSON UAF)\nruns on the TV by itself after dev sideload through the Digest portal (Miragem Studio).",
       footer:"Miragem · research on your own device · use it only on your TV",
       err_kind:"This file does not look like an interactive app MANIFEST.",
       err_invalid:"Invalid file.", err_build:"Failed to generate: ",
@@ -218,13 +225,14 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       ready:"Ready to generate.",
       tree:"miragem-usb.zip\n├─ ginga/installed/\n│  ├─ {id1}/  (Miragem)\n│  └─ {id2}/  (Miragem Installer)\n├─ ferramentas/\n│  ├─ tvsh\n│  ├─ tvcmd.py\n│  └─ tvtransport.py\n└─ README.txt\n\nSize: {size} KB",
       rm_title:"MIRAGEM - USB package",
-      rm_steps:"1. Extract this zip into the USB root (next to the existing \"ginga\" folder).\n2. You will end up with:\n   ginga/installed/{id1}/   -> Miragem (manager)\n   ginga/installed/{id2}/   -> Miragem Installer\n   ferramentas/tvsh         -> TV root shell on the PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> runs one command on the TV\n   ferramentas/tvtransport.py -> SSH/SCP transport (legacy 2222/2323 fallback)\n3. Plug the USB into the TV and open \"Fast loading\" (or interactive apps).\n4. Open \"Miragem Installer\" and press OK on Install.\n5. Then open \"Miragem\" to manage root / shell / apps.\n\nFOLDERS\n  ginga/       -> the USB apps the TV loads (Miragem and Installer).\n  ferramentas/ -> PC tools; they do not go on the TV. Copy them to a PC with Python 3 + OpenSSH.\n\nPC TOOLS (Python 3)\n  tvsh\n    Opens the TV root shell (SSH/PTY port 22; legacy 2222 fallback).\n    Usage: ROKU_HOST=<TV IP> ./tvsh\n    Set the IP with ROKU_HOST or -h <IP>. exit/Ctrl-D exits (Ctrl-] on legacy).\n  tvcmd.py\n    Runs ONE command on the TV and prints the output.\n    Usage: ROKU_HOST=<TV IP> python3 tvcmd.py \"id\"\n  (SSH/SCP/SFTP is installed on the TV by install_manager/bootstrap; see docs/SSH.md)\n\nThe installer uses the PC on the same network with the Miragem servers.\nNothing here is uploaded: the package was generated in your browser.",
+      rm_steps:"1. Extract this zip into the USB root (next to the existing \"ginga\" folder).\n2. You will end up with:\n   ginga/installed/{id1}/   -> Miragem (manager)\n   ginga/installed/{id2}/   -> Miragem Installer\n   ferramentas/tvsh         -> TV root shell on the PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> runs one command on the TV\n   ferramentas/tvtransport.py -> SSH/SCP transport (legacy 2222/2323 fallback)\n3. Plug the USB into the TV and open \"Fast loading\" (or interactive apps).\n4. Open \"Miragem Installer\" and press OK on Install.\n5. Then open \"Miragem\" to manage root / shell / apps.\n\nFOLDERS\n  ginga/       -> the USB apps the TV loads (Miragem and Installer).\n  ferramentas/ -> PC tools; they do not go on the TV. Copy them to a PC with Python 3 + OpenSSH.\n\nPC TOOLS (Python 3)\n  tvsh\n    Opens the TV root shell (SSH/PTY port 22; legacy 2222 fallback).\n    Usage: ROKU_HOST=<TV IP> ./tvsh\n    Set the IP with ROKU_HOST or -h <IP>. exit/Ctrl-D exits (Ctrl-] on legacy).\n  tvcmd.py\n    Runs ONE command on the TV and prints the output.\n    Usage: ROKU_HOST=<TV IP> python3 tvcmd.py \"id\"\n  (SSH/SCP/SFTP is installed on the TV by install_manager/bootstrap; see docs/SSH.md)\n\nThe installer uses the PC on the same network with the Miragem servers (Ginga flow).\nFor TVs without Ginga: use Miragem Studio / miragem-roku.zip (ParseJSON UAF, dev sideload).\nNothing here is uploaded: the package was generated in your browser.",
       rm_name:"README.txt"
     },
     es: {
-      tag:"para tu TV",
+      tag:"flujo Ginga · USB",
       hero_title:"Miragem en tu TV.",
-      hero_sub:"Aprovechamos la app interactiva que tu TV ya guarda en el USB y ponemos Miragem al lado. Sin dev mode, sin cambiar de canal.",
+      hero_sub:"Flujo Ginga preservado: aprovechamos la app interactiva que tu TV ya guarda en el USB y ponemos Miragem al lado. Sin dev mode, sin cambiar de canal.",
+      alt_note:"Este generador arma el paquete USB del <b>flujo Ginga</b> (TVs con Ginga/ISDB-Tb). Para TVs sin Ginga, usa la app Roku <code>miragem-roku.zip</code> (ParseJSON UAF, dev sideload) o <b>Miragem Studio</b> (PC + celular): <a href=\"https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1\" rel=\"noopener\">release v1.0.1</a>.",
       s1n:"Paso 1", s1t:"Guarda una app en la TV",
       s1d:"En la TV, con el USB conectado, usa \"Carga rápida\" (o la opción de guardar app interactiva) en un canal con Ginga.",
       s2n:"Paso 2", s2t:"Trae el USB al PC",
@@ -245,7 +253,7 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       q1s:"¿No aparece \"Carga rápida\"?",
       q1a:"En la TV, el menú está en la entrada Antena TV / opciones del canal.\nSi tu control tiene botón de opciones, busca \"aplicaciones interactivas\"\no \"carga rápida\". La app solo aparece con el USB conectado.",
       q2s:"¿Qué necesita el instalador de Miragem?",
-      q2a:"Por ahora el instalador usa el PC en la misma red ejecutando los servidores\nde Miragem (puertos 47127/47140/47190/47192/47193). El gestor funciona\ndespués de que root sube. La versión totalmente sola (sin PC) sigue en investigación.",
+      q2a:"Este flujo (Ginga) usa el PC en la misma red ejecutando los servidores de\nMiragem (puertos 47127/47140/47190/47192/47193). El gestor funciona después\nde que root sube. Para TVs sin Ginga, la app Roku miragem-roku.zip (ParseJSON\nUAF) corre sola en la TV tras el dev sideload por el portal Digest (Miragem Studio).",
       footer:"Miragem · investigación en tu propio equipo · úsalo solo en tu TV",
       err_kind:"Este archivo no parece un MANIFEST de app interactiva.",
       err_invalid:"Archivo inválido.", err_build:"Error al generar: ",
@@ -253,7 +261,7 @@ depois que o root sobe. A versão 100% sozinha (sem PC) ainda está em pesquisa.
       ready:"Listo para generar.",
       tree:"miragem-usb.zip\n├─ ginga/installed/\n│  ├─ {id1}/  (Miragem)\n│  └─ {id2}/  (Instalador de Miragem)\n├─ ferramentas/\n│  ├─ tvsh\n│  ├─ tvcmd.py\n│  └─ tvtransport.py\n└─ LEEME.txt\n\nTamaño: {size} KB",
       rm_title:"MIRAGEM - paquete para USB",
-      rm_steps:"1. Extrae este zip en la raiz del USB (junto a la carpeta \"ginga\" existente).\n2. Te quedara:\n   ginga/installed/{id1}/   -> Miragem (gestor)\n   ginga/installed/{id2}/   -> Instalador de Miragem\n   ferramentas/tvsh         -> shell root de la TV en el PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> ejecuta un comando en la TV\n   ferramentas/tvtransport.py -> transporte SSH/SCP (fallback legado 2222/2323)\n3. Conecta el USB en la TV y abre \"Carga rapida\" (o aplicaciones interactivas).\n4. Abre \"Instalador de Miragem\" y pulsa OK en Instalar.\n5. Despues abre \"Miragem\" para gestionar root / shell / apps.\n\nLAS CARPETAS\n  ginga/       -> las apps del USB que carga la TV (Miragem e Instalador).\n  ferramentas/ -> herramientas de PC; no van a la TV. Copialas a un PC con Python 3 + OpenSSH.\n\nHERRAMIENTAS DE PC (Python 3)\n  tvsh\n    Abre el shell root de la TV (SSH/PTY puerto 22; fallback legado 2222).\n    Uso: ROKU_HOST=<IP de la TV> ./tvsh\n    Puedes poner la IP con ROKU_HOST o con -h <IP>. exit/Ctrl-D sale (Ctrl-] en legado).\n  tvcmd.py\n    Ejecuta UN comando en la TV e imprime la salida.\n    Uso: ROKU_HOST=<IP de la TV> python3 tvcmd.py \"id\"\n  (el SSH/SCP/SFTP se instala en la TV con install_manager/bootstrap; ver docs/SSH.md)\n\nEl instalador usa el PC en la misma red con los servidores de Miragem.\nNada se envia a internet: el paquete se genero en tu navegador.",
+      rm_steps:"1. Extrae este zip en la raiz del USB (junto a la carpeta \"ginga\" existente).\n2. Te quedara:\n   ginga/installed/{id1}/   -> Miragem (gestor)\n   ginga/installed/{id2}/   -> Instalador de Miragem\n   ferramentas/tvsh         -> shell root de la TV en el PC (SSH 22, Python 3)\n   ferramentas/tvcmd.py     -> ejecuta un comando en la TV\n   ferramentas/tvtransport.py -> transporte SSH/SCP (fallback legado 2222/2323)\n3. Conecta el USB en la TV y abre \"Carga rapida\" (o aplicaciones interactivas).\n4. Abre \"Instalador de Miragem\" y pulsa OK en Instalar.\n5. Despues abre \"Miragem\" para gestionar root / shell / apps.\n\nLAS CARPETAS\n  ginga/       -> las apps del USB que carga la TV (Miragem e Instalador).\n  ferramentas/ -> herramientas de PC; no van a la TV. Copialas a un PC con Python 3 + OpenSSH.\n\nHERRAMIENTAS DE PC (Python 3)\n  tvsh\n    Abre el shell root de la TV (SSH/PTY puerto 22; fallback legado 2222).\n    Uso: ROKU_HOST=<IP de la TV> ./tvsh\n    Puedes poner la IP con ROKU_HOST o con -h <IP>. exit/Ctrl-D sale (Ctrl-] en legado).\n  tvcmd.py\n    Ejecuta UN comando en la TV e imprime la salida.\n    Uso: ROKU_HOST=<IP de la TV> python3 tvcmd.py \"id\"\n  (el SSH/SCP/SFTP se instala en la TV con install_manager/bootstrap; ver docs/SSH.md)\n\nEl instalador usa el PC en la misma red con los servidores de Miragem (flujo Ginga).\nPara TVs sin Ginga: usa Miragem Studio / miragem-roku.zip (ParseJSON UAF, dev sideload).\nNada se envia a internet: el paquete se genero en tu navegador.",
       rm_name:"LEEME.txt"
     }
   };

@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6a556f.svg"></a>
-  <img alt="Version: 1.0.0" src="https://img.shields.io/badge/version-1.0.0-2f7d5b.svg">
+  <img alt="Version: 1.0.1" src="https://img.shields.io/badge/version-1.0.1-2f7d5b.svg">
   <img alt="Target: Roku 15.0.4 (Ginga / dev ParseJSON)" src="https://img.shields.io/badge/target-Roku%2015.0.4%20%2B%20Ginga%2FParseJSON-a3505f.svg">
   <img alt="App: PC + Android" src="https://img.shields.io/badge/app-PC%20%2B%20Android-8a6a2f.svg">
 </p>
@@ -37,6 +37,14 @@ Verificado no **H536X / Philco PTV24G5YR2CP** (kernel **Linux 4.9.118 ARMv7**,
 MStar **mt5867**, Roku OS **15.0.4.5537**); outros modelos/builds entram pelo
 autoport/port de `kernels.json` (`docs/PORTING.md`, `docs/KERNELS.md`). O site
 gera o pacote USB no navegador e o Vercel publica site/apps/API.
+
+**Downloads — release [v1.0.1](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1):**
+[`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip)
+(app Roku 1.2.0, ParseJSON/dev sideload) ·
+[`Miragem-Studio-1.0.1-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe)
+(instalador Windows) ·
+[`Miragem-Studio-1.0.1-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip)
+(portátil) · APK/builds Linux/macOS nos workflows do GitHub Actions.
 
 Pesquisa feita **no próprio aparelho**. Não é um produto, não tem garantia, e
 não redistribui firmware nem código proprietário da Roku.

@@ -1,10 +1,14 @@
 # Miragem nativo via `roNDK`/`SdkLauncher` — PoC e avaliação (Roku TV 15.0.4.5537)
 
-> **Atualização 2026-12-17:** o app Miragem NDK foi validado pela Loja
-> (`apps.sh install`/`remove`) em slot oculto (`696684`→`696684mir`) com
+> **Atualização 2026-12-17 / v1.0.1:** o app Miragem NDK foi validado pela
+> Loja (`apps.sh install`/`remove`) em slot oculto (`696684`→`696684mir`) com
 > patch de AuthToken local + watcher de overlay exec; ver `docs/NDK-APPS.md`.
-> Este documento mantém os achados do PoC original (incluindo o caminho
-> `dev`/GOT e o PoC 282116).
+> No **app Roku `Miragem 1.2.0`** atual, a aba **Loja** puxa do GitHub
+> (`miragem-apps/index.json`) e instala/remove o Miragem NDK e outros apps
+> pelo manager (sem Tweaks), com idioma automático PT/EN; o **Miragem Studio
+> 1.0.1** (PC/Android, PT-BR/EN/ES) faz a instalação do app Roku e o
+> autoport/coleta. Este documento mantém os achados do PoC original
+> (incluindo o caminho `dev`/GOT e o PoC 282116).
 
 
 Data: 2026-12-16 · TV H536X `192.168.18.76` · root/superroot via fluxo normal.

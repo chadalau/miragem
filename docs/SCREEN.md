@@ -1,12 +1,18 @@
 # Tela no PC (mirror, tipo scrcpy)
 
-`tools/screen.sh` mostra a **UI da TV** (`/dev/fb1`) numa janela do PC, sem
-áudio. É o mesmo princípio do scrcpy, sem encoder de vídeo: a TV envia apenas
-os tiles 64×64 que mudaram e o PC monta o frame localmente.
+`tools/screen.sh` mostra a **UI da TV** (`/dev/fb1`) numa janela do PC, com
+**áudio opcional/por padrão no modo ao vivo** (`SCREEN_AUDIO=1` via ALSA
+`hw:0,1`; `SCREEN_AUDIO=0` deixa só vídeo; `shot`/`--record` não usam o
+streaming de áudio). É o mesmo princípio do scrcpy, sem encoder de vídeo: a TV
+envia apenas os tiles 64×64 que mudaram e o PC monta o frame localmente (ou
+LZ4/downsample — veja §Atualização).
 
-Testado no **H536X / PTC24G5** com **15.0.4.5537** (fb1 1280×720, 32 bpp,
-stride 5120, double buffer de 1440 linhas). Serve para qualquer Roku com root e
-framebuffer compatível; o `fbserve` avisa se o formato não for 16/32 bpp.
+Funciona com root ativo vindo dos **dois fluxos** da v1.0.1: app Roku
+`Miragem 1.2.0` (ParseJSON UAF, dev mode/sideload) ou fluxo Ginga; o SSH/SCP
+na porta 22 é instalado no pós-root (`docs/SSH.md`). Testado no **H536X /
+PTC24G5** com **15.0.4.5537** (fb1 1280×720, 32 bpp, stride 5120, double
+buffer de 1440 linhas). Serve para qualquer Roku com root e framebuffer
+compatível; o `fbserve` avisa se o formato não for 16/32 bpp.
 
 ## Uso
 
@@ -118,10 +124,15 @@ controle remoto; não é vídeo em 30/60 fps nem transmissão de vídeo.
 - **Só a UI (fb1).** O plano de vídeo (`/dev/fb0`) não é capturado: conteúdo de
   vídeo (apps de streaming, HDMI, canais) aparece preto/estático no espelho.
   Para conteúdo DRM isso é intencional.
-- **Sem áudio** (por escolha; o protocolo é só de imagem).
-- **Sem controle remoto pelo PC** — para teclas use ECP:
-  `curl -X POST http://PC:8092/keypress/Home` (relay do gerenciador) ou
-  `POST http://TV:8060/keypress/Home` de outro host.
+- **Áudio:** o `screen.sh` ao vivo espelha o áudio da TV por padrão
+  (`SCREEN_AUDIO=1`, chroot Alpine/ALSA → TCP 2390 → `pw-play`/`ffplay` no PC);
+  `SCREEN_AUDIO=0` desliga. `tools/screen_record.sh` grava vídeo+áudio em MP4
+  (seção própria); `--record` do `screen.sh` grava só vídeo.
+- **Controle remoto pelo PC:** `--control` (Tk) mapeia o teclado para ECP
+  (`http://TV:8060` ou o relay `--ecp http://IP-DO-PC:8092`, porque o ECP
+  recusa loopback na própria TV); `ffplay` não repassa teclas. Também é
+  possível mandar teclas pelo `miragemd`/`/api/remote` ou
+  `curl -X POST .../keypress/<Key>`.
 - **Root necessário** só para subir o binário e ler o framebuffer; o app em si
   roda como root em `/tmp/fbserve`.
 - A porta 2331 **não tem autenticação**: qualquer um na LAN que conecte vê a
@@ -158,7 +169,7 @@ Padrões do `tools/screen.sh`:
 - gravação: `--record out.mp4` usa 30 fps por padrão, x264 `veryfast` CRF 20;
   quando o stream é 640x360 ele faz upscale nearest 2x para 1280x720
   (`--out-scale N` para controlar). Exemplo:
-  `ROKU_HOST=192.168.18.76 bash tools/screen.sh start --record jogo.mp4 --duration 60`
+  `ROKU_HOST=192.168.1.100 bash tools/screen.sh start --record jogo.mp4 --duration 60`
 - logs da TV: `/tmp/fbserve.log` (tamanho comprimido, read/comp ms por frame).
 
 Medição na TV com Doom rodando: `-z -16 -s 2` ≈ 25 fps recebidos
@@ -180,7 +191,7 @@ jogo o caminho recomendado é o espelho LZ4 acima (o PC codifica em x264).
 O `screen.sh --record` grava só vídeo. Para gravar **com áudio da TV**:
 
 ```bash
-ROKU_HOST=192.168.18.76 bash tools/screen_record.sh ~/doom_av.mp4 --duration 60
+ROKU_HOST=192.168.1.100 bash tools/screen_record.sh ~/doom_av.mp4 --duration 60
 ```
 
 Como funciona: com root ativo (SSH 22 ou legado 2222), monta o chroot Alpine do pendrive
@@ -206,6 +217,6 @@ arquivo use `tools/screen_record.sh`).
 
 Exemplo:
 ```bash
-ROKU_HOST=192.168.18.76 bash tools/screen.sh start --control
+ROKU_HOST=192.168.1.100 bash tools/screen.sh start --control
 # janela no PC (ffplay/Tk) + áudio no PC; Ctrl-C encerra tudo
 ```

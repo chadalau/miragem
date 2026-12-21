@@ -1,6 +1,6 @@
 {
   "manager": "http://127.0.0.1:8090",
-  "store": "http://192.168.18.150:8800",
-  "lang": "pt",
+  "store": "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json",
+  "lang": "auto",
   "launchId": "dev"
 }

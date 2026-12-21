@@ -7,7 +7,7 @@ na TV como canal **dev** (título **Doom**, versão 1.0.4, ícone/splash própri
 controlado pelo controle remoto, com **SFX + música OPL** e ~50–68 fps.
 
 - Processo nativo: `/pkg_/bin/doom_ndk`, uid 501, WAD `/pkg_/doom1.wad`.
-- Status (`http://192.168.18.76:45679/status`): `frames`/`fps`,
+- Status (`http://<ip-da-tv>:45679/status`, ex. `192.168.1.100`): `frames`/`fps`,
   `audio_active=1`, `audio_bytes`, `opl_ready=1`, `music_notes>0`,
   `music_peak>0`, `last_key`.
 - `/query/apps`: `<app id="dev" version="1.0.4">Doom</app>`.
@@ -81,12 +81,19 @@ Forward = corre; Info = automap; Back = menu/pausa; Home sai.
 ## Scripts
 
 ```bash
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/run.sh
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh apply dev
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/apply.sh restore dev
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
-ROKU_HOST=192.168.18.76 bash miragem-repo/apps/doom-ndk/revert_dev_channel.sh
+ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/run.sh
+ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/apply.sh apply dev
+ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/apply.sh restore dev
+ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
+ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/revert_dev_channel.sh
 ```
+
+> **Loja atual (v1.0.1):** o Doom NDK também está no catálogo
+> `miragem-apps/index.json` e pode ser instalado/removido pela aba **Loja** do
+> app Roku `Miragem 1.2.0` ou pelo manager Ginga (`apps.sh`/`/api/apps/...`),
+> com root+superroot e os helpers do `tools/install_manager.sh`
+> (`patchtool`/`pluglist`; `docs/NDK-APPS.md`, `docs/BOOTSTRAP.md`). O caminho
+> `dev`+`apply.sh`/patch GOT acima continua como laboratório/fallback.
 
 `apply.sh`: se `manifest` do dev já é `title=Doom`, faz patch GOT RAM-only e
 lança; se ainda é o dev original, monta overlay de sessão (copia

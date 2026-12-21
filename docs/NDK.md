@@ -161,10 +161,26 @@ diretamente no loop do engine (sem SDL/threads). Status expõe
 | Arquivo residual na Home | zere a página oculta do double buffer no flip e limpe no exit/`display_stop()` |
 | Dev volta a "Canais (Launcher)" | `revert_dev_channel.sh` foi usado ou o reboot ainda não recarregou o `/nvram/incoming/dev.zip` |
 
-## 9. Arquivos de referência
+## 9. Arquivos de referência e apps atuais
 
 - `apps/doom-ndk/{manifest,source/main.brs,components/DoomErrorScene.*}`
 - `apps/doom-ndk/native/{doomgeneric_roku.c,sound_roku.c,doom_display_helper.c,doom_audio_helper.c,roku_input_helper.c}`
 - `apps/doom-ndk/native/doomopl/` (OPL3 + MIDI/MUS + player)
 - `apps/doom-ndk/{apply.sh,run.sh,install_dev_channel.sh,revert_dev_channel.sh}`
 - `docs/DOOM-NDK.md` (relatório do Doom), `docs/SCREEN.md` (espelho/gravação)
+
+### Loja/app Roku 1.2.0
+
+- **Loja GitHub:** a aba **Loja** do app Roku `miragem-roku.zip`
+  (`Miragem 1.2.0`, 5 abas sem Tweaks) lê o catálogo de repositórios
+  `index.json` do GitHub (`miragem-apps/index.json`, sem IP local) e
+  instala/remove apps pelo manager (`/api/store/repos`, `/api/store/package/<id>`,
+  `/api/apps/install/<id>`, `/api/apps/remove/<id>`), usando os helpers
+  `patchtool`/`pluglist` do `tools/install_manager.sh`. O `apps.sh` e o
+  `miragemd` continuam iguais para o fluxo Ginga/manager. O app tem idioma
+  automático da TV (`GetCurrentLocale`: `pt*` → PT, outro → EN; override em
+  Ajustes).
+- O `store/index.json` local do repo é fallback offline; o catálogo online é
+  publicado no repo `miragem-apps` (`.../miragem-apps/main/index.json`).
+- Detalhes do app: `docs/MIRAGEM-ROKU-APP.md` e `apps/miragem-roku/README.md`.
+  Studio (PC/Android, PT-BR/EN/ES): `docs/STUDIO.md`.

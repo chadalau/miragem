@@ -1,8 +1,10 @@
 # Bootstrap automático e gestão de apps (Miragem)
 
-Resumo do fluxo que o Miragem executa **quando inicia** (depois de obter root)
-para reativar tudo sem depender de clique manual e mantendo o boot da TV limpo
-quando o Miragem não foi iniciado.
+Resumo do fluxo que o Miragem executa **quando inicia** (depois de obter root
+— pelo app Roku `Miragem 1.2.0` ParseJSON UAF em dev mode/sideload ou pelo
+fluxo Ginga) para reativar tudo sem depender de clique manual e mantendo o
+boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
+`docs/INSTALL.md`, `docs/STUDIO.md` e `apps/miragem-roku/README.md`.
 
 ## Fluxo
 
@@ -44,14 +46,23 @@ quando o Miragem não foi iniciado.
 4. **`tools/apps.sh`** é o contrato da Loja/Apps: roda direto na TV pelo
    `miragemd` (`/tmp/miragem/apps.sh`) e também no PC (`ROKU_HOST=... bash
    tools/apps.sh ...`, que envia o script/helpers/pacote e executa na TV):
-   O catálogo vem de repositórios (`index.json`, como o repo de Tweaks):
-   `miragemd` guarda a lista em `/nvram/miragem/store/repos.conf` (default
-   `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`)
-   e expõe `GET/POST /api/store/repos`; a UI busca o `index.json` de cada repo
-   habilitado (https ou http local), baixa o pacote pelo Chromium e envia para
-   `POST /api/store/package/<id>` (`/tmp/miragem/store/packages/<id>.zip`) antes
-   de chamar `apps.sh install`. O `install_manager.sh`/bootstrap também
-   sincronizam `store/index.json` e pacotes locais como fallback offline.
+   O catálogo vem de repositórios `index.json` (default
+   `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`,
+   do projeto **miragem-apps** — sem IP local):
+   `miragemd` guarda a lista em `/nvram/miragem/store/repos.conf` e expõe
+   `GET/POST /api/store/repos`; a UI do manager (Ginga) busca o `index.json` de
+   cada repo habilitado (https ou http local), baixa o pacote pelo Chromium e
+   envia para `POST /api/store/package/<id>`
+   (`/tmp/miragem/store/packages/<id>.zip`) antes de chamar `apps.sh install`.
+   No app Roku **`Miragem 1.2.0`** (`miragem-roku.zip`, ParseJSON UAF/`Miragem`
+   no slot `dev`), a aba **Loja** lê o mesmo `index.json` (com fallback
+   `/api/store`), baixa com `AsyncGetToFile` e envia o ZIP binário cru via
+   `AsyncPostFromFile` para o mesmo `/api/store/package/<id>`, além de
+   `GET /api/apps`, `GET /api/apps/slots`, `POST /api/apps/install/<id>` e
+   `POST /api/apps/remove/<id>`. O `install_manager.sh`/bootstrap também
+   sincronizam `store/index.json` e pacotes locais como fallback offline, e
+   enviam os helpers `patchtool`/`pluglist` (e opcionalmente
+   `procwrite`/`ptraceput`) exigidos pelo `apps.sh`.
    - `list-slots` — JSON com os slots/plugins carregados (id, título, classe,
      `hidden`, `safe`, `ndk`, `in_home`, uso atual etc.);
    - `status` — JSON do registro persistente + estado vivo (root, superroot,
@@ -78,7 +89,7 @@ quando o Miragem não foi iniciado.
 | `/nvram/miragem/store/packages/` | pacotes do catálogo disponíveis offline |
 | `/nvram/miragem/bin/` | helpers ARM persistentes (`patchtool`, `pluglist`, `attrdump`, `procwrite`, `ptraceput`) |
 | `/nvram/miragem/srpatch` | binário do superroot persistido |
-| `/nvram/miragem/ssh/` | Dropbear + `sftp-server`/`scp`/`cryptpw` + `start.sh` + host key + `authorized_keys` + `shadow` (hash da senha root; default `miragem`) — ver `docs/SSH.md` |
+| `/nvram/miragem/ssh/` | Dropbear + `sftp-server`/`scp`/`cryptpw` + `start.sh` + host key + `authorized_keys` + `shadow` (hash da senha root do SSH; default `miragem`, **não** é a senha do portal dev Digest, que é definida pelo usuário e não tem padrão) — ver `docs/SSH.md` |
 | `/nvram/miragem/apps.sh`, `/nvram/miragem/miragem_bootstrap.sh` | cópias persistidas dos scripts |
 | `/tmp/miragem/apps.sh` | script executado pelo `miragemd` (8090) |
 | `/tmp/miragem/bootstrap.log`, `/tmp/miragem/apps.log` | logs da TV |

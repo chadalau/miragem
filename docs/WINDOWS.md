@@ -2,7 +2,21 @@
 
 No Windows, dentro de `Desktop\pastas\miragem\repo`:
 
-- Dê duplo clique em **`Miragem.bat`** (ou rode
+- **Para instalar/gerenciar com o app portátil v1.0.1:** baixe o **Miragem
+  Studio 1.0.1** da release
+  <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1>
+  ([`Miragem-Studio-1.0.1-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe)
+  ou
+  [`Miragem-Studio-1.0.1-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip))
+  e o app Roku
+  [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip)
+  (`Miragem 1.2.0`; o ZIP já vai embutido no Studio). O Studio fala PT-BR/EN/ES
+  e instala pelo portal dev Digest (`:80`): **a senha do portal é definida por
+  você no dev mode da TV e o campo inicia vazio/obrigatório — não há senha
+  padrão no Studio**. O APK Android sai pelo workflow `studio-android.yml`.
+  Passo a passo em `docs/QUICKSTART.md` §2 e `docs/INSTALL.md` §3.
+- **Menu clássico/alternativo (`Miragem.bat`/`miragem.ps1`):** dê duplo clique
+  em **`Miragem.bat`** (ou rode
   `powershell -ExecutionPolicy Bypass -File .\miragem.ps1`).
 - O menu oferece:
   1. Abrir Doom na TV (usa SSH `homelab` para rodar o `run.sh` no Linux, que
@@ -29,7 +43,8 @@ No Windows, dentro de `Desktop\pastas\miragem\repo`:
   `ROKU_HOST=<TV> bash tools/ssh_setup.sh` (no Linux/WSL) — detalhes em
   `docs/SSH.md`.
 - **Login manual no Windows:** `ssh root@<TV>`, `scp` e `sftp` (OpenSSH do
-  Windows/Git) funcionam digitando a senha root; a senha default é **`miragem`**.
+  Windows/Git) funcionam digitando a senha root; a senha default é **`miragem`**
+  (é a senha root do SSH, diferente da senha do portal dev).
   Para trocar pelo Windows:
   `ssh root@<TV> "sh /nvram/miragem/ssh/start.sh --set-password 'novasenha'"`
   (ou use `tools/ssh_setup.sh --password` no Linux/WSL). As ferramentas do menu

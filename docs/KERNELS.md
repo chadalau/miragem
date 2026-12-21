@@ -3,19 +3,24 @@
 Registro das builds de kernel em que o **GhostLock** tem offsets confirmados.
 O arquivo de dados é **`kernels.json`** (raiz do repositório).
 
-O Miragem roda em **qualquer TV Roku com Ginga no Roku OS 15.0.4**. O registro
+O Miragem roda no **Roku OS 15.0.4** por dois caminhos: em **TVs Roku com
+Ginga/DTV Play** (fluxo original) e, **sem Ginga**, pelo app Roku **ParseJSON
+UAF** (`miragem-roku.zip`, `Miragem 1.2.0`, dev mode/sideload). O registro
 começa com uma única entrada verificada: **15.0.4.5537** no **H536X / Philco
-PTV24G5YR2CP**, kernel **4.9.118 ARMv7** sem KASLR. Outras TVs com Ginga no
-15.0.4 entram como novas entradas em `kernels.json` (basta portar o GhostLock —
-`docs/PORTING.md`); até lá, o instalador deve recusar o GhostLock em kernel
-desconhecido.
+PTV24G5YR2CP**, kernel **4.9.118 ARMv7** sem KASLR. Outras TVs no 15.0.4 entram
+como novas entradas em `kernels.json` (basta portar o GhostLock —
+`docs/PORTING.md`, com autoport via uid 501); até lá, o app/instalador deve
+recusar o GhostLock em kernel desconhecido (e o app ParseJSON abre o fallback
+uid 501 `u501sh` 2223 para coleta/port).
 
 > **EN (short):** `kernels.json` is the supported-kernel registry. Miragem runs
-> on any Ginga Roku TV on OS 15.0.4; it starts with one verified entry,
+> on Roku OS 15.0.4 via Ginga/DTV Play or, without Ginga, via the ParseJSON UAF
+> app (dev mode/sideload); it starts with one verified entry,
 > `h536x-15.0.4.5537` (Roku OS 15.0.4.5537, Linux 4.9.118, armv7, no KASLR).
-> Other 15.0.4 Ginga models only need the GhostLock ported. The installer/exploit must select the entry that matches
-> the device's reported OS/build (and, when available, the extracted kernel)
-> and **refuse to run GhostLock on an unknown kernel**.
+> Other 15.0.4 models only need the GhostLock ported (uid-501 autoport). The
+> installer/exploit must select the entry that matches the device's reported
+> OS/build (and, when available, the extracted kernel) and **refuse to run
+> GhostLock on an unknown kernel**.
 
 ## 1. Schema (`schema: 1`)
 
@@ -79,10 +84,12 @@ do espaço do kernel (`0x80000000`+); os demais são offsets de campo.
 
 ### 1.2 `superroot`
 
-Opcional. Descreve como desligar as travas do **grsecurity** (superroot) nessa
-build; sem esse bloco o root funciona e o superroot não. Os offsets são
-**relativos a `grsec_block`** (o bloco de flags escrito no boot por
-`grsecurity_init`).
+**Obrigatório** para um port/alvo válido junto com os offsets do root (veja o
+gate em `docs/SUPERROOT.md` §1.1: o gerenciador devolve `ok:false` /
+`mode:"blocked"` se o alvo não tiver `superroot`, se build/kernel não conferir
+ou se `grsec_lock` divergir). Descreve como desligar as travas do
+**grsecurity** nessa build; os offsets de `flags` são **relativos a
+`grsec_block`** (o bloco de flags escrito no boot por `grsecurity_init`).
 
 ```json
 "superroot": {
@@ -93,6 +100,7 @@ build; sem esse bloco o root funciona e o superroot não. Os offsets são
   "flags": { "chroot_findtask": "0x18", "chroot_deny_mount": "0x20", "...": "..." },
   "left_enabled": ["chroot_deny_fchdir", "chroot_deny_pivot", "tpe", "grsec_lock"],
   "verified": ["mount", "proc", "dmesg", "chmod", "mknod", "chroot", "unix", "shmat"],
+  "lock_optional": true,
   "note": "escrever 0 (u32) em grsec_block+offset, uma variavel por corrida"
 }
 ```
@@ -106,6 +114,7 @@ build; sem esse bloco o root funciona e o superroot não. Os offsets são
 | `flags` | nome → offset relativo à base |
 | `left_enabled` | o que fica ligado de propósito |
 | `verified` | o que já foi medido funcionando |
+| `lock_optional` | `true` **somente** se o modo rápido `apply/lock` foi validado na TV; ausente/false usa `apply/races` |
 
 Regras de teste (aprendidas na prática): **uma flag por corrida**, escrever
 **0**, validar pelo **sysctl** e pelo efeito (`mount`, `dmesg`, `/proc`) — não
@@ -160,18 +169,25 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
 
 ## 2. Estado atual (honesto)
 
-- `kernels.json` é a **fonte de verdade** para novas builds.
+- `kernels.json` é a **fonte de verdade** para novas builds; o bloco
+  `superroot` (base do grsec + `grsec_lock` + flags + `lock_optional`) é
+  **obrigatório** junto com os offsets do root.
 - `exploit/gx.c` e `exploit/gx_bind.c` ainda compilam os offsets como `#define`
   (`K_INIT_CRED`, `K_TCPWMEM_DATA`, ...). Trocar a tabela exige recompilar o
-  RLD; ainda **não** existe um passo de build que leia `kernels.json`.
-- O instalador (`app/installer.html`) **não** lê o kernel da TV. Ele pergunta ao
-  host (`GET http://HOST:PORT/status`), que deve responder
+  RLD; ainda **não** existe um passo de build que leia `kernels.json`
+  automaticamente para gerar o binário.
+- **App Roku `Miragem 1.2.0` (ParseJSON UAF):** depois do shell uid 501, o app
+  confere kernel/build/OS na TV contra `kernels.json` (veja §1.3) e, em
+  mismatch, **não roda o GhostLock**; sobe `u501sh` 2223 para o PC coletar/port
+  com `tools/fallback_kernel.py`.
+- **Instalador Ginga (`app/installer.html`):** a página não lê o kernel da TV.
+  Ela pergunta ao host (`GET http://HOST:PORT/status`), que deve responder
   `{"uid500":true,"os":"15.0.4.5537","kernel":"4.9.118","supported":true}`.
   Sem endpoint, o instalador mostra "não foi possível confirmar o kernel" e
-  segue; com `supported:false`, bloqueia o GhostLock e pede o port.
-- O endpoint no host ainda **não está implementado**; o comentário no instalador
-  e a seção 7 de `docs/SITE.md` dizem o que falta (`tools/auto_root.py` /
-  `miragemd` reportando OS/build/kernel).
+  abre a lista de alvos (`/api/targets`/`__TARGETS__`); com `supported:false`,
+  bloqueia o GhostLock e pede o port. Esse endpoint no host continua **não
+  implementado** (`tools/auto_root.py`/`miragemd` reportando OS/build/kernel);
+  a lista de alvos em `/installer` cobre o caso. Contrato em `docs/SITE.md` §5.
 
 ## 2.1 Autoport estático (`tools/fallback_kernel.py`)
 
@@ -196,13 +212,29 @@ sem root (uid 501) e sem gravar `kernels.json`:
   `kernels.generated.json` + `port-report.json` (hashes, evidências e TODOs).
   Requisito opcional: `capstone` no PC; sem ele o script roda, avisa e deixa os
   offsets como `TODO`. O alvo gerado nasce `_draft`/`verified: []` — offsets
-  são estáticos e precisam de validação na TV antes do PR.
+  são estáticos e precisam de validação na TV antes do PR. Testes leves das
+  peças: `python3 tools/test_fallback_kernel.py` (uImage CRC/header+data,
+  AImage/blob, manifest/TAR, roles, AES→TAR se `cryptography` existir).
 - **Semp S42R (`update.roku.tcl.roku`):** análise offline derivou main/rescue
   (main `MLG.14E38300A` / build-info `DDG.14E38300A`, 4.9.118, uImage gzip
-  `0x4771100`; rescue `MLG.14R38300A`, LZMA `0xd4b100`) e todos os offsets do
-  main; **OS semântico/modelo/KASLR ficam TODO e não foi validado em TV**.
-  Ver `brightscript-re/KERNEL-AUTOPORT-CONT.md` e
+  `0x4771100`; rescue `MLG.14R38300A`, LZMA `0xd4b100`) e todos os 18 offsets
+  + superroot do main e do rescue; **OS semântico/modelo/KASLR ficam TODO, o
+  alvo nasce `_draft`/`verified: []`/`lock_optional: false` e não foi validado
+  em TV**. Ver `brightscript-re/KERNEL-AUTOPORT-CONT.md` e
   `brightscript-re/fallback/semp-s42r-update/` (sem firmware no repo).
+
+## 2.1.1 Validação na TV (obrigatória antes do PR)
+
+- H536X/Firmware validado: `python3 tools/fallback_kernel.py --host <tv>
+  --port 2223 --scan-mtd Firmware --out DIR` (somente leitura via
+  `READCHUNK`; 4,36 MB em ~7,2 s; match exato 18 offsets + superroot).
+- Dump completo opcional: `--dump-mtd <Nome> --chunk-size <1..8> --max-bytes`
+  e análise offline com `--analyze-dump`/`--kernel`.
+- `--verified read,root,chroot-escape` e `--superroot-verified
+  mount,proc,dmesg,...` documentam o que passou na TV; `--lock-optional` só se
+  o modo rápido `apply/lock` foi validado.
+- `--emit-json` grava cópia do JSON gerado; o script nunca edita
+  `kernels.json` sozinho.
 
 ## 3. Regra de seleção (para instalador e exploit)
 

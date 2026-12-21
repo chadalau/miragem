@@ -44,7 +44,7 @@ const state = {
   view: 'connect',
   ip: lsGet('miragem.ip', '192.168.18.76'),
   digestUser: lsGet('miragem.digestUser', 'rokudev'),
-  digestPass: lsGet('miragem.digestPass', '26042012'),
+  digestPass: lsGet('miragem.digestPass', ''),
   appInfo: null,
   localInfo: null,
   kernelsDoc: null,
@@ -350,9 +350,16 @@ function renderDetection(res) {
 async function doDetect({ quick = false } = {}) {
   const ip = $('ip-input').value.trim();
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) { toast(t('detectInvalidIp'), 'err'); return; }
+  const pass = $('digest-pass').value;
+  if (!pass) {
+    toast(t('digestPassRequired'), 'err');
+    log(t('digestPassRequired'), 'error');
+    $('digest-pass').focus();
+    return;
+  }
   state.ip = ip; lsSet('miragem.ip', ip);
   state.digestUser = $('digest-user').value.trim() || 'rokudev';
-  state.digestPass = $('digest-pass').value;
+  state.digestPass = pass;
   lsSet('miragem.digestUser', state.digestUser); lsSet('miragem.digestPass', state.digestPass);
   const btn = $('btn-detect'); btn.disabled = true; btn.textContent = t('detectingBtn');
   log(t('detectLogStart', { ip, quick: quick ? t('detectLogQuickSuffix') : '' }), 'dim');
@@ -518,9 +525,17 @@ function renderInstallStatusGrid(extra = {}) {
 async function runInstall(dryRun = false) {
   if (!state.zip) { toast(t('installNoZipToast'), 'err'); return; }
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(state.ip)) { toast(t('installInvalidIpToast'), 'err'); return; }
+  const pass = $('digest-pass').value;
+  if (!pass) {
+    toast(t('digestPassRequired'), 'err');
+    log(t('digestPassRequired'), 'error');
+    $('digest-pass').focus();
+    return;
+  }
   state.ip = $('ip-input').value.trim() || state.ip;
   state.digestUser = $('digest-user').value.trim() || 'rokudev';
-  state.digestPass = $('digest-pass').value;
+  state.digestPass = pass;
+  lsSet('miragem.digestPass', pass);
   if (state.installController) state.installController.abort();
   state.installController = new AbortController();
   renderInstallStages();

@@ -28,7 +28,6 @@
                 <Label id="nav2" translation="[24,192]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
                 <Label id="nav3" translation="[24,278]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
                 <Label id="nav4" translation="[24,364]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
-                <Label id="nav5" translation="[24,450]" width="216" height="42" font="font:MediumSystemFont" color="0x6F5F78FF" />
             </Group>
             <Label id="navFoot" translation="[82,760]" width="264" height="200" wrap="true"
                    font="font:SmallSystemFont" color="0x9A8FA3FF" />
@@ -66,9 +65,9 @@
                 <Rectangle translation="[360,190]" width="1200" height="7" color="0x4B3A55FF" />
                 <Label id="modalTitle" translation="[410,228]" width="1100" height="60"
                        font="font:LargeSystemFont" color="0x372A40FF" maxLines="1" />
-                <Label id="modalBody" translation="[410,300]" width="1100" height="470" wrap="true"
+                <Label id="modalBody" translation="[410,300]" width="1100" height="510" wrap="true"
                        font="font:SmallSystemFont" color="0x4B3A55FF" />
-                <Label id="modalHint" translation="[410,810]" width="1100" height="40"
+                <Label id="modalHint" translation="[410,838]" width="1100" height="40"
                        font="font:SmallSystemFont" color="0x8A7C93FF" />
             </Group>
         </Group>

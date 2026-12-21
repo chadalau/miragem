@@ -154,6 +154,7 @@ test('i18n: applyStaticTranslations atualiza a UI estatica ao alternar pt-BR/en/
   assert.match(document.querySelector('[data-i18n-html="installHint"]').innerHTML, /Check for Update/);
   assert.equal(document.querySelector('[data-i18n-html="installHint"]').textContent.includes('Se o portal'), false);
   assert.equal(document.getElementById('btn-gh-send').textContent, 'Send via API');
+  assert.equal(document.getElementById('digest-pass').getAttribute('placeholder'), '••••••••');
   setLocale('es');
   applyStaticTranslations(document);
   assert.equal(document.documentElement.lang, 'es');
@@ -199,6 +200,13 @@ test('i18n: app.js ao vivo (linkedom) alterna idioma pelo seletor, persiste e at
     // estado inicial em pt-BR
     assert.equal(document.querySelector('[data-view="github"] b').textContent, 'Enviar pro GitHub');
     assert.equal(document.getElementById('view-title').textContent, 'Conectar');
+    // campo de senha vazio por padrao; conectar sem senha exige preenchimento
+    assert.equal(document.getElementById('digest-pass').value, '');
+    document.getElementById('ip-input').value = '127.0.0.1';
+    document.getElementById('btn-detect').click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.match(document.getElementById('toast').textContent, /senha do portal dev/i);
+    assert.match(document.getElementById('toast').textContent, /não tem senha padr/i);
     // troca para ingles via seletor
     pick('en');
     sel.dispatchEvent(new window.Event('change'));

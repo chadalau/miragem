@@ -4,6 +4,54 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.1 — 2026-12-21
+
+### Corrigido / alterado
+
+- **Segurança (Miragem Studio):** removida a senha real do portal dev que
+  estava hardcoded em código, defaults, locales, testes, `scripts/test-tv.mjs`
+  e docs. O campo inicia **vazio e obrigatório**, fica só no `localStorage` do
+  usuário; `probePortal`/`installZipViaPortal` recusam senha vazia;
+  `test-tv.mjs` exige `--password`/`ROKU_PORTAL_PASS` (sem senha, só pulo do
+  portal em modo read-only). Testes do Studio atualizados para senha fictícia:
+  **43/43** (Windows/Node 24) e build Windows refeito sem a string.
+- **App Roku `Miragem 1.2.0` (`miragem-roku.zip`, 2.514.963 B, md5
+  `00b380036951806a7f562541c56752c1`):**
+  - **Tweaks removido** do menu/telas/handlers/textos (`nav` agora Início,
+    Sistema, Controle, Loja, Ajustes).
+  - **Loja de apps de verdade** como no Ginga: catálogo `apps` do GitHub
+    (`https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`),
+    sem IP local/default `192.168.18.150:8800`; resolve `packages/*.zip` do
+    repo, detalhes/avisos/versão, seleção de slot livre (Automático/oculto),
+    instalação/remoção real via manager (`/api/store/repos`, `/api/store`,
+    `/api/store/package/<id>`, `/api/apps`, `/api/apps/slots`,
+    `/api/apps/install/<id>`, `/api/apps/remove/<id>`) com
+    `MiragemTask` `AsyncGetToFile`/`AsyncPostFromFile` (binário cru);
+  - **Auto idioma** via `roDeviceInfo.GetCurrentLocale()`: locale `pt*` → PT;
+    qualquer outra (EN/ES/…) → EN; override manual AUTO/PT/EN em Ajustes;
+  - **Logo/identidade corrigidos** (`images/*`, splashs, ícones, fundos,
+    `make_assets.py` com Parisienne/paleta Miragem) proporcionais;
+  - validado na TV: Instalar/remover app real (Miragem NDK, 2.293.189 B +
+    restore do slot `291714mir → 291714`), 5 apps do GitHub na loja, idioma
+    auto `pt_BR→pt`, `dev.zip` atualizado (md5 acima).
+- **Site** (`site/landing.html`, `site/template.html`, `site/index.html`,
+  `app/installer.html`, `docs/SITE.md`) atualizado para **v1.0.1** em PT/EN/ES,
+  com os dois métodos, Studio, autoport uid501, Semp offline e links de
+  download da release (`miragem-roku.zip`, instalador/portátil Studio 1.0.1);
+  checks (`build_site --check`, `build.mjs`, `check_site`) ok.
+- **Docs** (`docs/*.md`, `docs/QUICKSTART.md` etc.) alinhados à 1.0.1 (dois
+  métodos, Studio, loja GitHub, auto idioma, autoport uid 501, senha sem
+  padrão).
+- **Miragem Studio 1.0.1**: rebuild Windows (NSIS + ZIP portátil) com o
+  `miragem-roku.zip` 1.2.0 e a logo nova embutidos; assets anexados à release
+  `v1.0.1` junto de `miragem-roku.zip` e builds do GitHub Actions.
+
+### Limitações mantidas
+- GhostLock/offsets de kernel seguem específicos por build; Semp S42R segue
+  derivado offline e **não validado em TV** (`os`/`KASLR`/modelo `TODO`).
+- Root/superroot/SSH são de sessão; sem flash/MTD/U-Boot/update; firmware e
+  dumps fora do repo.
+
 ## v1.0.0 — 2026-12-21
 
 **Marco 1.0:** o Miragem deixa de depender só do Ginga/Brasil e ganha app

@@ -52,13 +52,15 @@ bloqueado.
 
 ## 1.2 Ativação automática no startup do Miragem
 
-> **Dois métodos, mesmo estado final (2026-12-20):** o app unificado
-> `apps/miragem-roku` (método ParseJSON UAF, sem Ginga) roda o mesmo
+> **Dois métodos, mesmo estado final (v1.0.1):** o app Roku unificado
+> `apps/miragem-roku` (`Miragem 1.2.0`, ParseJSON UAF, sem Ginga) roda o mesmo
 > `srpatch step grsec_lock --no-prim --allow-lock` + `sroot_tool` dentro de
 > `/tmp/appx/after_root.sh` após o `rootagent_clean` destacado, e sobe
 > `miragemd`+SSH; o método Ginga continua usando `tools/miragem_bootstrap.sh`/
 > manager. Ambos convergem para `findtask=0`, `lock=0`, `/api/superroot` ativo
-> e SSH 2222/22. Detalhes: `docs/PORTING.md` e `apps/miragem-roku/README.md`.
+> e SSH 2222/22. O app também traz a **Loja GitHub** (`miragem-apps/index.json`)
+> e idioma automático PT/EN. Detalhes: `docs/PORTING.md`,
+> `docs/INSTALL.md` e `apps/miragem-roku/README.md`.
 
 O superroot **não** depende de clique manual no fluxo normal do Miragem. No
 startup, depois de obter root (uid=0, shell 2222), o bootstrap (`tools/auto_root.py`
@@ -194,8 +196,14 @@ com as duas):
 
 Como achar no kernel novo (sem KASLR):
 
-- localize a `ctl_table` do grsecurity (entradas de `0x24`, nomes
-  `chroot_*`, handler `proc_dointvec_secure`);
+- o **autoport** `tools/fallback_kernel.py` já procura a `ctl_table` do
+  grsecurity (`proc_dointvec_secure`), localiza `grsec_block`/`grsec_lock` e
+  deriva os offsets das flags por disassembly Thumb-2/leitura de dados; o que
+  não for seguro fica `TODO` no `port-report.json`/`kernels.generated.json`
+  (`--superroot-verified`/`--lock-optional` registram o que foi validado na
+  TV; `python3 tools/test_fallback_kernel.py` testa as peças leves);
+- manualmente: localize a `ctl_table` do grsecurity (entradas de `0x24`,
+  nomes `chroot_*`, handler `proc_dointvec_secure`);
 - confirme com `grsecurity_init` (as stores de `1`/`100` no boot);
 - confirme os xrefs: `gr_handle_chroot_mount`, `gr_handle_chroot_sysctl`,
   `gr_chroot_is_capable` (máscara `GR_CHROOT_CAPS`), etc.;

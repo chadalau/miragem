@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // test-tv.mjs - teste READ-ONLY contra a TV (ECP 8060, portal dev 80 com Digest, manager 8090 se ativo).
 // Nunca instala, nunca envia /launch, nunca roda chaves/root/reboot. Apenas GETs/leituras.
-// Uso: node scripts/test-tv.mjs [--host 192.168.18.76] [--password 26042012] [--lang pt-BR|en|es] [--json]
+// A senha do portal dev NAO tem default: informe --password <senha> ou ROKU_PORTAL_PASS.
+// Sem senha, o teste pula o Digest/portal e testa apenas ECP/manager/portas (somente leitura).
+// Uso: node scripts/test-tv.mjs [--host 192.168.18.76] [--password <senha-do-portal-dev>] [--lang pt-BR|en|es] [--json]
 import * as io from '../electron/node-io.mjs';
 import { t, setLocale, detectLocale } from '../www/core/i18n.js';
 import { probeDevice, DEFAULT_PORTS } from '../www/core/discovery.js';
 
 function parseArgs(argv) {
-  const out = { host: process.env.ROKU_HOST || '192.168.18.76', password: process.env.ROKU_PORTAL_PASS || '26042012', user: 'rokudev', lang: '', json: false };
+  const out = { host: process.env.ROKU_HOST || '192.168.18.76', password: process.env.ROKU_PORTAL_PASS || '', user: 'rokudev', lang: '', json: false };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--host') out.host = argv[++i];
@@ -22,11 +24,16 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv);
 if (args.help) {
-  console.log('Uso: node scripts/test-tv.mjs [--host IP] [--password SENHA] [--lang pt-BR|en|es] [--json]');
+  console.log('Uso: node scripts/test-tv.mjs [--host IP] [--password <senha-do-portal-dev>] [--lang pt-BR|en|es] [--json]');
+  console.log('A senha do portal dev e definida pelo usuario no dev mode da TV; o app nao tem senha padrao.');
+  console.log('Informe --password <senha> ou a variavel de ambiente ROKU_PORTAL_PASS para testar o Digest/portal.');
+  console.log('Sem senha, o teste pula o Digest/portal e segue somente leitura em ECP/manager/portas.');
+  console.log('Nunca instala, nao envia /launch/teclas/root/reboot e nao altera a TV.');
   process.exit(0);
 }
 if (args.lang) setLocale(args.lang); else setLocale(detectLocale({ fallback: 'pt-BR' }));
 
+const hasPassword = !!args.password;
 const transport = {
   http: io.httpRequest,
   tcpOpen: io.tcpOpen, tcpWrite: io.tcpWrite, tcpRead: io.tcpRead, tcpClose: io.tcpClose,
@@ -35,7 +42,7 @@ const transport = {
 
 const logs = [];
 const res = await probeDevice(transport, args.host, {
-  digestUser: args.user, digestPass: args.password, ports: DEFAULT_PORTS, timeoutMs: 3500,
+  digestUser: args.user, digestPass: args.password, skipPortal: !hasPassword, ports: DEFAULT_PORTS, timeoutMs: 3500,
   onLog: (m, lv) => logs.push({ level: lv || 'info', msg: m }),
 });
 io.tcpCloseAll();
@@ -45,7 +52,8 @@ const checks = res.checks || [];
 const out = {
   ts: new Date().toISOString(), host: res.host, elapsedMs: res.elapsedMs,
   online: !!summary.online, summary, checks,
-  portal: { reachable: !!res.portal?.reachable, authenticated: !!res.portal?.ok, status: res.portal?.status || 0, digestRealm: res.portal?.digestRealm || '', error: res.portal?.error || '' },
+  portalTestSkipped: !hasPassword,
+  portal: { reachable: !!res.portal?.reachable, authenticated: !!res.portal?.ok, skipped: !!res.portal?.skipped, needsPassword: !!res.portal?.needsPassword, status: res.portal?.status || 0, digestRealm: res.portal?.digestRealm || '', error: res.portal?.error || '' },
   manager: { online: !!res.manager?.ok, root: !!summary.root, tvsh: !!summary.tvsh, devmode: !!summary.devmode, version: summary.managerVersion || '' },
   superroot: { online: !!res.superroot?.ok, active: !!summary.superrootActive, target: summary.superrootTarget || '', findtask: summary.superrootFindtask, lock: summary.superrootLock, supported: summary.superrootSupported },
   shells: { ssh: res.shells?.ssh?.open || false, legacyShell: res.shells?.legacyShell?.open || false, u501: res.shells?.u501?.open || false, legacyAgent: res.shells?.legacyAgent?.open || false },
@@ -57,6 +65,7 @@ if (args.json) {
   console.log(JSON.stringify(out, null, 2));
 } else {
   console.log(t('discLogDetect', { ip: res.host }));
+  if (!hasPassword) console.log('portal Digest: pulado (informe --password <senha-do-portal-dev> ou ROKU_PORTAL_PASS; o app nao tem senha padrao).');
   if (!summary.online) {
     console.log(t('detectToastNoResponse', { ip: res.host }));
     for (const l of logs) console.log(`[${l.level}] ${l.msg}`);
@@ -70,6 +79,7 @@ if (args.json) {
     console.log(`apps: ${out.apps.count} (Miragem: ${out.apps.miragemInstalled ? 'id=' + out.apps.miragem.id + ' "' + out.apps.miragem.name + '" v' + out.apps.miragem.version : t('appsListNone')})`);
     console.log(`shells: ssh22=${out.shells.ssh} 2222=${out.shells.legacyShell} u501(2223)=${out.shells.u501} 2323=${out.shells.legacyAgent}`);
     if (!out.manager.online && !out.superroot.online) console.log('nota: manager 8090 offline/root inativo — teste seguiu apenas com ECP/portal (read-only).');
+    if (!hasPassword) console.log('nota: teste do portal dev (Digest) pulado por falta de senha; informe --password ou ROKU_PORTAL_PASS para testa-lo.');
     console.log('modo: somente leitura — nenhum POST de instalacao, launch, tecla, root ou reboot foi enviado.');
   }
 }

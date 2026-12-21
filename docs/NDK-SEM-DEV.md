@@ -195,7 +195,12 @@ borrados, e `|` caía em `?` (fora da tabela 32–95). A versão validada:
 
 - Endereços (`0x41cac734`, `0x41d1ada0`, `0x4113c7b3`, offsets de attr) são da
   build Roku OS `15.0.4.5537` H536X; outra build exige re-derivar.
-- Root+superroot são obrigatórios (retag/overlay/watcher/mount).
+- Root+superroot são obrigatórios (retag/overlay/watcher/mount) e vêm do app
+  Roku `Miragem 1.2.0` (ParseJSON UAF, dev mode/sideload) ou do fluxo Ginga;
+  são de sessão (resetam no reboot). A instalação/remoção atual de apps usa a
+  Loja GitHub (`miragem-apps/index.json`) / `tools/apps.sh` com os helpers do
+  `tools/install_manager.sh`; o app Roku tem 5 abas (sem Tweaks) e idioma
+  automático PT/EN.
 - O `remove` não apaga chaves extras criadas pelo merge do `manifest`
   (`ndk_app_path`, `subtitle`, etc.) nem sempre recupera a `description` longa
   do tema (cosmético; some no reboot).

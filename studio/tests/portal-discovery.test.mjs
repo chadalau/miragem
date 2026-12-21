@@ -11,6 +11,7 @@ import { t, setLocale } from '../www/core/i18n.js';
 import { nodeTransport, listen, closeServer, sleep } from './helpers.mjs';
 
 setLocale('pt-BR');
+const PORTAL_PASS = 'fixture-pass-123';
 
 const DEVICE_XML = `<?xml version="1.0" encoding="UTF-8" ?>
 <device-info>
@@ -92,7 +93,7 @@ async function createMockRoku() {
     }
     const m = {};
     for (const part of auth.replace(/^Digest\s+/i, '').split(',')) { const i = part.indexOf('='); if (i > 0) m[part.slice(0, i).trim()] = part.slice(i + 1).trim().replace(/^"|"$/g, ''); }
-    const ha1 = md5('rokudev:rokudev:26042012');
+    const ha1 = md5(`rokudev:rokudev:${PORTAL_PASS}`);
     const ha2 = md5(`${req.method}:${m.uri}`);
     const expected = md5(`${ha1}:${m.nonce}:${m.nc}:${m.cnonce}:${m.qop}:${ha2}`);
     if (m.response !== expected) {
@@ -169,7 +170,7 @@ test('descoberta: probeDevice com ECP+portal Digest+manager+superroot+apps (port
   try {
     const t = nodeTransport();
     const logs = [];
-    const res = await probeDevice(t, '127.0.0.1', { ports: mock.probePorts, digestPass: '26042012', onLog: (m, lv) => logs.push([lv, m]) });
+    const res = await probeDevice(t, '127.0.0.1', { ports: mock.probePorts, digestPass: PORTAL_PASS, onLog: (m, lv) => logs.push([lv, m]) });
     assert.equal(res.ok, true);
     assert.equal(res.summary.ecpOk, true);
     assert.equal(res.summary.modelNumber, 'H536X');
@@ -202,7 +203,7 @@ test('descoberta: probeDevice com ECP+portal Digest+manager+superroot+apps (port
     assert.match(esChecks.find((c) => c.id === 'superroot').detail, /ACTIVO/);
     setLocale('pt-BR');
     // probePortal direto
-    const p = await probePortal(t, '127.0.0.1', { portalPort: mock.ports.portalPort, password: '26042012' });
+    const p = await probePortal(t, '127.0.0.1', { portalPort: mock.ports.portalPort, password: PORTAL_PASS });
     assert.equal(p.ok, true); assert.equal(p.status, 200); assert.match(p.body, /Plugin Installation/);
     const bad = await probePortal(t, '127.0.0.1', { portalPort: mock.ports.portalPort, password: 'errada' });
     assert.equal(bad.ok, false); assert.equal(bad.status, 401);
@@ -229,7 +230,7 @@ test('instalacao ParseJSON: POST multipart Digest real contra mock; /query/apps;
     const t = nodeTransport();
     const logs = [];
     const res = await installZipViaPortal(t, {
-      host: '127.0.0.1', zipBytes: zip, filename: 'miragem-roku.zip', password: '26042012',
+      host: '127.0.0.1', zipBytes: zip, filename: 'miragem-roku.zip', password: PORTAL_PASS,
       portalPort: mock.ports.portalPort, ecpPort: mock.ports.ecpPort, managerPort: mock.ports.managerPort,
       onLog: (m, lv) => logs.push([lv, m]), verifyTimeoutMs: 2500,
     });
@@ -260,7 +261,7 @@ test('instalacao: dry-run nao envia zip; senha errada 401; resposta Invalid acti
   try {
     const t = nodeTransport();
     const ports = { portalPort: mock.ports.portalPort, ecpPort: mock.ports.ecpPort, managerPort: mock.ports.managerPort };
-    const dry = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, dryRun: true, ...ports });
+    const dry = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, password: PORTAL_PASS, dryRun: true, ...ports });
     assert.equal(dry.ok, true);
     assert.equal(dry.dryRun, true);
     assert.equal(mock.state.uploads.length, 0);
@@ -275,7 +276,7 @@ test('instalacao: dry-run nao envia zip; senha errada 401; resposta Invalid acti
 
     mock.state.portalHtml = '<html><body><font color="red">Invalid action</font></body></html>';
     mock.state.autoAddApp = false;
-    const inv = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, ...ports, verifyTimeoutMs: 1000 });
+    const inv = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, password: PORTAL_PASS, ...ports, verifyTimeoutMs: 1000 });
     assert.equal(inv.ok, false);
     assert.equal(inv.parsed.status, 'error');
     assert.match(inv.error, /Invalid action/);
@@ -283,7 +284,7 @@ test('instalacao: dry-run nao envia zip; senha errada 401; resposta Invalid acti
     assert.equal(mock.state.uploads.length, 1);
 
     mock.state.portalHtml = '<html><body>Install Failure: Compilation Failed</body></html>';
-    const cf = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, ...ports, verifyTimeoutMs: 1000 });
+    const cf = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, password: PORTAL_PASS, ...ports, verifyTimeoutMs: 1000 });
     assert.equal(cf.ok, false);
     assert.match(cf.parsed.message, /Compilation Failed/);
   } finally { await mock.close(); }
@@ -324,6 +325,54 @@ test('manager API + poll ate root=true / timeout / cancelamento; ECP keys/launch
     const ac = new AbortController(); ac.abort();
     const c = await pollManagerStatus(t, '127.0.0.1', { port: mock.ports.managerPort, timeoutMs: 500, signal: ac.signal });
     assert.equal(c.cancelled, true);
+  } finally { await mock.close(); }
+});
+
+test('senha do portal e obrigatoria: probePortal/probeDevice/installZip sem senha e skipPortal', async () => {
+  const mock = await createMockRoku();
+  const zip = new Uint8Array(2048).fill(5);
+  try {
+    const t = nodeTransport();
+    const ports = { portalPort: mock.ports.portalPort, ecpPort: mock.ports.ecpPort, managerPort: mock.ports.managerPort };
+    const ch0 = mock.state.challenges;
+    const pp = await probePortal(t, '127.0.0.1', { portalPort: mock.ports.portalPort, password: '' });
+    assert.equal(pp.ok, false);
+    assert.equal(pp.reachable, true);
+    assert.equal(pp.needsAuth, true);
+    assert.equal(pp.needsPassword, true);
+    assert.match(pp.error, /senha|password/i);
+    assert.equal(mock.state.authFailures, 0);
+    assert.equal(mock.state.getsAuth, 0);
+    assert.ok(mock.state.challenges > ch0);
+
+    const beforeUploads = mock.state.uploads.length;
+    const ins = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, ...ports });
+    assert.equal(ins.ok, false);
+    assert.match(ins.error, /senha|password/i);
+    assert.equal(mock.state.uploads.length, beforeUploads);
+    assert.equal(mock.state.launched.length, 0);
+    const dry = await installZipViaPortal(t, { host: '127.0.0.1', zipBytes: zip, dryRun: true, ...ports });
+    assert.equal(dry.ok, false);
+    assert.match(dry.error, /senha|password/i);
+    assert.equal(mock.state.uploads.length, beforeUploads);
+
+    const dev = await probeDevice(t, '127.0.0.1', { ports: mock.probePorts, digestPass: '' });
+    assert.equal(dev.summary.online, true);
+    assert.equal(dev.summary.portalAuthOk, false);
+    assert.equal(dev.summary.portalNeedsPassword, true);
+    assert.equal(dev.portal.needsPassword, true);
+    assert.equal(dev.portal.reachable, true);
+    const pc = dev.checks.find((c) => c.id === 'portal');
+    assert.equal(pc.status, 'warn');
+    assert.match(pc.detail, /senha|password/i);
+
+    const chSkip = mock.state.challenges;
+    const skipped = await probeDevice(t, '127.0.0.1', { ports: mock.probePorts, digestPass: '', skipPortal: true });
+    assert.equal(skipped.portal.skipped, true);
+    assert.equal(skipped.summary.portalSkipped, true);
+    assert.equal(skipped.checks.find((c) => c.id === 'portal').status, 'warn');
+    assert.match(skipped.checks.find((c) => c.id === 'portal').detail, /pulado|omitida|skipped/i);
+    assert.equal(mock.state.challenges, chSkip);
   } finally { await mock.close(); }
 });
 

@@ -104,14 +104,19 @@ Achados mantidos como referência (leitura apenas, sem copiar segredos):
   instalado.
 - Nada em `/nvram/plugins/837.zip` ou `557456.zip` foi modificado.
 
-## 3. Catálogo da loja (`store/index.json`, modelo de repositório)
+## 3. Catálogo da loja (`store/index.json` + `miragem-apps/index.json`)
 
-A loja segue o modelo de repositórios do Tweaks: a UI do gerenciador busca o
-`index.json` de cada repo habilitado (default
-`https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`,
-ou um `http://PC:porta/index.json` local), baixa o pacote pelo Chromium e envia
-para `POST /api/store/package/<id>` antes de chamar `apps.sh install`. A lista
-de repos fica em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`).
+A loja usa o modelo de catálogo de repositórios `index.json` (projeto
+**miragem-apps**, sem IP local): o app Roku `Miragem 1.2.0` (aba **Loja**,
+GitHub `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`)
+e a UI do gerenciador Ginga buscam o `index.json` de cada repo habilitado,
+baixam o pacote e enviam para o `miragemd` antes de chamar `apps.sh install`.
+No Ginga, a UI busca pelo Chromium; no app Roku, `AsyncGetToFile` →
+`AsyncPostFromFile` para `POST /api/store/package/<id>`. A lista de repos fica
+em `/nvram/miragem/store/repos.conf` (`GET/POST /api/store/repos`). O
+`store/index.json` local do repo é o fallback offline (`/api/store`). Não há
+Tweaks: o app/menu atual tem 5 abas (`Início, Sistema, Controle, Loja,
+Ajustes`) e idioma automático da TV (PT/EN).
 
 - **`miragem`** (`kind:"ndk"`, `package:"miragem-ndk.zip"`,
   `url:"packages/miragem-ndk.zip"`, `target:"auto"`): o zip fica em

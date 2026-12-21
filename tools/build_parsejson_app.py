@@ -143,7 +143,21 @@ def stage_assets():
     copy_bin(os.path.join(tools, "roku_detach_legacy.sh"), "detach.sh", 0o755)
     copy_bin(os.path.join(ROOT, "app", "manager.html"), "manager.html", 0o644)
     copy_bin(os.path.join(ROOT, "kernels.json"), "kernels.json", 0o644)
-    copy_bin(os.path.join(ROOT, "store", "index.json"), "store-index.json", 0o644)
+    # catalogo local de fallback: aceita apenas catalogo de apps (sem "tweaks" antigo)
+    store_idx_src = os.path.join(ROOT, "store", "index.json")
+    store_idx_dst = os.path.join(BIN, "store-index.json")
+    try:
+        cat = json.load(open(store_idx_src, encoding="utf-8"))
+        apps_cat = cat.get("apps") if isinstance(cat, dict) else None
+        old_tweaks = cat.get("tweaks") if isinstance(cat, dict) else None
+        if not isinstance(apps_cat, list) or (old_tweaks is not None and len(old_tweaks) > 0):
+            raise ValueError("catalogo nao e de apps ou ainda tem tweaks")
+        shutil.copyfile(store_idx_src, store_idx_dst)
+        os.chmod(store_idx_dst, 0o644)
+    except Exception as e:
+        print("aviso: store/index.json nao empacotado (%s)" % e)
+        if os.path.exists(store_idx_dst):
+            os.remove(store_idx_dst)
     copy_asset(os.path.join(ROOT, "brightscript_targets.json"), "targets.json", 0o644)
     copy_bin(os.path.join(ROOT, "brightscript_targets.json"), "targets.json", 0o644)
     # SSH (binarios musl estaticos do repo) + script + hash padrao 'miragem'

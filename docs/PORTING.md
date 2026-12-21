@@ -5,15 +5,19 @@ para outro modelo/build de Roku. Ele foi escrito para ser entregue a um agente
 de IA junto com o `update.roku` da **sua** TV: copie o bloco
 [PROMPT](#3-prompt-para-o-agente-copie-o-bloco) e preencha os `<...>`.
 
-> **EN (short):** Miragem targets **Roku TVs with Ginga on OS 15.0.4**; the
-> verified reference build is the **H536X / Philco PTV24G5YR2CP** (15.0.4.5537,
-> Linux **4.9.118** ARMv7, **no KASLR**). Only the GhostLock kernel offsets are
-> model-specific. To port to another kernel: get that TV's own `update.roku`,
-> extract the kernel, find the offsets listed in `exploit/README.md`, port the
-> trigger in `exploit/gx.c`, validate read/write on the device, and open a PR
-> adding a `kernels.json` entry. A port is only valid with **both** the root
-> offsets **and** the mandatory grsecurity/superroot flag block in `kernels.json`;
-> a different build needs different offsets and a wrong write can panic the TV.
+> **EN (short):** Miragem targets **Roku TVs on OS 15.0.4** via **Ginga/DTV
+> Play** or, without Ginga, via the **ParseJSON UAF** app
+> (`miragem-roku.zip`, dev mode/sideload); the verified reference build is the
+> **H536X / Philco PTV24G5YR2CP** (15.0.4.5537, Linux **4.9.118** ARMv7, **no
+> KASLR**). Only the GhostLock kernel offsets are model/build-specific. To
+> port to another kernel: get that TV's own `update.roku` (or read
+> `Firmware` read-only via uid 501 with `tools/fallback_kernel.py
+> --scan-mtd Firmware`), extract the kernel, find the offsets listed in
+> `exploit/README.md`, port the trigger in `exploit/gx.c`, validate
+> read/write on the device, and open a PR adding a `kernels.json` entry. A
+> port is only valid with **both** the root offsets **and** the mandatory
+> grsecurity/superroot flag block in `kernels.json`; a different build needs
+> different offsets and a wrong write can panic the TV.
 
 ## 0. Duas tabelas e a base `0x43e40000` (ParseJSON UAF vs GhostLock)
 
@@ -142,8 +146,16 @@ python3 tools/fallback_kernel.py --update-roku update.roku --out DIR   --target-
 
 # offline: kernel isolado (ELF/vmlinux, uImage, zImage/gzip/lzma, AImage ou dump MTD)
 python3 tools/fallback_kernel.py --kernel arquivo --system-map System.map --out DIR
+
+# testes leves das peças (CRC/AImage/manifest/roles; não precisam de firmware):
+python3 tools/test_fallback_kernel.py
 ```
 
+O `fallback_kernel.py --help` lista todas as opções (`--scan-mtd`,
+`--dump-mtd`, `--analyze-dump`, `--chunk-size` 1..8 MiB, `--max-bytes`,
+`--emit-json`, `--verified`, `--superroot-verified`, `--lock-optional` etc.).
+Requisitos do PC: `capstone` para o solver Thumb-2 (sem ele o script avisa e
+deixa `TODO`); `cryptography` ou `openssl` para o AES do `update.roku`.
 O script salva `collect.json` + `kernels.draft.json` (compatibilidade) e, quando
 há kernel analisado, **`kernels.generated.json`** (schema 1, pronto para
 revisão/PR) + **`port-report.json`** (hashes, seções AImage/uImage, evidências
@@ -194,15 +206,19 @@ o app do instalador estiver aberto; reiniciar a TV apaga root/shell/manager
 
 ## 1. O que é específico da build
 
-O Miragem é feito para **qualquer TV Roku com Ginga no Roku OS 15.0.4**. O que
-é compartilhado entre esses aparelhos:
+O Miragem é feito para TVs Roku no **Roku OS 15.0.4**, por dois caminhos
+independentes do kernel: **com Ginga/DTV Play** (entrypoint original, Brasil)
+ou **sem Ginga**, pelo app **ParseJSON UAF** (`miragem-roku.zip` no slot `dev`,
+dev mode/sideload; `Miragem 1.2.0`). O que é compartilhado entre os aparelhos:
 
 | Parte | Compartilhado? |
 |---|---|
-| Entrypoint (app Ginga/DTV Play em `ginga/installed/<id>/`) | ✅ sim, em TVs com Ginga |
-| Estágio do navegador (Chromium 104) até **uid 500** | ✅ em builds 15.0.4 com o mesmo navegador |
-| Agente/gerenciador (`miragemd`, `tvsh`) | ✅ sim |
-| **Offsets do GhostLock** (`init_cred`, `tcp_wmem`, `runqueues`…) | ❌ **por kernel/build** |
+| Entrypoint **Ginga/DTV Play** (app em `ginga/installed/<id>/`) | ✅ sim, em TVs com Ginga |
+| Entrypoint **ParseJSON UAF** (app Roku `miragem-roku.zip` no slot `dev`) | ✅ sim, em TVs com dev mode/sideload (**não** precisa de Ginga nem dos servidores PC no root) |
+| Estágio Chromium 104 (CVE-2023-3079) até **uid 500** | ✅ apenas no fluxo Ginga, em builds 15.0.4 com o mesmo navegador |
+| Descoberta dinâmica do ParseJSON UAF (`libBrightScript`/GOT `strtod`/libc `system`) | ✅ em runtime no app Roku; `brightscript_targets.json` é opcional/fallback |
+| Agente/gerenciador (`miragemd`, `tvsh`, SSH) | ✅ sim |
+| **Offsets do GhostLock** (`init_cred`, `tcp_wmem`, `runqueues`…) e **superroot** | ❌ **por kernel/build** (`kernels.json`) |
 
 O kernel **não** é genérico: os offsets abaixo valem só para o build de
 referência (o único verificado até agora):
@@ -296,13 +312,19 @@ CONTEXTO DO PROJETO
 - Build de referência (verificada): Roku H536X / Philco PTV24G5YR2CP, Roku OS
   15.0.4.5537 (build G1G.04E05537A), Linux 4.9.118 ARMv7 (MStar mt5867), sem
   KASLR, _stext 0x80100000.
-- O Miragem roda em qualquer TV Roku com Ginga no OS 15.0.4; só os offsets do
-  GhostLock mudam. Meu kernel está em anexo/à mão: extraia dele e porte.
-- Cadeia: foothold uid=500 (Chromium 104 + CVE-2023-3079) -> GhostLock
-  (corrida de futex PI/rt_mutex) -> task->cred = init_cred e
-  task->fs = init_fs (escape do chroot) -> agente root/PTY.
+- O Miragem roda no Roku OS 15.0.4 em TVs com Ginga (fluxo original) e sem
+  Ginga (app ParseJSON UAF `miragem-roku.zip`, dev mode/sideload); só os
+  offsets do GhostLock mudam por kernel. Meu kernel está em anexo/à mão:
+  extraia dele e porte (ou use o autoport `tools/fallback_kernel.py` via
+  uid501, se disponível).
+- Cadeia: (a) Ginga: foothold uid=500 (Chromium 104 + CVE-2023-3079) ->
+  GhostLock; ou (b) ParseJSON UAF (app dev sideload; descoberta dinâmica de
+  classes/ELF/GOT strtod/libc system em runtime) -> GhostLock. Em ambos:
+  task->cred = init_cred e task->fs = init_fs (escape do chroot) -> agente
+  root/PTY.
 - Fontes: exploit/gx.c, exploit/gx_bind.c, exploit/rootagent.c,
-  exploit/README.md, docs/RE.md e kernels.json.
+  exploit/README.md, apps/miragem-roku/README.md, docs/RE.md, docs/PORTING.md,
+  docs/KERNELS.md, docs/SUPERROOT.md e kernels.json.
 - A tabela de offsets do alvo atual está em kernels.json
   (id h536x-15.0.4.5537). NÃO reuse esses valores em outro kernel. Portar exige
   os DOIS conjuntos: offsets do root E bloco superroot (flags do grsecurity).

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e7d2d8">
-<title>Miragem · root e gerenciador para TVs Roku com Ginga</title>
-<meta name="description" content="Miragem instala root e um gerenciador homebrew em TVs Roku com Ginga no Roku OS 15.0.4. Verificado no H536X / Philco PTV24G5YR2CP; outros modelos portam o GhostLock.">
+<title>Miragem · root e gerenciador para TVs Roku (Ginga + ParseJSON UAF)</title>
+<meta name="description" content="Miragem v1.0.1: root e gerenciador homebrew em TVs Roku OS 15.0.4 por dois métodos — Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta em runtime). Inclui Miragem Studio para PC e Android e autoport de kernel via uid 501.">
 <link rel="icon" href="assets/logo.png">
 <style>
 @font-face{font-family:'Parisienne';font-style:normal;font-weight:400;font-display:swap;
@@ -52,6 +52,7 @@ h1 em{font-style:normal;color:var(--brand)}
 .screen{position:relative;border-radius:26px;padding:22px;background:rgba(255,255,255,.42);
   border:1px solid var(--line);box-shadow:0 34px 70px -46px rgba(52,36,60,.7);text-align:center}
 .screen-logo{font-family:'Parisienne',cursive;font-size:clamp(56px,8vw,88px);line-height:1;color:var(--brand);text-align:center;text-shadow:0 10px 24px rgba(60,40,70,.22)}
+.screen .ver{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--faint);margin-top:2px}
 .screen .state{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:16px;font-size:11.5px;color:var(--faint)}
 .screen .state span{background:rgba(255,255,255,.5);border:1px solid var(--line);border-radius:999px;padding:5px 10px}
 .screen .state i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--ok)}
@@ -67,29 +68,19 @@ h2{margin:0;font-size:clamp(20px,2.4vw,27px);font-weight:600;letter-spacing:-.01
 .tile b{display:block;margin:7px 0 6px;font-size:16.5px;font-weight:600}
 .tile p{margin:0;font-size:14px;color:var(--soft)}
 
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;counter-reset:s}
-@media (max-width:780px){.steps{grid-template-columns:1fr}}
-.step{counter-increment:s;position:relative;padding:22px 20px 20px 22px;border-radius:20px;
-  background:rgba(255,255,255,.4);border:1px solid var(--line)}
-.step:before{content:"0" counter(s);display:block;font-variant-numeric:tabular-nums;font-size:12px;
-  letter-spacing:.18em;color:var(--faint);margin-bottom:8px}
-.step b{font-size:16px;display:block;margin-bottom:6px}
-.step p{margin:0;font-size:14px;color:var(--soft)}
-
-.targets{display:grid;gap:10px}
-.tcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 18px;align-items:center;
-  padding:18px 20px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
-@media (max-width:620px){.tcard{grid-template-columns:1fr}}
-.tcard .name{font-weight:600;font-size:16px}
-.tcard .meta{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:var(--soft);margin-top:4px}
-.tcard .flags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.flag{font-size:11px;border-radius:999px;padding:3px 9px;border:1px solid var(--line);background:rgba(255,255,255,.45);color:var(--soft)}
-.flag.ok{color:var(--ok);border-color:rgba(47,125,91,.3);background:rgba(47,125,91,.08)}
-.flag.warn{color:var(--warn);border-color:rgba(163,80,95,.3);background:rgba(163,80,95,.08)}
-.tcard .go{justify-self:end;font-size:13.5px;font-weight:600;text-decoration:none;padding:10px 16px;border-radius:999px;
-  border:1px solid var(--line);background:rgba(255,255,255,.6);white-space:nowrap}
-.tcard .go:hover{background:#fff}
-.empty{padding:20px;border-radius:18px;border:1px dashed rgba(255,255,255,.85);color:var(--soft);font-size:14px}
+.dlgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:780px){.dlgrid{grid-template-columns:1fr}}
+.dltile{padding:20px;border-radius:20px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.dltile .k{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+.dltile b{font-size:16.5px;font-weight:600}
+.dltile .file{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:var(--soft);
+  background:rgba(255,255,255,.5);border:1px solid var(--line);border-radius:6px;padding:2px 6px;align-self:flex-start}
+.dltile p{margin:0;font-size:13.5px;color:var(--soft)}
+.dltile .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.dltile .links a{font-size:13px;font-weight:600;text-decoration:none;padding:9px 15px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,255,255,.6)}
+.dltile .links a:hover{background:#fff}
+.dltile .links a.primary{background:linear-gradient(180deg,#fff,#fff4f1)}
 
 .warnbox{border-left:3px solid var(--warn);background:rgba(255,255,255,.5);border-radius:0 18px 18px 0;
   padding:18px 22px;font-size:14px;color:var(--soft)}
@@ -97,6 +88,8 @@ h2{margin:0;font-size:clamp(20px,2.4vw,27px);font-weight:600;letter-spacing:-.01
 .warnbox ul{margin:8px 0 0;padding-left:18px}
 .warnbox li{margin:5px 0}
 .warnbox a{color:#7a3d4c}
+.note{font-size:13px;color:var(--faint);margin:12px 0 0}
+.note a{color:#7a3d4c}
 footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.45);
   padding-top:22px;font-size:12px;color:var(--faint)}
 footer a{text-decoration:none;border-bottom:1px dotted rgba(55,42,64,.3)}
@@ -110,11 +103,12 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <header>
   <a class="brand" href="/" aria-label="Miragem"><b>miragem</b></a>
   <nav>
-    <a href="#como" data-i18n="nav_how">Como funciona</a>
+    <a href="#como" data-i18n="nav_how">Métodos</a>
+    <a href="#studio" data-i18n="nav_studio">Studio</a>
     <a href="#compat" data-i18n="nav_compat">Compatibilidade</a>
+    <a href="#downloads" data-i18n="nav_downloads">Downloads</a>
     <a href="#aviso" data-i18n="nav_warn">Aviso</a>
     <a href="/gerador" data-i18n="nav_usb">Pacote USB</a>
-    <a href="/gerador" data-i18n="nav_install">Instalar</a>
     <span class="langs" id="langs">
       <button data-lang="pt">PT</button><button data-lang="en">EN</button><button data-lang="es">ES</button>
     </span>
@@ -123,26 +117,30 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 
 <div class="hero">
   <div>
-    <p class="eyebrow" data-i18n="eyebrow">TV digital · homebrew</p>
+    <p class="eyebrow" data-i18n="eyebrow">TV digital · homebrew · v1.0.1</p>
     <h1><span data-i18n="h1a">Sua TV,</span><br><em data-i18n="h1b">outras possibilidades.</em></h1>
-    <p class="lede" data-i18n="lede">Root e gerenciador homebrew para TVs Roku com Ginga no Roku OS 15.0.4. O app entra pelo canal interativo do pendrive, abre o Chromium 104 como uid 500 e o GhostLock leva ao root — sem atualizar o firmware.</p>
+    <p class="lede" data-i18n="lede">Root e gerenciador homebrew para TVs Roku OS 15.0.4 por dois métodos: Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta de endereços em runtime). Inclui o Miragem Studio para PC e celular e autoport de kernel via uid 501.</p>
     <div class="cta">
-      <a class="btn" href="/gerador" data-i18n="cta_install">Instalar na TV</a>
+      <a class="btn" href="#downloads" data-i18n="cta_download">Baixar v1.0.1</a>
       <a class="btn ghost" href="#como" data-i18n="cta_how">Ver como funciona</a>
+      <a class="btn ghost" href="/gerador" data-i18n="cta_usb">Instalar via USB (Ginga)</a>
     </div>
     <div class="chips">
       <span class="chip"><b>Roku OS 15.0.4</b></span>
       <span class="chip"><b>Ginga</b> · ISDB-Tb</span>
+      <span class="chip"><b>ParseJSON UAF</b> · <span data-i18n="chip_noginga">sem Ginga</span></span>
       <span class="chip"><b>H536X</b> / Philco verificado</span>
-      <span class="chip" data-i18n="chip_others">outros modelos: portar o GhostLock</span>
+      <span class="chip" data-i18n="chip_others">outros modelos: autoport via uid 501</span>
     </div>
   </div>
   <div class="screen">
     <div class="screen-logo" aria-label="Miragem">miragem</div>
+    <div class="ver">v1.0.1 · Ginga + ParseJSON UAF</div>
     <div class="state">
       <span><i></i><span data-i18n="st_root">root uid 0</span></span>
       <span><span data-i18n="st_shell">shell 2222</span></span>
       <span><span data-i18n="st_mgr">gerenciador 8090</span></span>
+      <span><span data-i18n="st_studio">Studio PC/Android</span></span>
     </div>
   </div>
 </div>
@@ -150,17 +148,51 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <section id="como">
   <div class="sec-head">
     <div>
-      <h2 data-i18n="how_title">Como funciona</h2>
-      <p class="sub" data-i18n="how_sub">Três estágios, todos no próprio aparelho. Nada de firmware modificado, nada de downgrade forçado.</p>
+      <h2 data-i18n="how_title">Dois métodos, um objetivo</h2>
+      <p class="sub" data-i18n="how_sub">Ginga preservado e ParseJSON UAF sem Ginga chegam ao GhostLock e ao root por sessão — sem flash, MTD write ou troca de firmware.</p>
     </div>
   </div>
   <div class="grid3">
-    <div class="tile"><div class="k">01 · <span data-i18n="how1_k">entrada</span></div><b data-i18n="how1_t">App Ginga no pendrive</b>
-      <p data-i18n="how1_p">A TV carrega o app HTML5 de <code>/ginga/installed/</code> na entrada Antena TV. É o entrypoint que existe nas TVs brasileiras com Ginga.</p></div>
-    <div class="tile"><div class="k">02 · <span data-i18n="how2_k">navegador</span></div><b data-i18n="how2_t">Chromium 104 → uid 500</b>
-      <p data-i18n="how2_p">O payload V8 (CVE-2023-3079) roda no navegador do app e entrega execução como user 500 — o mesmo em qualquer build 15.0.4.</p></div>
-    <div class="tile"><div class="k">03 · <span data-i18n="how3_k">kernel</span></div><b data-i18n="how3_t">GhostLock → root</b>
-      <p data-i18n="how3_p">A corrida de futex troca a credencial do processo e escapa do chroot. Os offsets são por kernel: o do H536X já está publicado.</p></div>
+    <div class="tile"><div class="k">01 · <span data-i18n="how1_k">entrada · Ginga</span></div><b data-i18n="how1_t">App Ginga no pendrive</b>
+      <p data-i18n="how1_p">Para TVs com Ginga/ISDB-Tb: o pacote USB abre o app HTML5 em /ginga/installed/ na entrada Antena TV, sobe o Chromium 104 como uid 500 e o gx_bind conecta de volta ao PC com o start_servers.sh. Fluxo 100% preservado.</p></div>
+    <div class="tile"><div class="k">02 · <span data-i18n="how2_k">entrada · sem Ginga</span></div><b data-i18n="how2_t">ParseJSON UAF (dev mode)</b>
+      <p data-i18n="how2_p">Para TVs sem Ginga e fora do Brasil: o app Roku miragem-roku.zip entra no slot dev pelo portal Digest (Miragem Studio). Descobre os endereços em runtime (libBrightScript → GOT strtod → libc system); brightscript_targets.json é opcional/fallback.</p></div>
+    <div class="tile"><div class="k">03 · <span data-i18n="how3_k">kernel · root</span></div><b data-i18n="how3_t">GhostLock + autoport uid 501</b>
+      <p data-i18n="how3_p">O kernel é conferido contra kernels.json antes do GhostLock; se for desconhecido, o exploit não roda e sobe o shell seguro u501sh (2223). Com uid 501 somente leitura, o autoport extrai o kernel e deriva offsets/superroot.</p></div>
+  </div>
+</section>
+
+<section id="studio">
+  <div class="sec-head">
+    <div>
+      <h2 data-i18n="studio_title">Miragem Studio</h2>
+      <p class="sub" data-i18n="studio_sub">App portátil com o mesmo codebase para PC (Electron) e celular (Android/Capacitor), em PT-BR, EN e ES: instala, gerencia e ajuda a portar o Miragem.</p>
+    </div>
+    <a class="btn ghost" href="#downloads" data-i18n="studio_dl">Baixar Studio</a>
+  </div>
+  <div class="grid3">
+    <div class="tile"><div class="k">01 · <span data-i18n="studio1_k">instalar</span></div><b data-i18n="studio1_t">Portal Digest (dev sideload)</b>
+      <p data-i18n="studio1_p">Descobre a TV na LAN/ECP e instala o miragem-roku.zip via POST /plugin_install com Digest. A senha do portal dev não tem padrão embutido: o campo começa vazio e é obrigatório, salvo apenas no aparelho do usuário. O dry-run testa o Digest sem enviar o ZIP.</p></div>
+    <div class="tile"><div class="k">02 · <span data-i18n="studio2_k">gerenciar · kernel</span></div><b data-i18n="studio2_t">Manager + coleta uid 501 read-only</b>
+      <p data-i18n="studio2_p">Fala com o manager 8090/ECP, coleta kernel e MTD somente leitura via u501sh (2223), analisa uImage/ELF/gzip/xz e gera kernels.draft.json. O autoport usa tools/fallback_kernel.py no PC.</p></div>
+    <div class="tile"><div class="k">03 · <span data-i18n="studio3_k">portar · publicar</span></div><b data-i18n="studio3_t">GitHub issue/PR com dry-run</b>
+      <p data-i18n="studio3_p">Abre issue ou PR via API com kernels.draft.json, report.md e collect.log redigidos (sem token/IP/serial/MAC/firmware/dumps); dry-run simula sem rede. Validado com 43/43 testes Node e build Windows (instalador NSIS + ZIP portátil).</p></div>
+  </div>
+  <p class="note" data-i18n="studio_note">O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; o build Windows validado está na release v1.0.1.</p>
+</section>
+
+<section id="kernel">
+  <div class="sec-head">
+    <div>
+      <h2 data-i18n="kernel_title">Kernel só com uid 501 + autoport</h2>
+      <p class="sub" data-i18n="kernel_sub">Sem root, o uid 501 lê /dev/mtdblock_* (grupo app) em modo somente leitura via READCHUNK e o autoport deriva os offsets do GhostLock e o bloco superroot.</p>
+    </div>
+  </div>
+  <div class="warnbox">
+    <ul>
+      <li><b data-i18n="kernel_h536x_t">H536X / Firmware (validado):</b> <span data-i18n="kernel_h536x_p">AImage imgARMcCprod → uImage gzip (~4,36 MB lidos em ~7,2 s) → Linux 4.9.118; os 18 offsets e o bloco superroot batem exato com kernels.json (h536x-15.0.4.5537).</span></li>
+      <li><b data-i18n="kernel_semp_t">Semp S42R / update.roku.tcl.roku (offline, não validado em TV):</b> <span data-i18n="kernel_semp_p">AES-128-CBC → TAR com imagens main e rescue (kernels Linux 4.9.118 de 2026-08-05); offsets e superroot derivados estaticamente. Ainda falta validação em hardware da TV e alguns campos ficam marcados como TODO.</span></li>
+    </ul>
   </div>
 </section>
 
@@ -168,35 +200,105 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   <div class="sec-head">
     <div>
       <h2 data-i18n="compat_title">Modelos e kernels</h2>
-      <p class="sub" data-i18n="compat_sub">O Miragem é o mesmo em qualquer Roku TV com Ginga no 15.0.4. O que muda de modelo para modelo é só o kernel do GhostLock.</p>
+      <p class="sub" data-i18n="compat_sub">O Miragem roda em Roku OS 15.0.4: pelo Ginga em TVs com Ginga/ISDB-Tb (Brasil) ou pelo ParseJSON UAF em TVs com dev mode/portal, inclusive sem Ginga. O que muda por modelo é o kernel do GhostLock.</p>
     </div>
     <a class="btn ghost" href="/gerador" data-i18n="compat_pick">Gerar USB</a>
   </div>
   <div class="targets" id="targets">
     <div class="empty" data-i18n="compat_loading">Carregando o catálogo…</div>
   </div>
-  <p class="sub" style="margin-top:14px" data-i18n="compat_foot">Seu modelo não está aqui? O instalador ainda chega ao user 500; o GhostLock precisa de um port (docs/PORTING.md).</p>
+  <p class="sub" style="margin-top:14px" data-i18n="compat_foot">Seu modelo não está aqui? Use o Miragem Studio ou o autoport via uid 501 para coletar o kernel e derivar os offsets; veja docs/PORTING.md e docs/KERNELS.md.</p>
+</section>
+
+<section id="downloads">
+  <div class="sec-head">
+    <div>
+      <h2 data-i18n="dl_title">Downloads · Release v1.0.1</h2>
+      <p class="sub" data-i18n="dl_sub">Baixe o app Roku (ParseJSON UAF) ou o Miragem Studio (PC + celular). O fluxo Ginga preservado continua no pacote USB/instalador.</p>
+    </div>
+    <a class="btn ghost" href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1" rel="noopener" data-i18n="dl_release_btn">Ver release v1.0.1</a>
+  </div>
+  <div class="dlgrid">
+    <div class="dltile">
+      <div class="k" data-i18n="dl_roku_k">App Roku · ParseJSON UAF / dev sideload</div>
+      <b>miragem-roku.zip</b>
+      <span class="file">miragem-roku.zip</span>
+      <p data-i18n="dl_roku_p">É o app Roku unificado (instalador + manager) para o slot dev, sem Ginga. Não é o Miragem Studio nem o pacote USB do fluxo Ginga.</p>
+      <div class="links">
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip" rel="noopener" data-i18n="dl_roku_btn">Baixar miragem-roku.zip</a>
+      </div>
+    </div>
+    <div class="dltile">
+      <div class="k" data-i18n="dl_studio_k">Miragem Studio · PC Windows x64</div>
+      <b data-i18n="dl_win_t">Instalador Windows</b>
+      <span class="file">Miragem-Studio-1.0.1-win-x64.exe</span>
+      <p data-i18n="dl_win_p">Instalador NSIS do Studio para PC (Electron), com o mesmo codebase do Android. Build Windows validado; senha do portal não é embutida.</p>
+      <div class="links">
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe" rel="noopener" data-i18n="dl_win_btn">Baixar instalador .exe</a>
+      </div>
+    </div>
+    <div class="dltile">
+      <div class="k" data-i18n="dl_portable_k">Miragem Studio · PC Windows x64</div>
+      <b data-i18n="dl_portable_t">ZIP portátil</b>
+      <span class="file">Miragem-Studio-1.0.1-win-x64-portable.zip</span>
+      <p data-i18n="dl_portable_p">Versão portátil do Studio para Windows, sem instalação. Mesmo app PC: instalar por Digest, manager, coleta uid 501, autoport e GitHub PR/issue com dry-run.</p>
+      <div class="links">
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip" rel="noopener" data-i18n="dl_portable_btn">Baixar ZIP portátil</a>
+      </div>
+    </div>
+    <div class="dltile">
+      <div class="k" data-i18n="dl_mobile_k">Android APK · builds desktop</div>
+      <b data-i18n="dl_mobile_t">Release / GitHub Actions</b>
+      <p data-i18n="dl_mobile_p">O APK Android (Capacitor) e os builds desktop Linux/macOS são gerados pelos workflows do GitHub Actions. Se o nome do artefato variar, use a release mais recente ou a página de Actions como fallback.</p>
+      <div class="links">
+        <a href="https://github.com/teogabrielofc/miragem/releases/latest" rel="noopener" data-i18n="dl_latest_btn">Release mais recente</a>
+        <a href="https://github.com/teogabrielofc/miragem/actions/workflows/studio-android.yml" rel="noopener" data-i18n="dl_actions_apk">Actions: APK Android</a>
+        <a href="https://github.com/teogabrielofc/miragem/actions/workflows/studio-desktop.yml" rel="noopener" data-i18n="dl_actions_desktop">Actions: Desktop</a>
+      </div>
+    </div>
+    <div class="dltile">
+      <div class="k" data-i18n="dl_ginga_k">Fluxo Ginga · preservado</div>
+      <b data-i18n="dl_ginga_t">Pacote USB / instalador</b>
+      <p data-i18n="dl_ginga_p">Para TVs com Ginga/ISDB-Tb: gere o pacote USB com o MANIFEST da TV e use o instalador com o PC na mesma rede rodando o start_servers.sh. O fluxo Ginga continua igual.</p>
+      <div class="links">
+        <a href="/gerador" data-i18n="dl_ginga_usb">Gerar pacote USB</a>
+        <a href="/installer" data-i18n="dl_ginga_inst">Abrir instalador</a>
+      </div>
+    </div>
+    <div class="dltile">
+      <div class="k" data-i18n="dl_docs_k">Documentação</div>
+      <b data-i18n="dl_docs_t">Métodos, Studio e autoport</b>
+      <p data-i18n="dl_docs_p">Detalhes dos dois métodos, do Studio, do autoport via uid 501 e do catálogo de kernels ficam em docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md e docs/KERNELS.md.</p>
+      <div class="links">
+        <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1" rel="noopener" data-i18n="dl_tag_btn">Release v1.0.1</a>
+        <a href="/kernels.json" data-i18n="dl_kernels_btn">kernels.json</a>
+      </div>
+    </div>
+  </div>
+  <p class="note" data-i18n="dl_note">Links diretos apontam para a release v1.0.1 em github.com/teogabrielofc/miragem. miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.</p>
 </section>
 
 <section id="aviso">
   <div class="sec-head"><h2 data-i18n="warn_title">Antes de instalar</h2></div>
   <div class="warnbox">
-    <b data-i18n="warn_1_t">Só Roku OS 15.0.4.</b>
-    <span data-i18n="warn_1_p">Não aceite a atualização 16.0: ela remove a cadeia de certificados que o fluxo usa e o GhostLock deixa de valer. Se a TV já estiver na 16.0, pare aqui.</span>
+    <b data-i18n="warn_1_t">Roku OS 15.0.4 (Ginga ou dev mode).</b>
+    <span data-i18n="warn_1_p">Não aceite a atualização 16.0: ela remove a cadeia de certificados que o fluxo Ginga usa e o GhostLock deixa de valer; o ParseJSON UAF/descoberta dinâmica também não foi validado no 16.0. Se a TV já estiver na 16.0, pare aqui.</span>
     <ul>
       <li><b data-i18n="warn_2_t">Downgrade:</b> <span data-i18n="warn_2_p">o update oficial fica em</span> <a href="https://tvupdate.roku.com/" rel="noopener">tvupdate.roku.com</a>. <span data-i18n="warn_2_p2">Se ele ainda oferecer a 15.0.4 para o seu modelo/serial, instale essa imagem — existe a chance de continuar servida mesmo com a 16.0 no ar, mas não é garantido.</span></li>
-      <li><b data-i18n="warn_3_t">Backup:</b> <span data-i18n="warn_3_p">se você conseguir o <code>update.roku</code> da 15.0.4, espelhe no archive.org e avise numa issue do repositório. É o backup caso a Roku tire a imagem do ar.</span></li>
-      <li><b data-i18n="warn_4_t">Risco:</b> <span data-i18n="warn_4_p">é pesquisa em hardware próprio, sem garantia. Um port errado de kernel pode travar a TV; faça só na sua.</span></li>
-      <li><b data-i18n="warn_5_t">IP do PC:</b> <span data-i18n="warn_5_p">o instalador pede o IPv4 do PC porque o gx_bind.rld é compilado com esse endereço e conecta de volta nele (47190/47192) para buscar o agente root. PC e TV na mesma rede, e o start_servers.sh rodando.</span></li>
+      <li><b data-i18n="warn_3_t">Backup:</b> <span data-i18n="warn_3_p">se você conseguir o update.roku da 15.0.4, espelhe no archive.org e avise numa issue do repositório. É o backup caso a Roku tire a imagem do ar.</span></li>
+      <li><b data-i18n="warn_4_t">Risco:</b> <span data-i18n="warn_4_p">é pesquisa em hardware próprio, sem garantia. Um port errado de kernel pode travar a TV; faça só na sua. O port Semp S42R é derivado estaticamente e ainda não foi validado em TV.</span></li>
+      <li><b data-i18n="warn_5_t">IP do PC (fluxo Ginga):</b> <span data-i18n="warn_5_p">no fluxo Ginga, o instalador pede o IPv4 do PC porque o gx_bind.rld é compilado com esse endereço e conecta de volta nele (47190/47192) para buscar o agente root — PC e TV na mesma rede, com o start_servers.sh rodando. No ParseJSON UAF (dev sideload) o app roda sozinho na TV depois de instalado.</span></li>
+      <li><b data-i18n="warn_6_t">Senha do portal dev:</b> <span data-i18n="warn_6_p">o Miragem Studio não tem senha padrão/hardcoded; o campo começa vazio e é obrigatório para conectar/instalar via Digest. Informe a senha definida no dev mode da sua TV; ela fica só no seu aparelho.</span></li>
     </ul>
   </div>
 </section>
 
 <footer>
-  <span>miragem · <span data-i18n="foot_note">pesquisa no próprio aparelho</span> · MIT</span>
+  <span>miragem v1.0.1 · <span data-i18n="foot_note">pesquisa no próprio aparelho</span> · MIT</span>
   <span>
-    <a href="/gerador" data-i18n="nav_install">Instalar</a> ·
+    <a href="#downloads" data-i18n="nav_downloads">Downloads</a> ·
     <a href="/gerador" data-i18n="nav_usb">Pacote USB</a> ·
+    <a href="#como" data-i18n="nav_install">Instalar</a> ·
     <a href="/kernels.json">kernels.json</a>
     <span id="repo"></span>
   </span>
@@ -209,60 +311,234 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 (function(){
   "use strict";
   var STR = {
-    pt:{nav_how:"Como funciona",nav_compat:"Compatibilidade",nav_warn:"Aviso",nav_usb:"Pacote USB",nav_install:"Instalar",
-      eyebrow:"TV digital · homebrew",h1a:"Sua TV,",h1b:"outras possibilidades.",
-      lede:"Root e gerenciador homebrew para TVs Roku com Ginga no Roku OS 15.0.4. O app entra pelo canal interativo do pendrive, abre o Chromium 104 como uid 500 e o GhostLock leva ao root — sem atualizar o firmware.",
-      cta_install:"Instalar na TV",cta_how:"Ver como funciona",chip_others:"outros modelos: portar o GhostLock",
-      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gerenciador 8090",
-      how_title:"Como funciona",how_sub:"Três estágios, todos no próprio aparelho. Nada de firmware modificado, nada de downgrade forçado.",
-      how1_k:"entrada",how1_t:"App Ginga no pendrive",how1_p:"A TV carrega o app HTML5 de /ginga/installed/ na entrada Antena TV. É o entrypoint que existe nas TVs brasileiras com Ginga.",
-      how2_k:"navegador",how2_t:"Chromium 104 → uid 500",how2_p:"O payload V8 (CVE-2023-3079) roda no navegador do app e entrega execução como user 500 — o mesmo em qualquer build 15.0.4.",
-      how3_k:"kernel",how3_t:"GhostLock → root",how3_p:"A corrida de futex troca a credencial do processo e escapa do chroot. Os offsets são por kernel: o do H536X já está publicado.",
-      compat_title:"Modelos e kernels",compat_sub:"O Miragem é o mesmo em qualquer Roku TV com Ginga no 15.0.4. O que muda de modelo para modelo é só o kernel do GhostLock.",
+    pt:{
+      nav_how:"Métodos",nav_studio:"Studio",nav_compat:"Compatibilidade",nav_downloads:"Downloads",nav_warn:"Aviso",nav_usb:"Pacote USB",nav_install:"Instalar",
+      eyebrow:"TV digital · homebrew · v1.0.1",h1a:"Sua TV,",h1b:"outras possibilidades.",
+      lede:"Root e gerenciador homebrew para TVs Roku OS 15.0.4 por dois métodos: Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta de endereços em runtime). Inclui o Miragem Studio para PC e celular e autoport de kernel via uid 501.",
+      cta_download:"Baixar v1.0.1",cta_how:"Ver como funciona",cta_usb:"Instalar via USB (Ginga)",
+      chip_noginga:"sem Ginga",chip_others:"outros modelos: autoport via uid 501",
+      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gerenciador 8090",st_studio:"Studio PC/Android",
+      how_title:"Dois métodos, um objetivo",how_sub:"Ginga preservado e ParseJSON UAF sem Ginga chegam ao GhostLock e ao root por sessão — sem flash, MTD write ou troca de firmware.",
+      how1_k:"entrada · Ginga",how1_t:"App Ginga no pendrive",
+      how1_p:"Para TVs com Ginga/ISDB-Tb: o pacote USB abre o app HTML5 em /ginga/installed/ na entrada Antena TV, sobe o Chromium 104 como uid 500 e o gx_bind conecta de volta ao PC com o start_servers.sh. Fluxo 100% preservado.",
+      how2_k:"entrada · sem Ginga",how2_t:"ParseJSON UAF (dev mode)",
+      how2_p:"Para TVs sem Ginga e fora do Brasil: o app Roku miragem-roku.zip entra no slot dev pelo portal Digest (Miragem Studio). Descobre os endereços em runtime (libBrightScript → GOT strtod → libc system); brightscript_targets.json é opcional/fallback.",
+      how3_k:"kernel · root",how3_t:"GhostLock + autoport uid 501",
+      how3_p:"O kernel é conferido contra kernels.json antes do GhostLock; se for desconhecido, o exploit não roda e sobe o shell seguro u501sh (2223). Com uid 501 somente leitura, o autoport extrai o kernel e deriva offsets/superroot.",
+      studio_title:"Miragem Studio",studio_sub:"App portátil com o mesmo codebase para PC (Electron) e celular (Android/Capacitor), em PT-BR, EN e ES: instala, gerencia e ajuda a portar o Miragem.",
+      studio_dl:"Baixar Studio",
+      studio1_k:"instalar",studio1_t:"Portal Digest (dev sideload)",
+      studio1_p:"Descobre a TV na LAN/ECP e instala o miragem-roku.zip via POST /plugin_install com Digest. A senha do portal dev não tem padrão embutido: o campo começa vazio e é obrigatório, salvo apenas no aparelho do usuário. O dry-run testa o Digest sem enviar o ZIP.",
+      studio2_k:"gerenciar · kernel",studio2_t:"Manager + coleta uid 501 read-only",
+      studio2_p:"Fala com o manager 8090/ECP, coleta kernel e MTD somente leitura via u501sh (2223), analisa uImage/ELF/gzip/xz e gera kernels.draft.json. O autoport usa tools/fallback_kernel.py no PC.",
+      studio3_k:"portar · publicar",studio3_t:"GitHub issue/PR com dry-run",
+      studio3_p:"Abre issue ou PR via API com kernels.draft.json, report.md e collect.log redigidos (sem token/IP/serial/MAC/firmware/dumps); dry-run simula sem rede. Validado com 43/43 testes Node e build Windows (instalador NSIS + ZIP portátil).",
+      studio_note:"O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; o build Windows validado está na release v1.0.1.",
+      kernel_title:"Kernel só com uid 501 + autoport",
+      kernel_sub:"Sem root, o uid 501 lê /dev/mtdblock_* (grupo app) em modo somente leitura via READCHUNK e o autoport deriva os offsets do GhostLock e o bloco superroot.",
+      kernel_h536x_t:"H536X / Firmware (validado):",
+      kernel_h536x_p:"AImage imgARMcCprod → uImage gzip (~4,36 MB lidos em ~7,2 s) → Linux 4.9.118; os 18 offsets e o bloco superroot batem exato com kernels.json (h536x-15.0.4.5537).",
+      kernel_semp_t:"Semp S42R / update.roku.tcl.roku (offline, não validado em TV):",
+      kernel_semp_p:"AES-128-CBC → TAR com imagens main e rescue (kernels Linux 4.9.118 de 2026-08-05); offsets e superroot derivados estaticamente. Ainda falta validação em hardware da TV e alguns campos ficam marcados como TODO.",
+      compat_title:"Modelos e kernels",compat_sub:"O Miragem roda em Roku OS 15.0.4: pelo Ginga em TVs com Ginga/ISDB-Tb (Brasil) ou pelo ParseJSON UAF em TVs com dev mode/portal, inclusive sem Ginga. O que muda por modelo é o kernel do GhostLock.",
       compat_pick:"Gerar USB",compat_loading:"Carregando o catálogo…",
-      compat_foot:"Seu modelo não está aqui? O instalador ainda chega ao user 500; o GhostLock precisa de um port.",
-      warn_title:"Antes de instalar",warn_1_t:"Só Roku OS 15.0.4.",warn_1_p:" Não aceite a atualização 16.0: ela remove a cadeia de certificados que o fluxo usa e o GhostLock deixa de valer. Se a TV já estiver na 16.0, pare aqui.",
-      warn_2_t:"Downgrade:",warn_2_p:" o update oficial fica em",warn_2_p2:" Se ele ainda oferecer a 15.0.4 para o seu modelo/serial, instale essa imagem — existe a chance de continuar servida mesmo com a 16.0 no ar, mas não é garantido.",
+      compat_foot:"Seu modelo não está aqui? Use o Miragem Studio ou o autoport via uid 501 para coletar o kernel e derivar os offsets; veja docs/PORTING.md e docs/KERNELS.md.",
+      dl_title:"Downloads · Release v1.0.1",
+      dl_sub:"Baixe o app Roku (ParseJSON UAF) ou o Miragem Studio (PC + celular). O fluxo Ginga preservado continua no pacote USB/instalador.",
+      dl_release_btn:"Ver release v1.0.1",
+      dl_roku_k:"App Roku · ParseJSON UAF / dev sideload",
+      dl_roku_p:"É o app Roku unificado (instalador + manager) para o slot dev, sem Ginga. Não é o Miragem Studio nem o pacote USB do fluxo Ginga.",
+      dl_roku_btn:"Baixar miragem-roku.zip",
+      dl_studio_k:"Miragem Studio · PC Windows x64",
+      dl_win_t:"Instalador Windows",
+      dl_win_p:"Instalador NSIS do Studio para PC (Electron), com o mesmo codebase do Android. Build Windows validado; senha do portal não é embutida.",
+      dl_win_btn:"Baixar instalador .exe",
+      dl_portable_k:"Miragem Studio · PC Windows x64",
+      dl_portable_t:"ZIP portátil",
+      dl_portable_p:"Versão portátil do Studio para Windows, sem instalação. Mesmo app PC: instalar por Digest, manager, coleta uid 501, autoport e GitHub PR/issue com dry-run.",
+      dl_portable_btn:"Baixar ZIP portátil",
+      dl_mobile_k:"Android APK · builds desktop",
+      dl_mobile_t:"Release / GitHub Actions",
+      dl_mobile_p:"O APK Android (Capacitor) e os builds desktop Linux/macOS são gerados pelos workflows do GitHub Actions. Se o nome do artefato variar, use a release mais recente ou a página de Actions como fallback.",
+      dl_latest_btn:"Release mais recente",
+      dl_actions_apk:"Actions: APK Android",
+      dl_actions_desktop:"Actions: Desktop",
+      dl_ginga_k:"Fluxo Ginga · preservado",
+      dl_ginga_t:"Pacote USB / instalador",
+      dl_ginga_p:"Para TVs com Ginga/ISDB-Tb: gere o pacote USB com o MANIFEST da TV e use o instalador com o PC na mesma rede rodando o start_servers.sh. O fluxo Ginga continua igual.",
+      dl_ginga_usb:"Gerar pacote USB",
+      dl_ginga_inst:"Abrir instalador",
+      dl_docs_k:"Documentação",
+      dl_docs_t:"Métodos, Studio e autoport",
+      dl_docs_p:"Detalhes dos dois métodos, do Studio, do autoport via uid 501 e do catálogo de kernels ficam em docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md e docs/KERNELS.md.",
+      dl_tag_btn:"Release v1.0.1",
+      dl_kernels_btn:"kernels.json",
+      dl_note:"Links diretos apontam para a release v1.0.1 em github.com/teogabrielofc/miragem. miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.",
+      warn_title:"Antes de instalar",
+      warn_1_t:"Roku OS 15.0.4 (Ginga ou dev mode).",
+      warn_1_p:" Não aceite a atualização 16.0: ela remove a cadeia de certificados que o fluxo Ginga usa e o GhostLock deixa de valer; o ParseJSON UAF/descoberta dinâmica também não foi validado no 16.0. Se a TV já estiver na 16.0, pare aqui.",
+      warn_2_t:"Downgrade:",warn_2_p:" o update oficial fica em",
+      warn_2_p2:" Se ele ainda oferecer a 15.0.4 para o seu modelo/serial, instale essa imagem — existe a chance de continuar servida mesmo com a 16.0 no ar, mas não é garantido.",
       warn_3_t:"Backup:",warn_3_p:" se você conseguir o update.roku da 15.0.4, espelhe no archive.org e avise numa issue do repositório. É o backup caso a Roku tire a imagem do ar.",
-      warn_4_t:"Risco:",warn_4_p:" é pesquisa em hardware próprio, sem garantia. Um port errado de kernel pode travar a TV; faça só na sua.",
-      warn_5_t:"IP do PC:",warn_5_p:" o instalador pede o IPv4 do PC porque o gx_bind.rld é compilado com esse endereço e conecta de volta nele (47190/47192) para buscar o agente root. PC e TV na mesma rede, com o start_servers.sh rodando.",
-      foot_note:"pesquisa no próprio aparelho",verified:"verificado",payload_yes:"payload publicado",payload_no:"só offsets",no_targets:"Nenhum kernel publicado ainda.",updated:"atualizado"},
-    en:{nav_how:"How it works",nav_compat:"Compatibility",nav_warn:"Notice",nav_usb:"USB package",nav_install:"Install",
-      eyebrow:"Digital TV · homebrew",h1a:"Your TV,",h1b:"other possibilities.",
-      lede:"Root and a homebrew manager for Roku TVs with Ginga on Roku OS 15.0.4. The app loads from the USB interactive channel, opens Chromium 104 as uid 500, and GhostLock gives you root — no firmware update.",
-      cta_install:"Install on the TV",cta_how:"See how it works",chip_others:"other models: port GhostLock",
-      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"manager 8090",
-      how_title:"How it works",how_sub:"Three stages, all on the device. No modified firmware, no forced downgrade.",
-      how1_k:"entry",how1_t:"Ginga app on a USB drive",how1_p:"The TV loads the HTML5 app from /ginga/installed/ on the Antenna TV input. That entrypoint exists on Brazilian TVs with Ginga.",
-      how2_k:"browser",how2_t:"Chromium 104 → uid 500",how2_p:"The V8 payload (CVE-2023-3079) runs in the app browser and gives execution as user 500 — the same on any 15.0.4 build.",
-      how3_k:"kernel",how3_t:"GhostLock → root",how3_p:"The futex race swaps the process credential and escapes the chroot. Offsets are per kernel: the H536X one is already published.",
-      compat_title:"Models and kernels",compat_sub:"Miragem is the same on any Ginga Roku TV on 15.0.4. Only the GhostLock kernel changes from model to model.",
+      warn_4_t:"Risco:",warn_4_p:" é pesquisa em hardware próprio, sem garantia. Um port errado de kernel pode travar a TV; faça só na sua. O port Semp S42R é derivado estaticamente e ainda não foi validado em TV.",
+      warn_5_t:"IP do PC (fluxo Ginga):",
+      warn_5_p:" no fluxo Ginga, o instalador pede o IPv4 do PC porque o gx_bind.rld é compilado com esse endereço e conecta de volta nele (47190/47192) para buscar o agente root — PC e TV na mesma rede, com o start_servers.sh rodando. No ParseJSON UAF (dev sideload) o app roda sozinho na TV depois de instalado.",
+      warn_6_t:"Senha do portal dev:",
+      warn_6_p:" o Miragem Studio não tem senha padrão/hardcoded; o campo começa vazio e é obrigatório para conectar/instalar via Digest. Informe a senha definida no dev mode da sua TV; ela fica só no seu aparelho.",
+      foot_note:"pesquisa no próprio aparelho",verified:"verificado",payload_yes:"payload publicado",payload_no:"só offsets",no_targets:"Nenhum kernel publicado ainda.",updated:"atualizado"
+    },
+    en:{
+      nav_how:"Methods",nav_studio:"Studio",nav_compat:"Compatibility",nav_downloads:"Downloads",nav_warn:"Notice",nav_usb:"USB package",nav_install:"Install",
+      eyebrow:"Digital TV · homebrew · v1.0.1",h1a:"Your TV,",h1b:"other possibilities.",
+      lede:"Root and a homebrew manager for Roku OS 15.0.4 TVs through two methods: Ginga (Brazil/ISDB-Tb, preserved) and ParseJSON UAF without Ginga (dev mode/sideload, runtime address discovery). Includes Miragem Studio for PC and phone and kernel autoport via uid 501.",
+      cta_download:"Download v1.0.1",cta_how:"See how it works",cta_usb:"Install via USB (Ginga)",
+      chip_noginga:"no Ginga",chip_others:"other models: autoport via uid 501",
+      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"manager 8090",st_studio:"Studio PC/Android",
+      how_title:"Two methods, one goal",how_sub:"Ginga preserved and ParseJSON UAF without Ginga both reach GhostLock and session root — no flash, MTD write or firmware swap.",
+      how1_k:"entry · Ginga",how1_t:"Ginga app on a USB drive",
+      how1_p:"For TVs with Ginga/ISDB-Tb: the USB package opens the HTML5 app from /ginga/installed/ on the Antenna TV input, runs Chromium 104 as uid 500, and gx_bind connects back to the PC running start_servers.sh. Flow fully preserved.",
+      how2_k:"entry · no Ginga",how2_t:"ParseJSON UAF (dev mode)",
+      how2_p:"For TVs without Ginga and outside Brazil: the miragem-roku.zip Roku app installs to the dev slot through the Digest portal (Miragem Studio). It discovers addresses at runtime (libBrightScript → GOT strtod → libc system); brightscript_targets.json is optional/fallback.",
+      how3_k:"kernel · root",how3_t:"GhostLock + uid 501 autoport",
+      how3_p:"The kernel is checked against kernels.json before GhostLock; if unknown, the exploit does not run and the safe u501sh shell (2223) comes up. With read-only uid 501, autoport extracts the kernel and derives offsets/superroot.",
+      studio_title:"Miragem Studio",studio_sub:"Portable app sharing one codebase for PC (Electron) and phone (Android/Capacitor), in PT-BR, EN and ES: installs, manages and helps port Miragem.",
+      studio_dl:"Download Studio",
+      studio1_k:"install",studio1_t:"Digest portal (dev sideload)",
+      studio1_p:"Discovers the TV on the LAN/ECP and installs miragem-roku.zip via POST /plugin_install with Digest. The dev portal password has no built-in default: the field starts empty and is required, stored only on the user's device. Dry-run tests Digest without sending the ZIP.",
+      studio2_k:"manage · kernel",studio2_t:"Manager + read-only uid 501 collection",
+      studio2_p:"Talks to manager 8090/ECP, collects kernel and MTD read-only via u501sh (2223), analyzes uImage/ELF/gzip/xz and builds kernels.draft.json. Autoport runs tools/fallback_kernel.py on the PC.",
+      studio3_k:"port · publish",studio3_t:"GitHub issue/PR with dry-run",
+      studio3_p:"Opens an issue or PR via API with kernels.draft.json, report.md and collect.log redacted (no token/IP/serial/MAC/firmware/dumps); dry-run simulates without network. Validated with 43/43 Node tests and a Windows build (NSIS installer + portable ZIP).",
+      studio_note:"The Android APK and Linux/macOS builds come from GitHub Actions workflows and are available on the release/Actions page; the validated Windows build is on release v1.0.1.",
+      kernel_title:"Kernel with uid 501 only + autoport",
+      kernel_sub:"Without root, uid 501 reads /dev/mtdblock_* (app group) read-only via READCHUNK and autoport derives the GhostLock offsets and superroot block.",
+      kernel_h536x_t:"H536X / Firmware (validated):",
+      kernel_h536x_p:"AImage imgARMcCprod → uImage gzip (~4.36 MB read in ~7.2 s) → Linux 4.9.118; all 18 offsets and the superroot block match kernels.json exactly (h536x-15.0.4.5537).",
+      kernel_semp_t:"Semp S42R / update.roku.tcl.roku (offline, not validated on TV):",
+      kernel_semp_p:"AES-128-CBC → TAR with main and rescue images (Linux 4.9.118 kernels dated 2026-08-05); offsets and superroot statically derived. TV hardware validation is still missing and some fields remain TODO.",
+      compat_title:"Models and kernels",compat_sub:"Miragem runs on Roku OS 15.0.4: via Ginga on TVs with Ginga/ISDB-Tb (Brazil) or via ParseJSON UAF on TVs with dev mode/portal, including without Ginga. Only the GhostLock kernel changes from model to model.",
       compat_pick:"Generate USB",compat_loading:"Loading the catalog…",
-      compat_foot:"Not listed? The installer still reaches user 500; GhostLock needs a port.",
-      warn_title:"Before you install",warn_1_t:"Roku OS 15.0.4 only.",warn_1_p:" Do not take the 16.0 update: it removes the certificate chain this flow uses and GhostLock stops working. If the TV is already on 16.0, stop here.",
-      warn_2_t:"Downgrade:",warn_2_p:" the official update lives at",warn_2_p2:" If it still offers 15.0.4 for your model/serial, install that image — it may still be served even with 16.0 out, but it is not guaranteed.",
+      compat_foot:"Not listed? Use Miragem Studio or uid 501 autoport to collect the kernel and derive offsets; see docs/PORTING.md and docs/KERNELS.md.",
+      dl_title:"Downloads · v1.0.1 release",
+      dl_sub:"Download the Roku app (ParseJSON UAF) or Miragem Studio (PC + phone). The preserved Ginga flow stays in the USB package/installer.",
+      dl_release_btn:"View v1.0.1 release",
+      dl_roku_k:"Roku app · ParseJSON UAF / dev sideload",
+      dl_roku_p:"This is the unified Roku app (installer + manager) for the dev slot, without Ginga. It is not Miragem Studio nor the Ginga USB package.",
+      dl_roku_btn:"Download miragem-roku.zip",
+      dl_studio_k:"Miragem Studio · Windows x64 PC",
+      dl_win_t:"Windows installer",
+      dl_win_p:"NSIS installer for Studio on PC (Electron), sharing the Android codebase. Windows build validated; portal password is not embedded.",
+      dl_win_btn:"Download .exe installer",
+      dl_portable_k:"Miragem Studio · Windows x64 PC",
+      dl_portable_t:"Portable ZIP",
+      dl_portable_p:"Portable Studio build for Windows, no install needed. Same PC app: Digest install, manager, uid 501 collection, autoport and GitHub PR/issue with dry-run.",
+      dl_portable_btn:"Download portable ZIP",
+      dl_mobile_k:"Android APK · desktop builds",
+      dl_mobile_t:"Release / GitHub Actions",
+      dl_mobile_p:"The Android APK (Capacitor) and Linux/macOS desktop builds are generated by GitHub Actions workflows. If the artifact name varies, use the latest release or the Actions page as fallback.",
+      dl_latest_btn:"Latest release",
+      dl_actions_apk:"Actions: Android APK",
+      dl_actions_desktop:"Actions: Desktop",
+      dl_ginga_k:"Ginga flow · preserved",
+      dl_ginga_t:"USB package / installer",
+      dl_ginga_p:"For TVs with Ginga/ISDB-Tb: generate the USB package from the TV MANIFEST and use the installer with the PC on the same network running start_servers.sh. The Ginga flow stays the same.",
+      dl_ginga_usb:"Generate USB package",
+      dl_ginga_inst:"Open installer",
+      dl_docs_k:"Documentation",
+      dl_docs_t:"Methods, Studio and autoport",
+      dl_docs_p:"Details on both methods, Studio, uid 501 autoport and the kernel catalog live in docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md and docs/KERNELS.md.",
+      dl_tag_btn:"v1.0.1 release",
+      dl_kernels_btn:"kernels.json",
+      dl_note:"Direct links point to the v1.0.1 release at github.com/teogabrielofc/miragem. miragem-roku.zip is the Roku app (ParseJSON/dev sideload); Miragem Studio is the PC and phone app; Ginga stays in the USB package/installer.",
+      warn_title:"Before you install",
+      warn_1_t:"Roku OS 15.0.4 (Ginga or dev mode).",
+      warn_1_p:" Do not take the 16.0 update: it removes the certificate chain the Ginga flow uses and GhostLock stops working; ParseJSON UAF/runtime discovery has not been validated on 16.0 either. If the TV is already on 16.0, stop here.",
+      warn_2_t:"Downgrade:",warn_2_p:" the official update lives at",
+      warn_2_p2:" If it still offers 15.0.4 for your model/serial, install that image — it may still be served even with 16.0 out, but it is not guaranteed.",
       warn_3_t:"Backup:",warn_3_p:" if you get the 15.0.4 update.roku, mirror it on archive.org and say so in a repo issue. That is the backup if Roku pulls the image.",
-      warn_4_t:"Risk:",warn_4_p:" this is research on your own hardware, no warranty. A bad kernel port can brick the TV; only do it on yours.",
-      warn_5_t:"PC IP:",warn_5_p:" the installer asks for the PC IPv4 because gx_bind.rld is compiled with that address and connects back to it (47190/47192) to fetch the root agent. PC and TV on the same network, with start_servers.sh running.",
-      foot_note:"research on the device itself",verified:"verified",payload_yes:"payload published",payload_no:"offsets only",no_targets:"No kernel published yet.",updated:"updated"},
-    es:{nav_how:"Cómo funciona",nav_compat:"Compatibilidad",nav_warn:"Aviso",nav_usb:"Paquete USB",nav_install:"Instalar",
-      eyebrow:"TV digital · homebrew",h1a:"Tu TV,",h1b:"otras posibilidades.",
-      lede:"Root y gestor homebrew para TVs Roku con Ginga en Roku OS 15.0.4. La app entra por el canal interactivo del pendrive, abre Chromium 104 como uid 500 y GhostLock llega al root — sin actualizar el firmware.",
-      cta_install:"Instalar en la TV",cta_how:"Ver cómo funciona",chip_others:"otros modelos: portar GhostLock",
-      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gestor 8090",
-      how_title:"Cómo funciona",how_sub:"Tres etapas, todas en el propio aparato. Sin firmware modificado, sin downgrade forzado.",
-      how1_k:"entrada",how1_t:"App Ginga en el pendrive",how1_p:"La TV carga la app HTML5 de /ginga/installed/ en la entrada Antena TV. Es el entrypoint de las TVs brasileñas con Ginga.",
-      how2_k:"navegador",how2_t:"Chromium 104 → uid 500",how2_p:"El payload V8 (CVE-2023-3079) corre en el navegador de la app y entrega ejecución como user 500 — igual en cualquier build 15.0.4.",
-      how3_k:"kernel",how3_t:"GhostLock → root",how3_p:"La carrera de futex cambia la credencial del proceso y escapa del chroot. Los offsets son por kernel: el del H536X ya está publicado.",
-      compat_title:"Modelos y kernels",compat_sub:"Miragem es igual en cualquier Roku TV con Ginga en 15.0.4. Solo cambia el kernel del GhostLock.",
+      warn_4_t:"Risk:",warn_4_p:" this is research on your own hardware, no warranty. A bad kernel port can brick the TV; only do it on yours. The Semp S42R port is statically derived and has not been validated on a TV yet.",
+      warn_5_t:"PC IP (Ginga flow):",
+      warn_5_p:" in the Ginga flow, the installer asks for the PC IPv4 because gx_bind.rld is compiled with that address and connects back to it (47190/47192) to fetch the root agent — PC and TV on the same network, with start_servers.sh running. With ParseJSON UAF (dev sideload) the app runs on the TV by itself after installation.",
+      warn_6_t:"Dev portal password:",
+      warn_6_p:" Miragem Studio has no default/hardcoded password; the field starts empty and is required to connect/install via Digest. Enter the password set in your TV's dev mode; it stays only on your device.",
+      foot_note:"research on the device itself",verified:"verified",payload_yes:"payload published",payload_no:"offsets only",no_targets:"No kernel published yet.",updated:"updated"
+    },
+    es:{
+      nav_how:"Métodos",nav_studio:"Studio",nav_compat:"Compatibilidad",nav_downloads:"Descargas",nav_warn:"Aviso",nav_usb:"Paquete USB",nav_install:"Instalar",
+      eyebrow:"TV digital · homebrew · v1.0.1",h1a:"Tu TV,",h1b:"otras posibilidades.",
+      lede:"Root y gestor homebrew para TVs Roku OS 15.0.4 por dos métodos: Ginga (Brasil/ISDB-Tb, preservado) y ParseJSON UAF sin Ginga (dev mode/sideload, descubrimiento de direcciones en runtime). Incluye Miragem Studio para PC y celular y autoport de kernel vía uid 501.",
+      cta_download:"Descargar v1.0.1",cta_how:"Ver cómo funciona",cta_usb:"Instalar por USB (Ginga)",
+      chip_noginga:"sin Ginga",chip_others:"otros modelos: autoport vía uid 501",
+      st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gestor 8090",st_studio:"Studio PC/Android",
+      how_title:"Dos métodos, un objetivo",how_sub:"Ginga preservado y ParseJSON UAF sin Ginga llegan a GhostLock y al root de sesión — sin flash, escritura MTD ni cambio de firmware.",
+      how1_k:"entrada · Ginga",how1_t:"App Ginga en el pendrive",
+      how1_p:"Para TVs con Ginga/ISDB-Tb: el paquete USB abre la app HTML5 en /ginga/installed/ en la entrada Antena TV, sube Chromium 104 como uid 500 y gx_bind conecta de vuelta al PC con start_servers.sh. Flujo 100% preservado.",
+      how2_k:"entrada · sin Ginga",how2_t:"ParseJSON UAF (dev mode)",
+      how2_p:"Para TVs sin Ginga y fuera de Brasil: la app Roku miragem-roku.zip entra al slot dev por el portal Digest (Miragem Studio). Descubre las direcciones en runtime (libBrightScript → GOT strtod → libc system); brightscript_targets.json es opcional/fallback.",
+      how3_k:"kernel · root",how3_t:"GhostLock + autoport uid 501",
+      how3_p:"El kernel se verifica contra kernels.json antes de GhostLock; si es desconocido, el exploit no corre y sube el shell seguro u501sh (2223). Con uid 501 solo lectura, el autoport extrae el kernel y deriva offsets/superroot.",
+      studio_title:"Miragem Studio",studio_sub:"App portátil con el mismo codebase para PC (Electron) y celular (Android/Capacitor), en PT-BR, EN y ES: instala, gestiona y ayuda a portar Miragem.",
+      studio_dl:"Descargar Studio",
+      studio1_k:"instalar",studio1_t:"Portal Digest (dev sideload)",
+      studio1_p:"Descubre la TV en la LAN/ECP e instala miragem-roku.zip vía POST /plugin_install con Digest. La contraseña del portal dev no tiene valor por defecto: el campo empieza vacío y es obligatorio, guardado solo en el dispositivo del usuario. El dry-run prueba Digest sin enviar el ZIP.",
+      studio2_k:"gestionar · kernel",studio2_t:"Manager + recolección uid 501 read-only",
+      studio2_p:"Habla con el manager 8090/ECP, recolecta kernel y MTD solo lectura vía u501sh (2223), analiza uImage/ELF/gzip/xz y genera kernels.draft.json. El autoport usa tools/fallback_kernel.py en el PC.",
+      studio3_k:"portar · publicar",studio3_t:"GitHub issue/PR con dry-run",
+      studio3_p:"Abre issue o PR vía API con kernels.draft.json, report.md y collect.log redactados (sin token/IP/serial/MAC/firmware/dumps); el dry-run simula sin red. Validado con 43/43 pruebas Node y build Windows (instalador NSIS + ZIP portátil).",
+      studio_note:"El APK Android y los builds Linux/macOS salen de los workflows de GitHub Actions y quedan en la release/Actions; el build Windows validado está en la release v1.0.1.",
+      kernel_title:"Kernel solo con uid 501 + autoport",
+      kernel_sub:"Sin root, uid 501 lee /dev/mtdblock_* (grupo app) en modo solo lectura vía READCHUNK y el autoport deriva los offsets de GhostLock y el bloque superroot.",
+      kernel_h536x_t:"H536X / Firmware (validado):",
+      kernel_h536x_p:"AImage imgARMcCprod → uImage gzip (~4,36 MB leídos en ~7,2 s) → Linux 4.9.118; los 18 offsets y el bloque superroot coinciden exacto con kernels.json (h536x-15.0.4.5537).",
+      kernel_semp_t:"Semp S42R / update.roku.tcl.roku (offline, no validado en TV):",
+      kernel_semp_p:"AES-128-CBC → TAR con imágenes main y rescue (kernels Linux 4.9.118 del 2026-08-05); offsets y superroot derivados estáticamente. Falta validación en hardware de TV y algunos campos quedan como TODO.",
+      compat_title:"Modelos y kernels",compat_sub:"Miragem corre en Roku OS 15.0.4: por Ginga en TVs con Ginga/ISDB-Tb (Brasil) o por ParseJSON UAF en TVs con dev mode/portal, incluso sin Ginga. Solo cambia el kernel del GhostLock.",
       compat_pick:"Generar USB",compat_loading:"Cargando el catálogo…",
-      compat_foot:"¿Tu modelo no está? El instalador llega a user 500; GhostLock necesita un port.",
-      warn_title:"Antes de instalar",warn_1_t:"Solo Roku OS 15.0.4.",warn_1_p:" No aceptes la actualización 16.0: quita la cadena de certificados que usa el flujo y GhostLock deja de valer. Si la TV ya está en 16.0, para aquí.",
-      warn_2_t:"Downgrade:",warn_2_p:" el update oficial está en",warn_2_p2:" Si todavía ofrece 15.0.4 para tu modelo/serial, instala esa imagen — puede seguir servida aunque exista 16.0, pero no está garantizado.",
+      compat_foot:"¿Tu modelo no está? Usa Miragem Studio o el autoport vía uid 501 para recolectar el kernel y derivar los offsets; ver docs/PORTING.md y docs/KERNELS.md.",
+      dl_title:"Descargas · Release v1.0.1",
+      dl_sub:"Descarga la app Roku (ParseJSON UAF) o Miragem Studio (PC + celular). El flujo Ginga preservado sigue en el paquete USB/instalador.",
+      dl_release_btn:"Ver release v1.0.1",
+      dl_roku_k:"App Roku · ParseJSON UAF / dev sideload",
+      dl_roku_p:"Es la app Roku unificada (instalador + gestor) para el slot dev, sin Ginga. No es Miragem Studio ni el paquete USB del flujo Ginga.",
+      dl_roku_btn:"Descargar miragem-roku.zip",
+      dl_studio_k:"Miragem Studio · PC Windows x64",
+      dl_win_t:"Instalador Windows",
+      dl_win_p:"Instalador NSIS de Studio para PC (Electron), con el mismo codebase que Android. Build Windows validado; la contraseña del portal no está embebida.",
+      dl_win_btn:"Descargar instalador .exe",
+      dl_portable_k:"Miragem Studio · PC Windows x64",
+      dl_portable_t:"ZIP portátil",
+      dl_portable_p:"Versión portátil de Studio para Windows, sin instalación. Misma app PC: instalar por Digest, manager, recolección uid 501, autoport y GitHub PR/issue con dry-run.",
+      dl_portable_btn:"Descargar ZIP portátil",
+      dl_mobile_k:"APK Android · builds desktop",
+      dl_mobile_t:"Release / GitHub Actions",
+      dl_mobile_p:"El APK Android (Capacitor) y los builds desktop Linux/macOS se generan con los workflows de GitHub Actions. Si el nombre del artefacto varía, usa la release más reciente o la página de Actions como fallback.",
+      dl_latest_btn:"Release más reciente",
+      dl_actions_apk:"Actions: APK Android",
+      dl_actions_desktop:"Actions: Desktop",
+      dl_ginga_k:"Flujo Ginga · preservado",
+      dl_ginga_t:"Paquete USB / instalador",
+      dl_ginga_p:"Para TVs con Ginga/ISDB-Tb: genera el paquete USB con el MANIFEST de la TV y usa el instalador con el PC en la misma red ejecutando start_servers.sh. El flujo Ginga sigue igual.",
+      dl_ginga_usb:"Generar paquete USB",
+      dl_ginga_inst:"Abrir instalador",
+      dl_docs_k:"Documentación",
+      dl_docs_t:"Métodos, Studio y autoport",
+      dl_docs_p:"Detalles de ambos métodos, Studio, autoport vía uid 501 y catálogo de kernels en docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md y docs/KERNELS.md.",
+      dl_tag_btn:"Release v1.0.1",
+      dl_kernels_btn:"kernels.json",
+      dl_note:"Los enlaces directos apuntan a la release v1.0.1 en github.com/teogabrielofc/miragem. miragem-roku.zip es la app Roku (ParseJSON/dev sideload); Miragem Studio es la app de PC y celular; Ginga sigue en el paquete USB/instalador.",
+      warn_title:"Antes de instalar",
+      warn_1_t:"Roku OS 15.0.4 (Ginga o dev mode).",
+      warn_1_p:" No aceptes la actualización 16.0: quita la cadena de certificados que usa el flujo Ginga y GhostLock deja de valer; ParseJSON UAF/descubrimiento dinámico tampoco se validó en 16.0. Si la TV ya está en 16.0, para aquí.",
+      warn_2_t:"Downgrade:",warn_2_p:" el update oficial está en",
+      warn_2_p2:" Si todavía ofrece 15.0.4 para tu modelo/serial, instala esa imagen — puede seguir servida aunque exista 16.0, pero no está garantizado.",
       warn_3_t:"Backup:",warn_3_p:" si consigues el update.roku de 15.0.4, espéjalo en archive.org y avisa en un issue del repositorio. Es el respaldo si Roku retira la imagen.",
-      warn_4_t:"Riesgo:",warn_4_p:" es investigación en tu propio hardware, sin garantía. Un port malo del kernel puede bloquear la TV; hazlo solo en la tuya.",
-      warn_5_t:"IP del PC:",warn_5_p:" el instalador pide la IPv4 del PC porque gx_bind.rld se compila con esa dirección y conecta de vuelta (47190/47192) para buscar el agente root. PC y TV en la misma red, con start_servers.sh corriendo.",
-      foot_note:"investigación en el propio aparato",verified:"verificado",payload_yes:"payload publicado",payload_no:"solo offsets",no_targets:"Aún no hay kernels publicados.",updated:"actualizado"}
+      warn_4_t:"Riesgo:",warn_4_p:" es investigación en tu propio hardware, sin garantía. Un port malo del kernel puede bloquear la TV; hazlo solo en la tuya. El port Semp S42R se deriva estáticamente y aún no se validó en TV.",
+      warn_5_t:"IP del PC (flujo Ginga):",
+      warn_5_p:" en el flujo Ginga, el instalador pide la IPv4 del PC porque gx_bind.rld se compila con esa dirección y conecta de vuelta (47190/47192) para buscar el agente root — PC y TV en la misma red, con start_servers.sh corriendo. Con ParseJSON UAF (dev sideload) la app corre sola en la TV tras instalarla.",
+      warn_6_t:"Contraseña del portal dev:",
+      warn_6_p:" Miragem Studio no tiene contraseña por defecto/hardcoded; el campo empieza vacío y es obligatorio para conectar/instalar vía Digest. Indica la contraseña definida en el dev mode de tu TV; queda solo en tu dispositivo.",
+      foot_note:"investigación en el propio aparato",verified:"verificado",payload_yes:"payload publicado",payload_no:"solo offsets",no_targets:"Aún no hay kernels publicados.",updated:"actualizado"
+    }
   };
 
   var lang = '';

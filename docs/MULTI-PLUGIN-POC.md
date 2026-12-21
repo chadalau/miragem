@@ -1,5 +1,15 @@
 # Multi-plugin / segundo app custom na Roku TV 15.0.4.5537
 
+> **Nota histórica:** este é o registro do PoC de 2026-12-17, feito com o app
+> `Miragem 1.0.1` (414 KB). O app Roku atual é o **`Miragem 1.2.0`**
+> (`apps/miragem-roku/dist/miragem-roku.zip`, 2.514.963 B, md5
+> `00b380036951806a7f562541c56752c1`), com 5 abas (sem Tweaks), **Loja GitHub**
+> (`miragem-apps/index.json`) e idioma automático; a instalação/remoção atual
+> de apps é feita pela Loja/manager (`tools/apps.sh`, helpers do
+> `tools/install_manager.sh`; ver `docs/BOOTSTRAP.md`, `docs/NDK-APPS.md`,
+> `docs/MIRAGEM-ROKU-APP.md`). O método multi-plugin de retag/overlay abaixo
+> continua sendo a base.
+
 **Status:** PoC funcionando na TV `192.168.18.76` (H536X / Philco
 PTV24G5YR2CP, Roku OS 15.0.4.5537, root+superroot ativos). O app
 [`apps/miragem-roku`](../apps/miragem-roku) foi instalado como **segundo

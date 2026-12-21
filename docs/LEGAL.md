@@ -3,7 +3,10 @@
 ## 1. Pesquisa no próprio aparelho
 
 Este projeto foi desenvolvido e testado em uma TV **de propriedade do
-pesquisador** (Roku H536X / Philco PTV24G5YR2CP). O objetivo é entender o
+pesquisador** (Roku H536X / Philco PTV24G5YR2CP), por dois caminhos no Roku OS
+15.0.4: o fluxo **Ginga/DTV Play** (ISDB-Tb) e o app **ParseJSON UAF**
+(`miragem-roku.zip`) em dev mode/sideload, além do **Miragem Studio**
+(PC/Android) para instalar, diagnosticar e portar. O objetivo é entender o
 funcionamento do aparelho e documentar as falhas para que possam ser corrigidas.
 
 O código é publicado para:
@@ -87,10 +90,18 @@ avise os mantenedores.
   enquanto `bindsh`/`ra6` rodam (fallback/root inicial). Mantenha a TV e o PC
   em rede confiável, sem exposição à internet, prefira o SSH e desligue os
   agentes/SSH quando não estiver usando (`docs/SSH.md`).
+- A **senha do portal de desenvolvimento** (Digest, porta 80, usada no
+  sideload/`miragem-roku.zip` pelo Miragem Studio) é definida pelo dono no
+  dev mode da TV e **não tem senha padrão/hardcoded** no Studio, scripts ou
+  documentação; o Studio salva apenas no aparelho do usuário (`localStorage`)
+  e nunca deve ser versionada em logs/issues/tokens. O upload de issue/PR do
+  Studio tem dry-run e redação de token/IP/serial/MAC; nada de firmware,
+  dumps ou credenciais vai para o GitHub.
 - O footprint do exploit (`randomize_va_space=0`, `modprobe_path` corrompido,
   futex presos) só é restaurado com reboot — e o reboot perde o root.
 - Não aceite atualização de sistema durante a pesquisa. O Roku OS 16.0 remove
-  a cadeia de certificados usada pelo foothold.
+  a cadeia de certificados usada pelo foothold Ginga e o ParseJSON UAF não foi
+  validado no 16.0.
 
 ## 8. Contato e remoção
 

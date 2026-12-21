@@ -19,10 +19,12 @@ e gerenciador no mesmo app**:
      polling de root: quando o 8090 responder `root:true`, o app abre o manager.
      O fluxo Ginga do repositório **não foi alterado** e continua sendo o
      caminho para TVs com Ginga sem dev mode;
-3. **com root** → manager completo: Início/status, Tweaks, Sistema/Diagnóstico/
-   Logs, Controle ECP, Loja e Ajustes (URLs do manager/loja, idioma PT/EN, ID
-   do app). Usa `/api/status`, `/api/sysinfo`, `/api/diag`, `/api/logs`,
-   `/api/tweaks/*`, `/api/remote` e `<store>/index.json`.
+3. **com root** → manager: **Início**, **Sistema/Diagnóstico/Logs**,
+   **Controle** ECP, **Loja** (apps do GitHub + manager) e **Ajustes**. Usa
+   `/api/status`, `/api/sysinfo`, `/api/diag`, `/api/logs`, `/api/remote`,
+   `/api/apps`, `/api/apps/slots`, `/api/apps/install/<id>`,
+   `/api/apps/remove/<id>`, `/api/store`, `/api/store/repos`,
+   `/api/store/package/<id>` e o `index.json` do GitHub.
 
 Se o alvo **não estiver em `kernels.json`** (kernel/build diferente), o app
 **não executa o GhostLock**: ele sobe o shell **uid=501** (`u501sh`, porta
@@ -43,24 +45,103 @@ disponível para forçar/logar o caminho dinâmico. Limitações/premissas
 kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.md`
 §8 e `docs/PORTING.md` §0.
 
+## Loja de apps (GitHub + manager, igual ao Ginga)
+
+- **Default da loja** em `config.json` e `MiragemScene.brs`
+  (`m.defaultStore`):
+  `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`
+  (sem IP fixo/local). O default antigo de demo salvo no registry da TV é
+  migrado/ignorado no `loadConfig()`.
+- **Catálogo**: lê `apps` do `index.json` do GitHub (nome, `subtitle`,
+  `description`, `warning`, `version`, `kind`, `experimental`,
+  `requires_root`, `package`, `url`, `size`, `md5`, `target`, `target_hint`,
+  `entry`, `author`). `url`/`package` relativos são resolvidos contra a base do
+  repositório (`https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/`),
+  ex.: `packages/doom.zip`. Também consulta `/api/store/repos` (enabled) para
+  outros repos e usa `/api/store` (cache local do manager) como fallback se o
+  GitHub falhar.
+- **Estado instalado/slots**: `GET /api/apps` (status do `apps.sh` + slots) e
+  `GET /api/apps/slots` (usado no seletor de slot/fallback). O mapa
+  instalado é montado a partir de `status.apps` (ou `installed`/`custom`/
+  `enabled`), com slot, runtime_id, versão, etc.
+- **UI**: lista com metadados/repo, marca `[EXPERIMENTAL]`/`INSTALADO`, ação
+  `Instalar`/`Remover`; modal de detalhes (subtítulo, descrição, aviso,
+  target_hint, ID, versão, tipo, autor, pacote, tamanho, MD5, repo, requer
+  root, status/slot) com `OK` para instalar/remover e `Back` para fechar;
+  `OK` em instalar abre o seletor de slot (**Automático (slot seguro)** ou um
+  slot livre vindo de `/api/apps/slots`; `dev`, protegidos e `used_by` são
+  omitidos); feedback persistente na lista + toast + modal de erro com saída
+  do manager.
+- **Instalar de verdade no app Roku** (sem recompilar binário ARM; usa as APIs
+  reais do OS 15.0.4):
+  1. `roUrlTransfer.AsyncGetToFile` baixa o ZIP do GitHub para
+     `tmp:/miragem_store_<id>.zip` (HTTPS com `common:/certs/ca-bundle.crt`).
+  2. `roUrlTransfer.AsyncPostFromFile` envia o ZIP **binário cru** para
+     `POST /api/store/package/<id>` com `Content-Type: text/plain` (o
+     `Content-Length` é calculado pelo próprio Roku; não há base64).
+  3. `POST /api/apps/install/<id>?slot=<slot>` (corpo `slot=<slot>` quando
+     escolhido; sem `slot` = automático) — o manager roda `apps.sh install`.
+  4. `POST /api/apps/remove/<id>` — o manager roda `apps.sh remove`.
+  5. Falha de download/upload tenta fallback de instalação direta (igual ao
+     Ginga) e reporta erro combinado; o arquivo temporário é removido com
+     `roFileSystem.Delete`.
+- **Task HTTP** (`MiragemTask`) ganhou `op` (`http`/`getfile`/`postfile`),
+  `filePath`, `contentType` e `timeoutSec`; o watchdog do Scene usa o timeout
+  da requisição (download/upload 120 s, `/api/apps` 70 s, install/remove
+  210 s). `SetMinimumTransferRate` foi removido para não abortar respostas
+  longas do manager (`apps.sh` pode levar vários segundos).
+- **Dependência do manager**: `apps.sh install/remove` precisa dos helpers
+  `patchtool`/`pluglist` (e opcionalmente `procwrite`/`ptraceput`) em
+  `/tmp/miragem/bin` ou `/nvram/miragem/bin`; o `tools/install_manager.sh` do
+  repo os envia para a TV. Sem eles, o manager responde
+  `helpers ausentes (rode install_manager.sh): patchtool pluglist`, mostrado
+  no modal de falha do app. O build do canal não embute esses helpers.
+
+## Idioma automático
+
+- `config.json` tem `"lang": "auto"`. No boot o app consulta
+  `roDeviceInfo.GetCurrentLocale()` (ex.: `pt_BR`, `en_US`): locale que
+  começa com `pt` → **Português**; qualquer outro → **Inglês** (log:
+  `MIRAGEM: lang auto locale='pt_BR' -> pt`).
+- Em **Ajustes** › `Idioma / Language` o usuário pode alternar
+  `AUTO → PT → EN → AUTO`; o override manual é salvo em
+  `roRegistrySection("Miragem")` na chave `langMode`. O `lang` antigo do
+  registry (escrito automaticamente por versões anteriores) é ignorado para
+  o default continuar sendo automático. A tela mostra o modo e o locale
+  detectado (`Automático · detectado pt_BR → PT`).
+
+## Logo/identidade
+
+- `make_assets.py` gera `images/logo.png` (640x200 RGBA transparente),
+  `bg_fhd.png`/`bg_hd.png`, `icon_focus_{fhd,hd,sd}.png` e
+  `splash_{fhd,hd}.png` com a identidade atual: wordmark **miragem** na fonte
+  **Parisienne** (`fonts/Parisienne-Regular.ttf`, derivada de
+  `assets/parisienne.woff2`), tinta `#4B3A55`, rosa `#A3505F` e o gradiente
+  pastel de `assets/logo.png`/Studio. O wordmark é medido pelo bbox real dos
+  glifos e escalado proporcionalmente (LANCZOS), sem esticar nem cortar.
+- Os ícones antigos (fonte serifada errada, texto de categoria e wordmark
+  cortado) foram substituídos por um tile pastel com o wordmark e um losango
+  discreto; o splash usa o mesmo wordmark + tagline.
+
 ## Estrutura
 
 ```
-manifest                        título Miragem, ícones/splash, build_version=2
+manifest                        título Miragem 1.2.0, ícones/splash, splash_color #E7D2D8
 source/main.brs                 entrypoint (roSGScreen → MiragemScene; shims SGDEX)
-components/MiragemScene.xml/.brs UI manager + instalador (ParseJSON/Ginga/fallback)
+components/MiragemScene.xml/.brs UI manager + instalador (5 abas: Início, Sistema, Controle, Loja, Ajustes)
 components/MiragemRow.xml/.brs  linha de lista focável
 components/MiragemTile.xml/.brs card de status
-components/MiragemTask.xml/.brs Task HTTP (AsyncGetToString/AsyncPostFromString)
-config.json                     defaults: manager http://127.0.0.1:8090, loja, idioma
+components/MiragemTask.xml/.brs Task HTTP: GET/POST string, AsyncGetToFile, AsyncPostFromFile
+config.json                     defaults: manager http://127.0.0.1:8090, loja GitHub, lang auto, launchId dev
 targets.json                    cópia de brightscript_targets.json (layout ParseJSON)
 parsejson_payload.hex           JSON de grooming N=256 (gerado no build)
 discovery_class.json            p11b sem último "a":"" (leak classHigh3; retry/lote)
 discovery_split.json            split-UAF N=1024 + bigkey único (fake reader)
 discovery_fake_lib.json         template full-overwrite fake (janela libBS)
 discovery_fake_libc.json        template full-overwrite fake (janela libc)
-images/                         fundo, logo, ícones FHD/HD/SD, splash
-make_assets.py                  gera imagens com PIL
+images/                         fundo, logo, ícones FHD/HD/SD, splash (gerados por make_assets.py)
+fonts/Parisienne-Regular.ttf    fonte usada só para gerar os assets (não vai no ZIP)
+make_assets.py                  gera imagens com PIL (Parisienne + paleta do Miragem)
 bin/                            payloads e binários ARM para a TV (ver abaixo)
 dist/miragem-roku.zip           pacote pronto para o slot dev (portal 80)
 ```
@@ -73,7 +154,8 @@ local de `/tmp/appx/rootagent_clean`, sem depender do servidor PC 47192),
 superroot, `miragemd` 8090, Dropbear 22), `u501sh` (shell/transferência
 uid501 porta 2223), `miragemd`, `manager.html`, `mqfd`, `ecp`, `fbserve`,
 `apps.sh`, `miragem_bootstrap.sh`, `zipapp_apply.sh`, `dlna_apply.sh`,
-`kernels.json`, `targets.json`, `target.env`, `store-index.json`, e os
+`kernels.json`, `targets.json`, `target.env`, `store-index.json` (catálogo de
+apps; o build valida que é um catálogo de apps antes de empacotar), e os
 binários/script/hash default do SSH (`ssh_dropbear*`, `ssh_scp`,
 `ssh_sftp-server`, `ssh_cryptpw`, `ssh_start.sh`, `ssh_shadow` — senha root
 default `miragem`, só aplicada se não houver `/nvram/miragem/ssh/shadow`).
@@ -90,7 +172,13 @@ cd miragem-repo
 python3 tools/build_parsejson_app.py            # compila + empacota
 # só reempacotar (binários já compilados):
 python3 tools/build_parsejson_app.py --no-compile
+cp -f apps/miragem-roku/dist/miragem-roku.zip studio/www/resources/miragem-roku.zip
 ```
+
+Pacote atual: `apps/miragem-roku/dist/miragem-roku.zip` — **2.514.963 bytes**,
+MD5 **00b380036951806a7f562541c56752c1**, 53 arquivos (mesmo md5 em
+`studio/www/resources/miragem-roku.zip` e em `/nvram/incoming/dev.zip` na TV
+de teste).
 
 Instalação no **slot `dev`** via portal Digest (dev mode/sideload; preserva o
 backup do `dev.zip` anterior em `brightscript-re/backup_miragem_port/`):
@@ -118,6 +206,13 @@ funciona para overlay de sessão (preserva manifesto original do slot).
   `roDeviceInfo` (loga o motivo). Logs exatos:
   `MIRAGEM: devinfo raw ...`, `MIRAGEM: target ... osOk=... buildOk=...`,
   `MIRAGEM: ParseJSON target MATCH/MISMATCH ...`.
+- **Loja**: logs `MIRAGEM: load store catalog ...`,
+  `MIRAGEM: store catalog ok repo=... apps=5 primary=true`,
+  `MIRAGEM: store pkg downloaded id=... status=200`,
+  `MIRAGEM: store pkg uploaded id=... bytes=...`,
+  `MIRAGEM: store install ok id=... slot=...`,
+  `MIRAGEM: apps installed=... slots=...`,
+  `MIRAGEM: store remove ok id=... slot=...`.
 - **Kernel/GhostLock**: o shell uid501 coleta `VERSION` (`/proc/version`),
   `UNAME`, `BUILD` (`/etc/build-info`), `PLID` (`/etc/BUILD_PLID`) e `id`.
   `findKernelTarget` confere separadamente: `kernel` (`4.9.118`) em
@@ -176,24 +271,27 @@ rodam em sessão/pgid/cgroup (`memory:/`) destacados do plugin (validado).
 
 ## Debug (somente testes)
 
-`config.json` aceita `debugForceInstaller`, `debugSkipGhostlock` e
-`debugForceKernelUnsupported` (default ausentes/false) para testar o
-instalador com root ativo, o shell uid501 sem GhostLock e o bloqueio por
-kernel desconhecido. **Não** use em uso normal.
+`config.json` aceita `debugForceInstaller`, `debugSkipGhostlock`,
+`debugForceKernelUnsupported` e `debugForceDiscovery` (default
+ausentes/false) para testar os caminhos do instalador. **Não** use em uso
+normal.
 
 ## Manager
 
-- **Início**: `/api/status` + `/api/sysinfo` + loja; tiles Root/Superroot/
-  Shell/Loja; atalhos.
-- **Tweaks**: catálogo da loja, status `/api/tweaks/status`, baixa script,
-  base64 e POST `/api/tweaks/run`.
+- **Início**: `/api/status` + `/api/sysinfo` + catálogo; tiles Root/Superroot/
+  Shell/Loja; atalhos para Sistema, Controle e Loja.
 - **Sistema/Logs**: `/api/sysinfo`, `/api/diag` (semáforo), `/api/logs`
   (miragemd, home-lite, dmesg).
 - **Controle**: teclas ECP via `/api/remote`, reload, active-app, launch id.
-- **Loja**: `GET <store>/index.json`, instalar/restaurar.
-- **Ajustes**: editar manager/loja/ID (KeyboardDialog), PT/EN, testar,
+- **Loja**: catálogo `apps` do GitHub (`miragem-apps/index.json`), detalhes,
+  slots, instalar/remover de verdade (download ZIP → upload binário →
+  `/api/apps/install` ou `/api/apps/remove`), estado `/api/apps` +
+  `/api/apps/slots`, fallback `/api/store/repos`/`/api/store`.
+- **Ajustes**: editar manager/loja/ID (KeyboardDialog), idioma
+  AUTO/PT/EN (auto por `roDeviceInfo.GetCurrentLocale()`), testar,
   restaurar padrões; persistência em `roRegistrySection("Miragem")`.
 
 Defaults em `config.json`: manager `http://127.0.0.1:8090` (funciona em
-qualquer TV com o `miragemd` local; evita IP fixo) e loja
-`http://192.168.18.150:8800` (ajustável em Ajustes).
+qualquer TV com o `miragemd` local; evita IP fixo), loja
+`https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`,
+`lang=auto`, `launchId=dev`.

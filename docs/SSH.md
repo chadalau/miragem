@@ -2,13 +2,23 @@
 
 O Miragem agora sobe um **servidor SSH leve na própria TV** para substituir o
 uso cotidiano do shell cru `2222` (`bindsh`) e do agente de upload `2323`
-(`ra6`) pelas ferramentas do PC:
+(`ra6`) pelas ferramentas do PC. Ele sobe automaticamente nos **dois fluxos**
+da v1.0.1: no app Roku `Miragem 1.2.0` (ParseJSON UAF, dev mode/sideload) via
+`rootagent_clean`/`after_root.sh`, e no fluxo Ginga via
+`tools/install_manager.sh`/bootstrap. Depois do root, o PC só é necessário para
+o primeiro root Ginga (no ParseJSON UAF o app é self-contained após o
+sideload); root/superroot/SSH continuam **por boot**.
+
+> **Senha do SSH ≠ senha do portal dev:** a senha root do SSH tem default
+> **`miragem`** (troque-a); a senha do portal de desenvolvimento (Digest,
+> porta 80, usada no sideload/Studio) é definida pelo usuário e **não tem valor
+> padrão** no Miragem Studio/scripts/docs.
 
 ```sh
-ssh root@192.168.18.76 'id; uname -a'     # aceita chave pública ou senha root (default: miragem)
-scp arquivo.bin root@192.168.18.76:/tmp/arquivo.bin
-scp -O arquivo.bin root@192.168.18.76:/tmp/arquivo.bin   # protocolo legado
-sftp root@192.168.18.76                                   # subsystem sftp
+ssh root@192.168.1.100 'id; uname -a'     # aceita chave pública ou senha root (default: miragem)
+scp arquivo.bin root@192.168.1.100:/tmp/arquivo.bin
+scp -O arquivo.bin root@192.168.1.100:/tmp/arquivo.bin   # protocolo legado
+sftp root@192.168.1.100                                   # subsystem sftp
 ```
 
 Quem não tem chave pública configurada no PC pode simplesmente digitar a
@@ -20,10 +30,10 @@ chave em `authorized_keys` entra sem prompt; os scripts do PC usam
 As ferramentas do repo continuam com a mesma interface (`ROKU_HOST=...`):
 
 ```sh
-ROKU_HOST=192.168.18.76 ./tools/tvsh                 # shell interativo (SSH/PTY)
-ROKU_HOST=192.168.18.76 python3 tools/tvcmd.py 'id'  # comando (stdout+stderr+rc)
-ROKU_HOST=192.168.18.76 python3 tools/tvput.py /tmp/dest arquivo.bin
-ROKU_HOST=192.168.18.76 python3 tools/tvget.py /tmp/dest arquivo.bin
+ROKU_HOST=192.168.1.100 ./tools/tvsh                 # shell interativo (SSH/PTY)
+ROKU_HOST=192.168.1.100 python3 tools/tvcmd.py 'id'  # comando (stdout+stderr+rc)
+ROKU_HOST=192.168.1.100 python3 tools/tvput.py /tmp/dest arquivo.bin
+ROKU_HOST=192.168.1.100 python3 tools/tvget.py /tmp/dest arquivo.bin
 ```
 
 O transporte antigo continua disponível como **fallback automático** (e pode
@@ -129,13 +139,13 @@ root sobe de novo, basta um script restaurar `/tmp/miragem/ssh` e iniciar:
 
 ```sh
 # instala/atualiza binários + authorized_keys e sobe o Dropbear na 22
-ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh
+ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh
 
 # idempotente: só age se o SSH não estiver respondendo (usado no bootstrap)
-ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --ensure
+ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh --ensure
 
 # reinicia o Dropbear (usa o shell legado 2222 no PC; evita matar a própria sessão SSH)
-ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --restart
+ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh --restart
 ```
 
 ### Trocar a senha
@@ -146,13 +156,13 @@ reinstalações sem `--password`):
 
 ```sh
 # pelo PC (hash SHA-512 gerado com openssl; fallback perl) e já aplica na TV
-ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh --password 'novasenha'
+ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh --password 'novasenha'
 
 # ou via variável de ambiente
-ROKU_SSH_PASSWORD='novasenha' ROKU_HOST=192.168.18.76 bash tools/ssh_setup.sh
+ROKU_SSH_PASSWORD='novasenha' ROKU_HOST=192.168.1.100 bash tools/ssh_setup.sh
 
 # ou direto na TV (usa /tmp/miragem/ssh/bin/cryptpw; não reinicia o Dropbear)
-ssh root@192.168.18.76 "sh /nvram/miragem/ssh/start.sh --set-password 'novasenha'"
+ssh root@192.168.1.100 "sh /nvram/miragem/ssh/start.sh --set-password 'novasenha'"
 # (sem argumento, lê a senha do stdin — em tty pergunta sem eco)
 ```
 
@@ -262,14 +272,20 @@ dados de apps/pendrive; só ocupa `/nvram/miragem/ssh` (~650 KB) e `/tmp`.
 
 ## Limitações e o que ainda depende do PC
 
-- **Chain inicial de root**: o SSH remove a dependência do PC para shell,
-  comandos e transferência de arquivos *depois* do root. O foothold/root em si
-  ainda depende do PC na mesma rede: o instalador (página Ginga/Chromium) fala
-  com o servidor do PC (47127/47140/47190/47192/47193) e o `gx_bind` tem o IP
-  do PC embutido para baixar o agente root. Tirar o PC dessa etapa exige
-  reescrever o loader/`gx_bind` para baixar os payloads por HTTPS (ex.: GitHub
-  Releases/raw) sem callback TCP ao PC; é um trabalho separado (não feito
-  aqui). O `agent8`/`rootagent7`/`gx_bind.rld` também têm IP/portas do PC.
+- **Chain inicial de root**: no **fluxo Ginga**, o SSH remove a dependência do
+  PC para shell, comandos e transferência de arquivos *depois* do root, mas o
+  foothold/root em si ainda depende do PC na mesma rede: o instalador (página
+  Ginga/Chromium) fala com o servidor do PC (47127/47140/47190/47192/47193) e o
+  `gx_bind` tem o IP do PC embutido para baixar o agente root. Tirar o PC dessa
+  etapa exige reescrever o loader/`gx_bind` para baixar os payloads por HTTPS
+  (ex.: GitHub Releases/raw) sem callback TCP ao PC; é um trabalho separado.
+  No **fluxo ParseJSON UAF** (`miragem-roku.zip` no slot `dev`, dev
+  mode/sideload pelo portal 80 + **Miragem Studio** em PC/Android), o app
+  executa a descoberta dinâmica e o root na própria TV, sem servidores PC
+  471xx no instante do root; o Studio só instala o ZIP pelo portal Digest
+  (senha definida pelo usuário, sem default) e acompanha o manager. Em ambos
+  os fluxos o SSH/SCP/SFTP (porta 22) é instalado no pós-root e persiste
+  binários/chaves em `/nvram/miragem/ssh`.
 - **Root pós-reboot**: continua por sessão; o `/nvram/miragem/ssh` só evita
   reenviar binários/chaves, mas o Dropbear só sobe de novo após reaplicar o
   root/exploit (aí `install_manager.sh`/bootstrap restauram e iniciam).

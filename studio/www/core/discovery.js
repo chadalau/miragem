@@ -42,17 +42,20 @@ export async function readBanner(transport, host, port, { timeoutMs = 900, maxBy
 
 /** Detecta tudo que da para ler sem root. */
 export async function probeDevice(transport, host, {
-  digestUser = 'rokudev', digestPass = '26042012',
-  ports = DEFAULT_PORTS, timeoutMs = 4500, onLog = () => {},
+  digestUser = 'rokudev', digestPass = '',
+  ports = DEFAULT_PORTS, timeoutMs = 4500, onLog = () => {}, skipPortal = false,
 } = {}) {
   const ip = String(host || '').trim();
   if (!deriveSubnet(ip) && !ip.includes('.')) throw new Error(t('nodeErrInvalidIp'));
   const t0 = Date.now();
   onLog(t('discLogDetect', { ip }), 'dim');
 
+  const portalPromise = skipPortal
+    ? Promise.resolve({ ok: false, reachable: false, skipped: true, needsAuth: true, needsPassword: true, status: 0, digestRealm: '', error: t('probeSkippedPassword') })
+    : probePortal(transport, ip, { portalPort: ports.portal, username: digestUser, password: digestPass == null ? '' : String(digestPass), timeoutMs: 5000 });
   const [device, portal, manager, superroot] = await Promise.all([
     getDeviceInfo(transport, ip, { port: ports.ecp, timeoutMs }),
-    probePortal(transport, ip, { portalPort: ports.portal, username: digestUser, password: digestPass, timeoutMs: 5000 }),
+    portalPromise,
     getManagerStatus(transport, ip, { port: ports.manager, timeoutMs: 3500 }),
     getSuperroot(transport, ip, { port: ports.manager, timeoutMs: 3500 }),
   ]);
@@ -111,6 +114,8 @@ export async function probeDevice(transport, host, {
     ecpOk: device.ok,
     portalReachable: !!portal.reachable,
     portalAuthOk: !!portal.ok,
+    portalSkipped: !!portal.skipped,
+    portalNeedsPassword: !!portal.needsPassword,
     digestRealm: portal.digestRealm || '',
     managerOnline: !!manager.ok,
     root: !!(st && st.root),
@@ -159,10 +164,12 @@ function buildChecks({ summary, device, portal, manager, superroot, shells, apps
   });
   c.push({
     id: 'portal', label: t('chkPortalLabel', { port: ports.portal }),
-    status: portal.ok ? 'ok' : (portal.reachable ? 'warn' : 'off'),
-    detail: portal.ok
-      ? t('chkPortalOk', { status: portal.status, realm: portal.digestRealm || 'rokudev' })
-      : (portal.reachable ? t('chkPortalWarn', { err: portal.error || t('bNoAuth') }) : t('chkPortalOff', { err: portal.error || t('mgrStatusOfflineWord') })),
+    status: portal.skipped ? 'warn' : (portal.ok ? 'ok' : (portal.reachable ? 'warn' : 'off')),
+    detail: portal.skipped
+      ? t('probeSkippedPassword')
+      : (portal.ok
+        ? t('chkPortalOk', { status: portal.status, realm: portal.digestRealm || 'rokudev' })
+        : (portal.reachable ? t('chkPortalWarn', { err: portal.error || t('bNoAuth') }) : t('chkPortalOff', { err: portal.error || t('mgrStatusOfflineWord') }))),
   });
   c.push({
     id: 'manager', label: t('chkManagerLabel', { port: ports.manager }),

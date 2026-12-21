@@ -1,5 +1,5 @@
-' Miragem - canal Roku (SceneGraph) para status, tweaks, sistema,
-' diagnostico/logs, controle ECP e loja de tweaks.
+' Miragem - canal Roku (SceneGraph) para status, sistema,
+' diagnostico/logs, controle ECP e loja de apps.
 '
 ' Funciona em slot SDK comum (Main) e tambem aceita os shims SGDEX.
 

@@ -5,10 +5,12 @@ PTV24G5YR2CP**, Roku OS **15.0.4.5537** (build `G1G.04E05537A`), kernel
 **Linux 4.9.118** ARMv7 (MStar mt5867). Tudo foi observado no próprio aparelho;
 onde a conclusão é parcial, está marcado.
 
-> O entrypoint (Ginga/DTV Play) e o estágio do Chromium 104 são os mesmos em
-> outras TVs Roku com Ginga no 15.0.4; o que este documento descreve de kernel
-> (seções de GhostLock/offsets) é específico do build acima. Para outro modelo,
-> veja `docs/PORTING.md`.
+> Há **dois entrypoints** no Roku OS 15.0.4: o app **Ginga/DTV Play** (Brasil,
+> ISDB-Tb) com o estágio do Chromium 104, e o app Roku **ParseJSON UAF**
+> (`miragem-roku.zip`, `Miragem 1.2.0`) em dev mode/sideload, que descobre
+> `libBrightScript`/GOT/libc em runtime e não depende de Ginga. O que este
+> documento descreve de kernel (seções de GhostLock/offsets) é específico do
+> build acima. Para outro modelo, veja `docs/PORTING.md`.
 
 ## 1. Alvo
 
@@ -24,6 +26,11 @@ onde a conclusão é parcial, está marcado.
 
 ## 2. Cadeia usada pelo Miragem
 
+O Miragem tem dois caminhos até o root no OS 15.0.4 (ambos convergem para
+root + superroot + `miragemd` 8090 + SSH 22 + shell 2222):
+
+**Fluxo Ginga (original, preservado):**
+
 1. **Foothold uid=500** — Ginga/DTV Play carrega um iframe de um canal ISDB;
    um proxy reverso com a cadeia eMudhra/AAA entrega a página de pesquisa.
 2. **CVE-2023-3079** — exploit V8 no Chromium 104: leak, fake object, chamada
@@ -35,14 +42,35 @@ onde a conclusão é parcial, está marcado.
 4. **Root + escape** — `task->cred = init_cred`, `task->fs = init_fs`, fork,
    `execve` do agente root, PTY em 2222.
 
-Detalhes de endereços e geometria: `docs/INSTALL.md` e `exploit/*.c`.
+**Fluxo ParseJSON UAF (sem Ginga, app Roku `Miragem 1.2.0` em dev mode):**
+
+1. **Sideload pelo portal dev** (`:80`, Digest) — `miragem-roku.zip` no slot
+   `dev`, pelo **Miragem Studio** (PC/Android) ou instalação manual. A senha do
+   portal é definida pelo usuário no dev mode, **sem padrão/hardcoded** no
+   Studio/scripts.
+2. **Descoberta dinâmica + ParseJSON UAF** (uid 501) — `discovery_class.json`
+   + `discovery_split.json` acham `roString`/`roByteArray`/base ELF do
+   `libBrightScript.so`, GOT `strtod` e `system` na libc (`DT_GNU_HASH`), sem
+   tabela fixa (`brightscript_targets.json` é opcional/fallback).
+3. **GhostLock** — o app confere kernel/build/OS contra `kernels.json` no shell
+   uid 501; se casar, executa `gx_bind_soft esc` + `rootagent_clean`, aplica
+   superroot (`srpatch`/`sroot_tool`), sobe `miragemd` 8090, Dropbear SSH 22 e
+   `bindsh` 2222. Em kernel desconhecido não roda GhostLock: sobe `u501sh` 2223
+   para o PC coletar/portar com `tools/fallback_kernel.py` (autoport/uid 501).
+
+Detalhes de endereços, comandos e limitações: `docs/INSTALL.md`,
+`docs/QUICKSTART.md`, `docs/PORTING.md`, `docs/STUDIO.md` e `exploit/*.c`.
 
 ## 3. Gate do modo desenvolvedor
 
 O modo desenvolvedor "de verdade" (instalador 8080, sideload, dev channel) é
 um gate **nativo** com estado no NVRAM/LinkDB, não um simples arquivo de
 configuração. As flags ficam em `/nvram/system.conf.db` e são lidas/gravadas
-com `linkdbedit`:
+com `linkdbedit`. No fluxo **ParseJSON UAF** (v1.0.1), o app Roku `Miragem 1.2.0`
+é instalado no slot `dev` justamente por esse caminho de dev mode/sideload; o
+**portal dev na porta 80** (Digest, realm `rokudev`) exige a senha definida
+pelo usuário — o Studio não tem senha padrão (campo inicia vazio e é
+obrigatório; o teste read-only usa `--password`/`ROKU_PORTAL_PASS`).
 
 ```sh
 linkdbedit /nvram/system.conf.db -g Developer/Agree
@@ -184,11 +212,15 @@ Reboot controlado só foi obtido com oops deliberado (`panic_on_oops=1`,
 
 - Bypass do secure boot / roothash / TEE, ou um hook de boot root-context que
   não exista nos scripts de userland.
-- Loader nativo que rode sem o PC (hoje o estágio nativo abre TCP para o host).
+- Loader nativo do **fluxo Ginga** que rode sem o PC (o estágio nativo ainda
+  abre TCP para o host; o fluxo ParseJSON UAF já é self-contained depois do
+  sideload, mas exige dev mode/portal 80).
 - Versão reportada / `roDeviceInfo` para a loja, se ela exigir 15.1+.
 - Efeito real e persistência de `skipeula` / `enable_dev_installer` /
   `channel_development_unlinked` fora da sessão de root (medir com reboot
   limpo e ECP sem cache).
+- Validação em TV de outros kernels/builds (autoport via uid 501 já deriva
+  candidatos; Semp S42R segue só estático e não validado).
 
 ## 8. Referências no repositório
 
@@ -198,4 +230,13 @@ Reboot controlado só foi obtido com oops deliberado (`panic_on_oops=1`,
 - `exploit/pack.py` — ELF → RLD (`RLD1`).
 - `tools/miragemd.c` — status, tvsh on/off, `Developer/*`, plugins.
 - `foothold/` — página Ginga, addons mitmproxy, base V8.
-- `docs/INSTALL.md` — fluxo USB e checagem de compatibilidade.
+- `apps/miragem-roku/` — app Roku unificado (`Miragem 1.2.0`, ParseJSON UAF +
+  manager + Loja GitHub + idioma auto), `miragem-roku.zip`.
+- `studio/` — Miragem Studio 1.0.1 (PC Electron + Android Capacitor, i18n
+  PT-BR/EN/ES, instalação via portal Digest sem senha padrão, autoport/coleta
+  MTD read-only, GitHub dry-run/redação).
+- `tools/fallback_kernel.py`, `tools/test_fallback_kernel.py` — autoport/coleta
+  uid 501 (`--scan-mtd Firmware`, etc.).
+- `docs/INSTALL.md`, `docs/QUICKSTART.md` — instalação pelos dois fluxos e
+  diagrama de portas; `docs/PORTING.md`, `docs/KERNELS.md`,
+  `docs/SUPERROOT.md` — port do GhostLock/superroot; `docs/STUDIO.md` — Studio.

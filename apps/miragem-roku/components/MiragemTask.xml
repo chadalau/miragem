@@ -5,6 +5,10 @@
         <field id="url" type="string" />
         <field id="method" type="string" value="GET" />
         <field id="body" type="string" />
+        <field id="op" type="string" value="http" />
+        <field id="filePath" type="string" />
+        <field id="contentType" type="string" />
+        <field id="timeoutSec" type="integer" value="12" />
         <field id="payload" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="MiragemTask.brs" />

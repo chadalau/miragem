@@ -1,80 +1,235 @@
-# Instalação — fluxo USB, seletor de idioma e checagem de compatibilidade
+# Instalação — Miragem v1.0.1 (ParseJSON UAF + Ginga/DTV Play)
 
-Para o caminho mais curto (com o diagrama de quem puxa o quê), veja
+Para o caminho mais curto, com os downloads e o resumo dos dois fluxos, veja
 **[`QUICKSTART.md`](QUICKSTART.md)**.
 
-Este documento descreve o caminho **USB**: o pacote vira dois apps interativos
-(Ginga/DTV Play) que a TV já sabe carregar, sem developer mode e sem trocar de
-canal. O instalador precisa de um **PC na mesma rede** rodando os servidores do
-Miragem; o gerenciador funciona depois que o root sobe.
-
-> **Por que só no Brasil?** O entrypoint é o app interativo **Ginga/DTV Play**
-> da TV digital **ISDB-Tb** brasileira: a TV guarda apps de pendrive em
-> `/ginga/installed/<id>/` e os carrega pela entrada **Antena TV**. É esse
-> caminho que entrega o Chromium 104 rodando como `uid=500`. Rokus vendidos
-> fora do Brasil normalmente não expõem Ginga; esses aparelhos precisam de
-> **outro entrypoint** (trabalho futuro), não só de offsets novos. Veja
-> `docs/PORTING.md`.
-
-Endereços de exemplo (troque pelos seus): host Linux `192.168.1.2`, TV
-`192.168.1.100`, Windows `192.168.1.3`.
-
-## Dois métodos de instalação (2026-12-20)
-
-O Miragem agora tem **dois métodos** que convergem para o mesmo estado
-(root + superroot + `miragemd` 8090 + SSH 22 + shell 2222):
+O Miragem tem **dois caminhos** que convergem para o mesmo estado na TV
+(**root + superroot**, `miragemd` na **8090**, SSH/SCP/SFTP na **22** e shell
+legado na **2222**):
 
 | Método | Entrypoint | Pré-requisitos | Quando usar |
 |---|---|---|---|
-| **Ginga (existente, preservado)** | app Ginga/DTV Play (Antena TV) ou `/installer` no navegador + PC `tools/start_servers.sh` (`auto_root.py`, `gx_bind.rld`, `rootagent7`) | Ginga/ISDB-Tb, PC na LAN; **não** precisa de dev mode | TV com Ginga sem dev mode/sideload, ou escolha do usuário |
-| **ParseJSON UAF (novo)** | app Roku unificado `apps/miragem-roku` no slot `dev` (dev mode/sideload pelo portal 80) | dev mode/portal (`/plugin_install`); descoberta dinâmica de classes/ELF/GOT/libc em runtime (tabela `brightscript_targets.json` opcional/fallback) | TVs com dev mode/sideload; **sem Ginga** e sem servidores PC no momento do root |
+| **ParseJSON UAF — app Roku `miragem-roku.zip` (`Miragem 1.2.0`)** | app Roku unificado no slot **`dev`** (dev mode/sideload pelo portal 80) — instalado pelo **Miragem Studio** (PC/Android) ou manualmente | Roku OS **15.0.4**, dev mode/portal `:80` (Digest, **senha definida pelo usuário — sem padrão**) e PC/Android na LAN (o Studio) | TVs com dev mode/sideload, **inclusive fora do Brasil ou sem Ginga**; depois do sideload o root é self-contained (não depende dos servidores 471xx) |
+| **Ginga/DTV Play (preservado)** | app Ginga/DTV Play (USB em `ginga/installed/` / Antena TV) **ou** `/installer` no navegador + PC com `tools/start_servers.sh` (`auto_root.py`, `gx_bind.rld`, `rootagent7`) | TV com **Ginga/ISDB-Tb** (Brasil), PC Linux com Python 3 na mesma LAN; **não** precisa de dev mode | TVs com Ginga sem dev mode/sideload, ou escolha do usuário; o fluxo original continua igual |
 
-O app unificado **detecta root primeiro** (GET `127.0.0.1:8090/api/status`):
-com root abre o **manager**; sem root abre o **instalador** com a escolha dos
-dois métodos (ParseJSON UAF direto ou guia do método Ginga com polling de
-root). O método Ginga do repositório não foi modificado (`exploit/gx_bind.c`,
+O **objetivo do Miragem** é o mesmo nos dois caminhos (exceto o kernel, que é por
+build): `kernels.json` guarda os offsets do GhostLock e o bloco obrigatório
+`superroot`; o ParseJSON UAF descobre em runtime as classes/base ELF/GOT/libc
+(`libBrightScript.so`/libc) e `brightscript_targets.json` virou
+**opcional/fallback**. Quando o kernel/build **não casa** com `kernels.json`,
+o app **não executa o GhostLock**: sobe o shell **uid 501** (`u501sh`, porta
+**2223**) para o PC coletar/portar com `tools/fallback_kernel.py` (veja
+`docs/PORTING.md`, `docs/KERNELS.md` e `docs/SUPERROOT.md`). Requisitos comuns:
+Roku OS **15.0.4**; **não atualize para 16.0** (remove a cadeia de
+certificados usada pelo MITM/Ginga; o ParseJSON UAF não foi validado no 16.0);
+root/superroot são **por boot** e não há flash/MTD/U-Boot/update.
+
+> **Duas senhas diferentes:** a **senha do portal dev** (Digest, porta 80) é
+> definida por você no modo desenvolvedor da TV e **não tem valor padrão** no
+> Miragem Studio, scripts ou docs (campo inicia vazio/obrigatório; teste
+> read-only com `--password`/`ROKU_PORTAL_PASS`). A **senha root do SSH**
+> (porta 22) tem default **`miragem`** (fraca) e deve ser trocada com
+> `tools/ssh_setup.sh --password` ou `sh /nvram/miragem/ssh/start.sh
+> --set-password` (só o hash SHA-512 fica em `/nvram/miragem/ssh/shadow`).
+
+---
+
+## 1. Release v1.0.1 — downloads e artefatos
+
+Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1>
+(fallback: <https://github.com/teogabrielofc/miragem/releases/latest>)
+
+| Item | Link direto (v1.0.1) / origem | Observação |
+|---|---|---|
+| **App Roku `miragem-roku.zip`** (`Miragem 1.2.0`) | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip> | app Roku unificado (instalador ParseJSON UAF/Ginga + manager + Loja); 2.514.963 B, md5 `00b380036951806a7f562541c56752c1`; o Studio traz cópia embutida |
+| **Miragem Studio 1.0.1 — Windows instalador** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe> | instalador NSIS (PC) |
+| **Miragem Studio 1.0.1 — Windows portátil** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip> | ZIP da pasta `win-unpacked` (PC) |
+| **Android APK / builds desktop Linux/macOS** | workflows [`studio-android.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-android.yml) e [`studio-desktop.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-desktop.yml) (e página de releases/Actions) | APK debug via GitHub Actions (`assembleDebug`); builds desktop por matriz; nomes de artefatos podem variar |
+| **Pacote USB do fluxo Ginga** | `/gerador` do site ou `site/index.html` | gerador local no navegador; não é asset da release |
+
+`miragem-roku.zip` é o **app Roku** (ParseJSON UAF / dev sideload), o
+**Miragem Studio** é o app de PC/celular (instala/gerencia/porta) e o **fluxo
+Ginga** continua no pacote USB/instalador (`/gerador`, `/installer`).
+
+---
+
+## 2. Brasil/Ginga vs fora do Brasil: dois métodos, mesmo objetivo
+
+O entrypoint original é o app interativo **Ginga/DTV Play** da TV digital
+**ISDB-Tb** brasileira: a TV guarda apps de pendrive em `/ginga/installed/<id>/`
+e os carrega pela entrada **Antena TV**, onde roda o Chromium 104 como
+`uid=500`. Fora do Brasil, Rokus normalmente não expõem Ginga.
+
+O **ParseJSON UAF** não depende de Ginga: é um app BrightScript normal
+(`Miragem 1.2.0`) instalado no slot `dev` por dev mode/sideload (`POST
+/plugin_install` pelo portal Digest 80). Depois de instalado, ele descobre em
+runtime as classes (`roString`/`roByteArray`), a base ELF do `libBrightScript`,
+a GOT de `strtod` e o símbolo `system` da libc (`DT_GNU_HASH`) — sem tabela
+fixa; `brightscript_targets.json` é opcional/fallback. Para outro modelo/build,
+o kernel ainda precisa de port/validação (`docs/PORTING.md`); a descoberta
+dinâmica cobre o layout do ParseJSON UAF.
+
+O fluxo Ginga do repositório **não foi alterado** (`exploit/gx_bind.c`,
 `tools/auto_root.py`, `tools/start_servers.sh`, `app/installer.html` seguem
-iguais). O ParseJSON UAF descobre em runtime as classes/base ELF/GOT/libc
-(`discovery_class.json`, `discovery_split.json`, `discovery_fake_lib*.json`) e
-valida ELF/GOT/`system` antes de escrever; a tabela `brightscript_targets.json`
-é opcional/fallback (testado na H536X 15.0.4.5537 com `targets.json` vazio).
-Depois do shell uid 501 confere o kernel/build real contra `kernels.json` e
-**só então** executa o GhostLock.
-Em kernel/build desconhecido ele **não roda GhostLock**: sobe o shell uid 501
-(`u501sh`, porta 2223) para o PC coletar informações com
-`python3 tools/fallback_kernel.py --host <tv> --port 2223` (veja
-`docs/PORTING.md`). Detalhes do app, build e fallback:
-[`apps/miragem-roku/README.md`](../apps/miragem-roku/README.md).
+iguais).
 
-### Build e instalação do app unificado (slot dev)
+---
+
+## 3. App Roku `Miragem 1.2.0` (`apps/miragem-roku/`)
+
+O app é **instalador + manager** no mesmo pacote:
+
+- Ao abrir, consulta `GET http://127.0.0.1:8090/api/status`; se `root=true`,
+  abre o **manager**; se não, abre o **instalador** com a escolha dos dois
+  métodos (ParseJSON UAF direto ou guia do Ginga com polling de root).
+- **ParseJSON UAF:** executa a descoberta dinâmica + ParseJSON/fake
+  `roByteArray` + GOT `strtod→system` (uid 501), copia `pkg:/bin/*` para
+  `/tmp/appx`, confere kernel/build contra `kernels.json` e, se suportado, roda
+  `gx_bind_soft esc` + `rootagent_clean`/`after_root.sh` (superroot,
+  `miragemd` 8090, Dropbear SSH 22, `bindsh` 2222); ao terminar entra no
+  manager.
+- **Manager (5 abas, sem Tweaks):** **Início**, **Sistema** (diagnóstico/logs),
+  **Controle** (ECP), **Loja** e **Ajustes** (URLs do manager/loja, ID do app,
+  idioma, testar/restaurar).
+- **Loja de apps (GitHub + manager):** default
+  `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`
+  (sem IP local/`192.168.18.150:8800`; o valor antigo salvo no registry da TV é
+  ignorado/migrado). Lê `apps` do `index.json`, resolve `url`/`package`
+  relativos contra a base do repo (`packages/*.zip`), mostra
+  descrição/aviso/versão/tamanho/MD5/autor, estado instalado (`/api/apps`),
+  seletor de slot livre/automático (`/api/apps/slots`; `dev`, protegidos e
+  `used_by` omitidos) e **instala/remove de verdade**:
+  `AsyncGetToFile` (ZIP do GitHub → `tmp:/miragem_store_<id>.zip`) →
+  `AsyncPostFromFile` (upload binário cru com `Content-Type: text/plain` para
+  `POST /api/store/package/<id>`) → `POST /api/apps/install/<id>?slot=<slot>` /
+  `POST /api/apps/remove/<id>`. Suporta também `/api/store/repos` e `/api/store`
+  (fallback local). Requer os helpers `patchtool`/`pluglist` (e
+  opcionalmente `procwrite`/`ptraceput`) em `/tmp/miragem/bin` ou
+  `/nvram/miragem/bin`; `tools/install_manager.sh` os envia. Sem eles o app
+  exibe o erro claro no modal.
+- **Idioma automático da TV:** `roDeviceInfo.GetCurrentLocale()` (ex.
+  `pt_BR`): locale iniciado por `pt` → Português; qualquer outro → Inglês.
+  Em *Ajustes › Idioma / Language* alterna `AUTO → PT → EN → AUTO` (override
+  salvo em `langMode` no registry; chave antiga `lang` é ignorada).
+- **Logo/identidade:** imagens regeneradas por `make_assets.py` com fonte
+  **Parisienne**, paleta `#4B3A55`/`#A3505F`/gradiente pastel e wordmark
+  proporcional; splash `#E7D2D8`; sem os textos/ícones antigos de Tweaks.
+- **Build manual (do repo):**
 
 ```sh
 cd miragem-repo
-python3 tools/build_parsejson_app.py         # compila binários soft-float + zip
+python3 tools/build_parsejson_app.py            # compila binários soft-float + zip
+# só reempacotar (binários já compilados):
+python3 tools/build_parsejson_app.py --no-compile
+cp -f apps/miragem-roku/dist/miragem-roku.zip studio/www/resources/miragem-roku.zip
+```
+
+O ZIP contém o app SceneGraph, payloads de descoberta dinâmica
+(`discovery_*.json`), payload de grooming ParseJSON, `kernels.json`,
+`targets.json`, `bin/` (GhostLock `gx_bind_soft`, `rootagent_clean`,
+`srpatch`/`sroot_tool`, `u501sh`, `miragemd`, manager HTML, SSH, apps.sh etc.)
+e o fallback `store-index.json` (catálogo de apps local; o build valida que
+não é catálogo de tweaks). Detalhes e limitações:
+[`apps/miragem-roku/README.md`](../apps/miragem-roku/README.md) e
+[`docs/MIRAGEM-ROKU-APP.md`](MIRAGEM-ROKU-APP.md).
+
+### 3.1 Caminho A — instalar pelo Miragem Studio (PC ou Android)
+
+1. Na TV: ative o **dev mode** e defina/lembre a **senha do portal dev**
+   (Digest, porta 80, realm `rokudev`). O gate de dev mode é nativo no LinkDB
+   (`Developer/Agree` + `Developer/Installer`; veja `docs/RE.md` §3).
+2. Baixe o Studio da release `v1.0.1` (Windows `.exe`/portátil; Android APK
+   pelo workflow `studio-android.yml`). Abra o app.
+3. Conecte a TV pelo IP ou scan LAN (`8060`/`8090`); os cards mostram
+   ECP/dev mode/portal Digest/manager/superroot/SSH/shells/app no slot `dev`
+   (serial/device-id mascarados).
+4. Digite a **senha do portal dev** no campo que inicia **vazio**; ela é
+   obrigatória para conectar/instalar e fica salva apenas no `localStorage` do
+   seu aparelho (`miragem.digestPass`) — o Studio não tem senha padrão.
+5. Em **Instalar Miragem**, use o ZIP embutido (`miragem-roku.zip` 1.2.0) ou
+   selecione outro arquivo/ZIP da release. O **dry-run** testa o Digest sem
+   enviar o ZIP. A instalação faz `POST /plugin_install` multipart com Digest,
+   confere `/query/apps` (`id=dev`), chama `POST /launch/dev` e faz poll de
+   `/api/status` até `root=true`.
+6. O app abre o manager; a instalação/remoção de apps da Loja usa o manager
+   8090 e os helpers do `install_manager.sh` (veja §3 acima). O Studio também
+   tem manager/ECP, coleta/dump MTD **somente leitura** via `u501sh` (2223),
+   análise de kernel/draft e envio de issue/PR ao GitHub com dry-run/redação.
+
+### 3.2 Caminho A — alternativa manual / fallback uid 501
+
+```sh
+# instalar no slot dev via portal Digest (ferramenta de desenvolvimento em brightscript-re):
 python3 ../brightscript-re/tvtest/install_dev_app.py apps/miragem-roku/dist/miragem-roku.zip
 curl -X POST http://<tv>:8060/launch/dev
 ```
 
-O ZIP (`apps/miragem-roku/dist/miragem-roku.zip`) contém o app SceneGraph, os
-payloads de descoberta dinâmica (`discovery_*.json`), o payload de grooming
-ParseJSON de fallback, `kernels.json`/`targets.json` e `bin/` com
-todos os binários/scripts (GhostLock local `gx_bind_soft`, `rootagent_clean`,
-`srpatch`, `sroot_tool`, `u501sh`, `miragemd`, manager HTML, SSH etc.). Se o
-portal reportar `Install Failure: Compilation Failed`, ele pode remover
+Se o portal reportar `Install Failure: Compilation Failed`, ele pode remover
 `/nvram/incoming/dev.zip`; restaure o backup ou reenvie um pacote válido.
 
-## 0. Dois caminhos para abrir o instalador
+Em kernel/build desconhecido o app sobe `/tmp/appx/u501sh 2223` (somente
+leitura) e não roda GhostLock. No PC:
+
+```sh
+# coleta/autoport direto da partição Firmware via uid501 (somente leitura)
+python3 tools/fallback_kernel.py --host <tv> --port 2223 --scan-mtd Firmware --out DIR
+
+# dump completo read-only (opcional) e análise depois
+python3 tools/fallback_kernel.py --host <tv> --port 2223 --dump-mtd Firmware --analyze-dump --out DIR
+
+# testes leves das peças do autoport (sem firmware):
+python3 tools/test_fallback_kernel.py
+```
+
+O autoport deriva os 18 offsets e o bloco `superroot` a partir do kernel
+(AImage/uImage/ELF/kallsyms/`ctl_table` + Capstone) e grava
+`kernels.generated.json`/`port-report.json`; campos não seguros ficam `TODO`
+explícito e **não grava `kernels.json`**. No H536X 15.0.4.5537 o kernel está em
+`Firmware` (AImage → uImage gzip em `0x4598140`, 4,36 MB/~7,2 s via uid 501) e
+os 18 offsets + superroot batem exato com `kernels.json`. A **Semp S42R**
+(`update.roku.tcl.roku`) foi analisada offline (AES/TAR → kernels 4.9.118) com
+offsets estáticos derivados, mas **não validada em TV** (`os`/modelo/KASLR em
+`TODO`). Detalhes em `docs/PORTING.md`, `docs/KERNELS.md`,
+`docs/SUPERROOT.md` e `brightscript-re/KERNEL-AUTOPORT-CONT.md`.
+
+---
+
+## 4. Caminho B — Ginga/DTV Play (USB ou instalador + PC)
+
+Este é o fluxo **preservado**. O pacote vira dois apps interativos
+(Ginga/DTV Play) que a TV já sabe carregar, sem developer mode e sem trocar de
+canal; o instalador precisa de um **PC na mesma rede** rodando os servidores do
+Miragem; o gerenciador funciona depois que o root sobe. Endereços de exemplo
+(troque pelos seus): host Linux `192.168.1.2`, TV `192.168.1.100`, Windows
+`192.168.1.3`.
+
+### 4.1 Requisitos (fluxo Ginga)
+
+| Item | Requisito |
+|---|---|
+| TV | **TV Roku com Ginga** no OS **15.0.4** — verificado no **H536X** / Philco **PTV24G5YR2CP** (kernel 4.9.118 ARMv7) |
+| Região | **Brasil** — o entrypoint é Ginga/DTV Play (ISDB-Tb); fora do Brasil use o Caminho A (ParseJSON UAF/dev mode) ou aguarde outro entrypoint |
+| Entrada | **Antena TV** (DTV) com um canal que tenha Ginga/DTV Play |
+| Pendrive | FAT32, com a pasta `ginga/` que a TV já cria ao guardar um app interativo (opcional se usar `/installer` HTTPS) |
+| PC | Linux (ou Windows + SSH para um Linux) com Python 3, na mesma LAN |
+| Rede | TV e PC na mesma sub-rede, sem isolamento de clientes (AP isolation) |
+
+> Não aceite atualização de sistema. O Roku OS **16.0** remove a cadeia de
+> certificados de que o foothold Ginga depende. Veja `docs/RE.md`.
+
+### 4.2 Dois caminhos para abrir o instalador Ginga
 
 | Caminho | Como | Quando usar |
 |---|---|---|
 | **HTTPS (site)** | abra `https://<dominio>/installer` **no navegador da TV** | TV com rede/DNS normal; instalador e payload V8 vêm por HTTPS |
-| **USB** | pacote `ginga/installed/<id>/` + app na Antena TV (seções 2–6) | TV sem acesso ao domínio, ou para guardar o pacote offline |
+| **USB** | pacote `ginga/installed/<id>/` + app na Antena TV (seções 4.3–4.6) | TV sem acesso ao domínio, ou para guardar o pacote offline |
 
 O site e o instalador são os mesmos nos dois caminhos; o zip do USB leva o
 `installer.html` com o payload embutido. Em **ambos** o estágio nativo
-(`gx_bind.rld`) ainda precisa do PC na mesma rede — veja a seção 8.
+(`gx_bind.rld`) ainda precisa do PC na mesma rede — veja §4.10. TVs sem Ginga
+usam o Caminho A (`miragem-roku.zip`/Studio), não este fluxo.
 
-### IP do PC
+#### IP do PC
 
 O instalador pede o **IP do PC** antes de instalar, e isso não é decorativo:
 
@@ -87,25 +242,11 @@ O instalador pede o **IP do PC** antes de instalar, e isso não é decorativo:
   num endereço que não existe).
 
 Informe o IP da interface do PC que alcança a TV (o mesmo que vai no
-`ROKU_HOST` da seção 4). Dá para pré-preencher com `?pc=192.168.1.2`.
+`ROKU_HOST` da seção 4.7). Dá para pré-preencher com `?pc=192.168.1.2`.
 
-## 1. Requisitos
+### 4.3 Montar o pacote USB
 
-| Item | Requisito |
-|---|---|
-| TV | **TV Roku com Ginga** no OS **15.0.4** — verificado no **H536X** / Philco **PTV24G5YR2CP** (kernel 4.9.118 ARMv7) |
-| Região | **Brasil** — o entrypoint é Ginga/DTV Play (ISDB-Tb); fora do Brasil, outro entrypoint é trabalho futuro |
-| Entrada | **Antena TV** (DTV) com um canal que tenha Ginga/DTV Play |
-| Pendrive | FAT32, com a pasta `ginga/` que a TV já cria ao guardar um app interativo |
-| PC | Linux (ou Windows + SSH para um Linux) com Python 3, na mesma LAN |
-| Rede | TV e PC na mesma sub-rede, sem isolamento de clientes (AP isolation) |
-
-> Não aceite atualização de sistema. O Roku OS **16.0** remove a cadeia de
-> certificados de que o foothold depende. Veja `docs/RE.md`.
-
-## 2. Montar o pacote USB
-
-### 2a. Pelo site (recomendado)
+#### 4.3.1 Pelo site (recomendado)
 
 1. Na TV, com o pendrive conectado, use **Carregamento rápido** (ou
    "aplicativos interativos") em um canal com Ginga. A TV grava o app em
@@ -133,7 +274,7 @@ O `MANIFEST` enviado só serve para copiar os dados do **seu** canal (`host`,
 `serviceID`, `originalNetworkID`, etc.). O zip é gerado no navegador: nada é
 enviado para servidor nenhum. Detalhes do gerador em `docs/SITE.md`.
 
-### 2b. Manualmente
+#### 4.3.2 Manualmente
 
 Use `app/manager.html` e `app/installer.html` como `index.html` de duas pastas
 em `ginga/installed/`, cada uma com um `MANIFEST` e um
@@ -141,7 +282,7 @@ em `ginga/installed/`, cada uma com um `MANIFEST` e um
 `appName`, `appIds`, `appSize` e o `id`). O `id` é hexadecimal
 (`host << 16 | appId`).
 
-## 3. Copiar para o pendrive
+### 4.4 Copiar para o pendrive
 
 Extraia o zip **na raiz** do pendrive, juntando com a pasta `ginga/` que já
 existe (não substitua a pasta inteira). O resultado:
@@ -156,7 +297,7 @@ existe (não substitua a pasta inteira). O resultado:
 
 `ferramentas/` é para o PC; a TV não usa.
 
-## 4. Preparar o PC
+### 4.5 Preparar o PC
 
 Coloque os artefatos compilados no diretório de estado (padrão `/tmp/opencode`)
 e suba os servidores:
@@ -184,16 +325,17 @@ ROKU_TARGET=h536x-15.0.4.5537 ROKU_PC_IP=192.168.1.2 \
 estiver servindo o arquivo errado; `--force` reinicia tudo, inclusive o
 `auto_root.py` (que tem um flag de "já rodei").
 
-Build dos artefatos: veja `README.md` e `exploit/pack.py`.
+Build dos artefatos: veja `README.md` e `exploit/pack.py`. Detalhes do fluxo e
+tabela de portas também em `docs/QUICKSTART.md` §3.
 
-## 5. Na TV — abrir o instalador
+### 4.6 Na TV — abrir o instalador
 
 1. Conecte o pendrive e entre em **Antena TV**.
 2. Abra **Carregamento rápido** / "aplicativos interativos" (menu de opções do
    canal, quando o controle tiver o botão).
 3. Escolha **Instalador do Miragem** (ou "Miragem Installer").
 
-### Seletor de idioma (gate)
+#### Seletor de idioma (gate)
 
 Na primeira abertura aparece um cartão em tela cheia:
 
@@ -210,7 +352,7 @@ Escolha o idioma · Choose your language · Elige tu idioma
   cabeçalho (`PT · EN · ES`).
 - Se o `localStorage` estiver bloqueado, o app cai em PT e não abre o gate.
 
-### Checagem de compatibilidade (dois estágios)
+#### Checagem de compatibilidade (dois estágios)
 
 **Estágio 1 — antes de instalar.** O app detecta o ambiente pelo
 `navigator.userAgent`:
@@ -225,9 +367,11 @@ problemas e duas saídas:
 
 - **Tentar mesmo assim** — fecha o modal e entra em "modo compatibilidade";
   a linha de status passa a mostrar `Chrome {c} · TV {f}`.
+- **Cancelar** — fecha o modal, desabilita o botão e mostra "Instalação
+  bloqueada. Atualize o Miragem para esta versão da TV."
 
-**Estágio 3 — depois do payload V8 (kernel).** O instalador pergunta ao host
-(`GET http://HOST:PORT/status`) se o kernel é suportado. Três desfechos:
+**Estágio 3 — depois do payload V8 (kernel).** O instalador Ginga pergunta ao
+host (`GET http://HOST:PORT/status`) se o kernel é suportado. Três desfechos:
 
 | Resposta | O que acontece |
 |---|---|
@@ -237,12 +381,10 @@ problemas e duas saídas:
 
 Na lista (vinda de `/api/targets` ou embutida no build), cada alvo mostra
 modelo, OS, kernel, arch e se há payload publicado — e, quando o `gx_bind` do
-alvo é personalizável por IP, a nota fica "payload pronto para <IP do PC>". **Usar este payload**
-grava `miragem.target` e continua; **Tentar mesmo assim** segue sem confirmar;
-**Cancelar** volta. Para abrir a lista direto: `?pick=1`; para pré-selecionar
-um alvo: `?target=<id>`.
-- **Cancelar** — fecha o modal, desabilita o botão e mostra "Instalação
-  bloqueada. Atualize o Miragem para esta versão da TV."
+alvo é personalizável por IP, a nota fica "payload pronto para <IP do PC>".
+**Usar este payload** grava `miragem.target` e continua; **Tentar mesmo assim**
+segue sem confirmar; **Cancelar** volta. Para abrir a lista direto: `?pick=1`;
+para pré-selecionar um alvo: `?target=<id>`.
 
 **Estágio 2 — depois do payload V8.** A página **não** consegue ler o kernel
 da TV (o processo roda como `uid=500` e dentro do chroot; `/proc/version` não
@@ -266,8 +408,11 @@ GET http://HOST:PORT/status
 O endpoint é configurável por `?status=http://HOST:PORT/status` ou
 `localStorage['miragem.status']`. **No host ele ainda não existe**: falta o
 `auto_root.py`/`miragemd` relatar `uid500`, OS/build e kernel. Enquanto isso,
-o instalador cai no estado neutro. O contrato está documentado em
-`docs/KERNELS.md` e no comentário de `app/installer.html`.
+o instalador cai no estado neutro e a lista de alvos cobre a escolha manual.
+O contrato está documentado em `docs/KERNELS.md` e no comentário de
+`app/installer.html`. **No Caminho A (ParseJSON UAF)**, o próprio app confere
+o kernel/build real na TV via shell uid 501 contra `kernels.json` e bloqueia o
+GhostLock em mismatch (fallback `u501sh` 2223).
 
 Observações:
 
@@ -277,7 +422,7 @@ Observações:
   pelo aparelho + a tabela de `kernels.json`; offsets de outro build **vão**
   falhar. Sem port, use `docs/PORTING.md`.
 
-## 6. Instalar
+### 4.7 Instalar (fluxo Ginga)
 
 1. Aperte **OK** no controle (ou clique em **Instalar**).
 2. O instalador injeta o estágio embutido (`<script type="text/plain"
@@ -285,7 +430,7 @@ Observações:
    (RLD). Os status aparecem em quatro linhas: **Página carregada** →
    **Executando o instalador** → **Conferindo o kernel** → **Aguardando o
    root**. A linha do kernel pode ficar neutra se o host não tiver o endpoint
-   de status (veja a seção 5).
+   de status (veja §4.6).
 3. O app consulta `http://127.0.0.1:8090/api/status` a cada 3 s, por até 90 s:
    - `root && tvsh` → "Root ativo · shell na 2222 · gerenciador pronto";
    - só `root` → aviso "Root ativo, mas o shell não respondeu";
@@ -297,12 +442,14 @@ Se falhar: confira se o PC está ligado, se as cinco portas estão no ar
 era daquele canal. O log do `auto_root.py` (`auto_root.log`) mostra o que o
 agente uid=500 pediu.
 
-## 7. Gerenciador
+### 4.8 Gerenciador, SSH e troca de senha (pós-root)
 
 Com root no ar, `miragemd.arm` serve o gerenciador em `127.0.0.1:8090`
 (embutido no app). Telas: **Início** (root/tvsh/dev), **Serviços** (ligar e
 desligar o `tvsh`), **Aplicativos** (lista `/nvram/plugins`), **Ajustes**
-(flags de dev mode).
+(flags de dev mode) e **Superroot** (sessão: app custom ZIP/DLNA). O
+bootstrap já aplica o **superroot** automaticamente (alvo de `kernels.json`,
+`srpatch` persistido em `/nvram/miragem/srpatch`; ver `docs/SUPERROOT.md`).
 
 Do PC (SSH/SCP por padrão, porta 22; fallback legado 2222/2323 automático):
 
@@ -341,18 +488,42 @@ build: **`docs/SSH.md`**.
 > inicial). Rede confiável e desligue-os quando terminar (`/api/tvsh/stop` no
 > gerenciador; `sh /nvram/miragem/ssh/start.sh stop` para o SSH).
 
-## 8. Limites conhecidos
+### 4.9 Ferramentas e testes do PC
+
+```sh
+# teste somente leitura do Studio (sem senha só testa ECP/manager/portas):
+node studio/scripts/test-tv.mjs --host <tv> --password '<senha-do-portal-dev>'
+# ou: ROKU_PORTAL_PASS='<senha-do-portal-dev>' node studio/scripts/test-tv.mjs --host <tv>
+
+# autoport/coleta de kernel (u501sh 2223; somente leitura):
+python3 tools/fallback_kernel.py --host <tv> --port 2223 --scan-mtd Firmware --out DIR
+python3 tools/test_fallback_kernel.py          # testes leves do autoport
+```
+
+Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
+`docs/PORTING.md`, `docs/KERNELS.md`, `docs/SUPERROOT.md`.
+
+### 4.10 Limites conhecidos
 
 - Root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
   U-Boot e o payload nativo não executa (PaX MPROTECT / mounts `noexec`).
-  Reabra o instalador depois de ligar a TV. Ver `docs/RE.md`.
-- A instalação **inicial** ainda depende do PC: o loader nativo abre TCP direto
-  para o host e o `gx_bind` usa o IP do PC (informado no instalador). O site, o
-  instalador, o catálogo, `tools/ssh/*` e os utilitários do gerenciador já são
-  servidos por **HTTPS** (`docs/SITE.md`); o SSH/SCP/SFTP na TV elimina o uso
-  do PC para shell/arquivos depois do root, mas não substitui o callback
-  TCP/47190/47192 do exploit (veja `docs/SSH.md` § Limitações).
+  Reabra o instalador (Ginga) ou o app `Miragem`/Studio (ParseJSON) depois de
+  ligar a TV. Ver `docs/RE.md`.
+- **Ginga** ainda depende do PC na instalação inicial: o loader nativo abre
+  TCP direto para o host e o `gx_bind` usa o IP do PC (informado no
+  instalador). O site, o instalador, o catálogo, `tools/ssh/*` e os
+  utilitários do gerenciador já são servidos por **HTTPS** (`docs/SITE.md`);
+  o SSH/SCP/SFTP na TV elimina o uso do PC para shell/arquivos depois do root,
+  mas não substitui o callback TCP/47190/47192 do exploit. Tirar o PC do
+  Ginga exige o `gx_bind` buscar o agente root por HTTPS (próximo passo).
+- **ParseJSON UAF** depois do sideload é self-contained (não precisa dos
+  servidores 471xx no instante do root), mas o sideload inicial exige dev
+  mode/portal 80 e a senha definida pelo usuário; o kernel/build continua
+  específico (`kernels.json`; fallback uid 501 para port).
 - `payload/<id>/` começa vazio: publique binários só se quiser (veja
   `payload/README.md`); o alvo funciona igual com os offsets de
   `kernels.json`.
-- Roku OS 16.0 quebra o foothold (cadeia de certificados).
+- **Semp S42R** (`update.roku.tcl.roku`) segue como alvo derivado
+  estaticamente e **não validado em TV** (`TODO` de `os`/modelo/KASLR).
+- Roku OS 16.0 quebra a cadeia de certificados do Ginga; o ParseJSON UAF não
+  foi validado no 16.0.

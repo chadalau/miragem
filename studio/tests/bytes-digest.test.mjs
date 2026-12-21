@@ -7,6 +7,8 @@ import { buildMultipart, buildMultipartBase64, makeBoundary } from '../www/core/
 import { httpSend, httpDigest, responseText } from '../www/core/http.js';
 import { nodeTransport, listen, closeServer } from './helpers.mjs';
 
+const PORTAL_PASS = 'fixture-pass-123';
+
 test('MD5 vetores RFC 1321 e bytes binarios', () => {
   assert.equal(md5(''), 'd41d8cd98f00b204e9800998ecf8427e');
   assert.equal(md5('abc'), '900150983cd24fb0d6963f7d28e17f72');
@@ -60,7 +62,7 @@ test('Digest: fluxo HTTP real 401 -> 200 e senha errada', async () => {
       const [k, ...rest] = part.trim().split('=');
       m[k.trim()] = rest.join('=').replace(/^"|"$/g, '');
     }
-    const ha1 = md5(`rokudev:rokudev:26042012`);
+    const ha1 = md5(`rokudev:rokudev:${PORTAL_PASS}`);
     const ha2 = md5(`GET:/plugin_install`);
     m.expected = md5(`${ha1}:${m.nonce}:${m.nc}:${m.cnonce}:${m.qop}:${ha2}`);
     return m;
@@ -78,7 +80,7 @@ test('Digest: fluxo HTTP real 401 -> 200 e senha errada', async () => {
   const port = await listen(server);
   try {
     const transport = nodeTransport();
-    const ok = await httpDigest(transport, { url: `http://127.0.0.1:${port}/plugin_install`, username: 'rokudev', password: '26042012', timeoutMs: 3000 });
+    const ok = await httpDigest(transport, { url: `http://127.0.0.1:${port}/plugin_install`, username: 'rokudev', password: PORTAL_PASS, timeoutMs: 3000 });
     assert.equal(ok.response.status, 200);
     assert.equal(ok.authenticated, true);
     assert.equal(ok.attempts, 2);

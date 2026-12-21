@@ -18,15 +18,15 @@ Contrato de transporte (`www/native.js`):
 - `readResource(name)`, `openFile`, `saveFile`, `openExternal`, `secretSet/Get/Del`, `appInfo`, `localInfo`.
 - Extras PC: `xzDecompress`, `pcAnalyze` (binwalk/unsquashfs em diretório temporário), `startServers` (`tools/start_servers.sh`), `runFallbackKernel` (`tools/fallback_kernel.py` em tmp), `openGingaInstaller`.
 
-Segurança: `contextIsolation: true`, `nodeIntegration: false`, CSP no HTML, `sandbox: false` só para o preload; IPC aceita métodos de uma allowlist; `openExternal` só http(s); senhas/tokens nunca aparecem em logs (redação `[REDACTED]`/`[REDACTED_TOKEN]`).
+Segurança: `contextIsolation: true`, `nodeIntegration: false`, CSP no HTML, `sandbox: false` só para o preload; IPC aceita métodos de uma allowlist; `openExternal` só http(s); senhas/tokens nunca aparecem em logs (redação `[REDACTED]`/`[REDACTED_TOKEN]`). **A senha do portal dev não tem valor padrão no app**: o campo inicia vazio, é obrigatório para conectar/instalar, fica salvo apenas no `localStorage` do usuário (`miragem.digestPass`) e não é preenchido automaticamente; `probePortal`/`discovery`/`installZipViaPortal` usam `password = ''` por default e exigem senha não-vazia (sem senha, o portal só é sondado sem Digest e indica `needsPassword`).
 
 ## 2. Funcionalidades
 
 ### 2.1 Conectar / descobrir
-`core/discovery.js` chama em paralelo: ECP `/query/device-info` e `/query/apps` (8060); portal dev `GET /plugin_install` (80) sem e com Digest; manager `GET /api/status` e `/api/superroot` (8090); teste TCP de 22/2222/2223/2323/8085 com leitura de banner. Cards de estado: TV/ECP, developer mode, portal Digest, manager, superroot (findtask/lock/target), SSH/shells e app Miragem no slot `dev`. Serial e device-id são exibidos mascarados. Scan LAN `/24` procura portas 8060/8090 com pool concorrente (Node/Android) e agrupa hosts (ECP primeiro).
+`core/discovery.js` chama em paralelo: ECP `/query/device-info` e `/query/apps` (8060); portal dev `GET /plugin_install` (80) sem e com Digest quando há senha informada (sem senha não tenta Digest, marca `needsPassword`/`needsAuth`, e `skipPortal` permite pular o portal no teste read-only); manager `GET /api/status` e `/api/superroot` (8090); teste TCP de 22/2222/2223/2323/8085 com leitura de banner. Cards de estado: TV/ECP, developer mode, portal Digest, manager, superroot (findtask/lock/target), SSH/shells e app Miragem no slot `dev`. Serial e device-id são exibidos mascarados. Scan LAN `/24` procura portas 8060/8090 com pool concorrente (Node/Android) e agrupa hosts (ECP primeiro).
 
 ### 2.2 Instalar Miragem
-- **ParseJSON UAF / dev sideload** (`core/portal.js` + `core/multipart.js`):
+- **ParseJSON UAF / dev sideload** (`core/portal.js` + `core/multipart.js`): a senha do portal (`rokudev`) é obrigatória e **não tem default**; `installZipViaPortal` valida senha não-vazia antes de montar/enviar o multipart ou fazer dry-run. A UI exige o campo preenchido ao conectar/instalar (toast de erro claro) e persiste a senha digitada apenas no `localStorage` do usuário.
   - multipart `mysubmit=Install` + `archive` (`miragem-roku.zip`, `Content-Type: application/zip`) com boundary aleatório;
   - sonda Digest (POST vazio → 401 `WWW-Authenticate`) e envia o multipart real com `Authorization: Digest ...` (`qop=auth`, MD5, `nc`, `cnonce`), retry se nonce expirar;
   - classifica a resposta HTML (`Application Received`/`success`, `Invalid action`, `Install Failure: Compilation Failed`, `Check for Update`, desconhecida) com dicas;
@@ -61,7 +61,7 @@ Segurança: `contextIsolation: true`, `nodeIntegration: false`, CSP no HTML, `sa
 
 ## 3. Internacionalização (PT-BR / EN / ES)
 
-- `www/core/i18n.js` + `www/core/locales/{pt-BR,en,es}.js`: **1040 chaves** idênticas nos três idiomas (teste garante ausência de faltantes/sobrando/vazias e placeholders `{var}` iguais).
+- `www/core/i18n.js` + `www/core/locales/{pt-BR,en,es}.js`: **1046 chaves** idênticas nos três idiomas (teste garante ausência de faltantes/sobrando/vazias e placeholders `{var}` iguais).
 - `t(key, vars)` com interpolação e fallback `locale atual → pt-BR → chave`; `tn(sing, plur, n, vars)` para plural; `setLocale`, `getLocale`, `detectLocale({stored, navigatorLang, fallback})` (storage válido > `navigator.language` > fallback pt-BR); `applyStaticTranslations` aplica `data-i18n`, `data-i18n-html`, `data-i18n-ph`, `data-i18n-title`, `data-i18n-aria`, `data-i18n-option` e `documentElement.lang`.
 - Seletor visível `#lang-select` no rodapé da sidebar (mobile também), persistido em `localStorage['miragem.lang']`. Ao trocar: re-renderiza textos estáticos, checks (via `rebuildChecks`), cards, guias Ginga/ParseJSON, teclado ECP, ajuda de formatos, MTD, análise, draft e relatório GitHub. Logs históricos permanecem no idioma em que foram gerados.
 - Mensagens do núcleo (`portal`, `discovery`, `kernels`, `binary`, `u501`, `github`, `http`, `ecp`, `digest`, `bytes`, `manager`) usam `t()`; o processo main do Electron recebe `__locale` no IPC para traduzir erros de diálogo/ferramentas.
@@ -69,10 +69,20 @@ Segurança: `contextIsolation: true`, `nodeIntegration: false`, CSP no HTML, `sa
 
 ## 4. Build e CI
 
-- **PC local (Windows validado)**: `npm ci`, `node node_modules/electron/install.js` (se npm bloquear install-scripts), `node scripts/prepare-web.mjs`, `npm test`, `npm run build:win` (`electron-builder --win dir`) e `npx electron-builder --win nsis` (instalador). Saída em `studio/dist/` (ignorado).
+- **PC local (Windows validado)**: `npm ci`, `node node_modules/electron/install.js` (se npm bloquear install-scripts), `node scripts/prepare-web.mjs`, `npm test` (**43/43** no Windows/Node 24), `npm run build:win` (`electron-builder --win dir`) e `npx electron-builder --win nsis` (instalador; no pacote final `--win nsis portable` gera também o ZIP portátil). Saída em `studio/dist/` (ignorado).
+- **Release v1.0.1 (Studio 1.0.1 + app Roku 1.2.0)** — links diretos:
+  - App Roku: <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip> (`Miragem 1.2.0`, 2.514.963 B, md5 `00b380036951806a7f562541c56752c1`; cópia embutida em `www/resources/miragem-roku.zip`).
+  - Studio Windows instalador: <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe> (NSIS).
+  - Studio Windows portátil: <https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip> (ZIP).
+  - Página da release/tag: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1> (fallback `releases/latest`); APK Android e builds Linux/macOS saem dos workflows `studio-android.yml`/`studio-desktop.yml` do GitHub Actions.
+  - O app Roku embutido no Studio já é o `Miragem 1.2.0` (5 abas sem Tweaks, Loja GitHub `miragem-apps/index.json`, idioma automático da TV PT/EN, logo novo Parisienne).
 - **Desktop CI** (`.github/workflows/studio-desktop.yml`): matriz Ubuntu (AppImage+dir), Windows (NSIS+portable), macOS (dmg+zip); `npm ci`, `node node_modules/electron/install.js`, `prepare-web`, `npm test`, `electron-builder`, upload de artifacts.
 - **Android CI** (`.github/workflows/studio-android.yml`): Node 22, Java 21 Temurin, `android-actions/setup-android@v3`; `npm ci --ignore-scripts`, `prepare-web`, `npx cap sync android`, `./gradlew assembleDebug --no-daemon`, upload `app-debug.apk`. Nenhum Gradle/SDK roda localmente; caches Android nunca são versionados.
 - **Clean clone**: `www/resources/miragem-roku.zip` precisa ser versionado (exceção no `.gitignore` raiz). `prepare-web.mjs` atualiza a partir de `apps/miragem-roku/dist` quando presente e mantém a cópia versionada quando ausente; exige que ao menos uma exista para o zip e assets. `.gitignore` raiz ignora `studio/node_modules`, `studio/dist` e caches/artefatos gerados de Android/Gradle (`android/.gradle`, `android/build`, `android/app/build`, `.cxx`, `local.properties`, `.idea`, além de `app/src/main/assets/public`, `capacitor.config.json`/`capacitor.plugins.json` gerados e `res/xml/config.xml`, e `capacitor-cordova-android-plugins`, que o `npx cap sync android` recria — verificado no Windows removendo a pasta antes do sync). `android/app/capacitor.build.gradle` e `android/capacitor.settings.gradle` ficam versionados e são atualizados pelo `cap sync`.
+
+## 4.1 Teste read-only da TV (`scripts/test-tv.mjs`)
+
+Uso: `node scripts/test-tv.mjs --host <ip> --password '<senha-do-portal-dev>'` ou `ROKU_PORTAL_PASS=...`. A senha **não tem default**; sem `--password`/`ROKU_PORTAL_PASS` o teste pula o Digest/portal, informa no relatório/uso e segue somente leitura em ECP/manager/portas. Nunca instala, não envia `/launch`/teclas/root/reboot.
 
 ## 5. Limitações honestas
 

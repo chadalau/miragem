@@ -24,9 +24,10 @@ export function stripHtml(html) {
 }
 
 /** Sonda o portal dev (GET /plugin_install) com e sem credenciais. Nao instala nada. */
-export async function probePortal(transport, host, { portalPort = 80, username = 'rokudev', password = '26042012', timeoutMs = 5000 } = {}) {
+export async function probePortal(transport, host, { portalPort = 80, username = 'rokudev', password = '', timeoutMs = 5000 } = {}) {
   const url = `${portalBase(host, portalPort)}/plugin_install`;
-  const out = { ok: false, reachable: false, url, challenge: false, authenticated: false, status: 0, digestRealm: '', needsAuth: false, error: '' };
+  const out = { ok: false, reachable: false, url, challenge: false, authenticated: false, status: 0, digestRealm: '', needsAuth: false, needsPassword: false, error: '' };
+  const pass = password == null ? '' : String(password);
   try {
     const first = await httpSend(transport, { url, timeoutMs });
     out.status = first.status;
@@ -35,8 +36,8 @@ export async function probePortal(transport, host, { portalPort = 80, username =
       out.needsAuth = true;
       const h = first.headers['www-authenticate'] || '';
       out.digestRealm = (/realm="([^"]*)"/i.exec(h) || [])[1] || '';
-      if (password != null && password !== '') {
-        const d = await httpDigest(transport, { url, username, password, timeoutMs });
+      if (pass !== '') {
+        const d = await httpDigest(transport, { url, username, password: pass, timeoutMs });
         out.status = d.response.status;
         out.authenticated = d.authenticated && d.response.status >= 200 && d.response.status < 400;
         out.body = responseText(d.response);
@@ -46,6 +47,7 @@ export async function probePortal(transport, host, { portalPort = 80, username =
         out.hint = /Plugin Installation/i.test(out.body) ? t('probeDoneHint') : '';
         return out;
       }
+      out.needsPassword = true;
       out.error = t('probeErrPortalNeedsAuth');
       return out;
     }
@@ -100,7 +102,7 @@ export function isMiragemApp(app) {
  * dryRun=true nao envia o ZIP: apenas valida o multipart e testa o Digest com GET.
  */
 export async function installZipViaPortal(transport, {
-  host, zipBytes, filename = 'miragem-roku.zip', username = 'rokudev', password = '26042012',
+  host, zipBytes, filename = 'miragem-roku.zip', username = 'rokudev', password = '',
   portalPort = 80, ecpPort = 8060, managerPort = 8090, timeoutMs = 180000,
   dryRun = false, verify = true, verifyTimeoutMs = 12000, launch = true,
   onLog = () => {}, onStage = () => {}, onStatus = () => {}, signal = null,
@@ -115,8 +117,10 @@ export async function installZipViaPortal(transport, {
   const stage = (s) => { try { onStage(s); } catch { /* ignore */ } };
   const checkAbort = () => { if (signal && signal.aborted) { const e = new Error(t('portalErrCancelled')); e.cancelled = true; throw e; } };
   const result = { ok: false, dryRun, logs, stages: [], multipart: null, portal: null, parsed: null, appVerified: false, app: null, launched: false, manager: null, error: '' };
+  const pass = password == null ? '' : String(password);
   try {
     if (!host) throw new Error(t('portalErrNoHost'));
+    if (!pass) throw new Error(t('digestPassRequired'));
     if (!zipBytes || !zipBytes.length) throw new Error(t('portalErrEmptyZip'));
     const zip = zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes);
     stage('build'); result.stages.push('build');
@@ -132,7 +136,7 @@ export async function installZipViaPortal(transport, {
     stage('portal'); result.stages.push('portal');
     const portalUrl = `${portalBase(host, portalPort)}/plugin_install`;
     if (dryRun) {
-      const probe = await probePortal(transport, host, { portalPort, username, password, timeoutMs: 6000 });
+      const probe = await probePortal(transport, host, { portalPort, username, password: pass, timeoutMs: 6000 });
       result.portal = probe;
       log(probe.ok ? t('portalLogDryPortalOk', { status: probe.status }) : t('portalLogDryPortalFail', { err: probe.error }), probe.ok ? 'ok' : 'error');
       log(t('portalLogDryNoSend'), 'warn');
@@ -144,7 +148,7 @@ export async function installZipViaPortal(transport, {
 
     log(t('portalLogPost', { url: portalUrl, user: username }));
     const d = await httpDigest(transport, {
-      method: 'POST', url: portalUrl, username, password, timeoutMs, maxBytes: 4 * 1024 * 1024,
+      method: 'POST', url: portalUrl, username, password: pass, timeoutMs, maxBytes: 4 * 1024 * 1024,
       headers: {
         'Content-Type': mp.contentType,
         'Content-Length': String(mp.size),
