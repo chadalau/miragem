@@ -1,8 +1,47 @@
-# Miragem — app/canal Roku (SceneGraph + BrightScript)
+# Miragem — app/canal Roku (SceneGraph + BrightScript) — instalador + manager
 
-**Status:** construído, empacotado e testado na TV Philco 24" (H536X, Roku OS
-15.0.4.5537, `192.168.18.76`). O app é um **canal Roku de verdade**, não Ginga.
-O instalador Ginga continua sendo apenas o método de root.
+**Status (atualizado 2026-12-21):** o mesmo app é agora **instalador + manager**
+e suporta **dois métodos** de root/instalação: **ParseJSON UAF** (app dev
+BrightScript, sem Ginga) e **Ginga** (fluxo existente do repo, preservado).
+Verificado na TV Philco 24" (H536X, Roku OS 15.0.4.5537, `192.168.18.76`):
+boot frio sem root → app detecta sem root → ParseJSON UAF → GhostLock →
+root/superroot/SSH/manager → o app abre o manager sozinho; sair/Home não
+trava a TV. Este documento descreve a UI/manager histórico e a atualização;
+o passo a passo novo está em `apps/miragem-roku/README.md` e no relatório
+`brightscript-re/MIRAGEM-PORT-CONT.md`.
+
+## Atualização 2026-12-20 — instalador embutido e dois métodos
+
+- **Detecção de root**: `GET http://127.0.0.1:8090/api/status` (Task HTTP)
+  no primeiro tick; `root:true` → manager; senão → tela de métodos.
+- **ParseJSON UAF**: descobre em runtime classe `roString`/`roByteArray`, base
+  ELF do `libBrightScript`, GOT `strtod`, base da `libc` e `system`
+  (`discovery_*.json`, split-UAF reutilizável, interpretador ELF32/ARM +
+  `GNU_HASH`); `targets.json` (`brightscript_targets.json`) é opcional/fallback
+  e OS/build são apenas logados/validados quando presentes. Depois do shell
+  uid501 o kernel é conferido separadamente (`/proc/version`, `/etc/build-info`,
+  `arch`) contra `kernels.json`. Roda `gx_bind_soft esc` (fork: pai retorna
+  rápido), `rootagent_clean` destacado + `after_root.sh` (`srpatch` +
+  `sroot_tool`, `miragemd` 8090, Dropbear 22, `bindsh` 2222). Ao ver `DONE` no
+  log, restaura o GOT e entra no manager. Validado no boot frio (H536X
+  15.0.4.5537) e com `targets.json` vazio -> fallback uid501/2223.
+- **Ginga**: opção de guia na tela do instalador (passos do instalador
+  Ginga/DTV Play + `start_servers.sh`/`auto_root.py`/`install_manager.sh`) com
+  polling de root; o fluxo Ginga do repo não foi modificado.
+- **Fallback seguro**: descoberta dinâmica que não valide classes/ELF/GOT/libc
+  (e sem tabela de fallback) → bloqueia o ParseJSON UAF antes de escrever;
+  kernel/build fora de `kernels.json` → **não roda GhostLock**, sobe `u501sh`
+  (porta 2223) e aponta para `tools/fallback_kernel.py` (coleta uid501, MTD
+  read-only, rascunho de alvo).
+- **Manager**: mesmas telas/APIs (Início, Tweaks, Sistema/Logs, Controle,
+  Loja, Ajustes), agora com default `manager=http://127.0.0.1:8090` no
+  `config.json` e logs no 8085 (`MIRAGEM: rootcheck/manager status/devinfo/
+  target/kernel ...`).
+- **Build/instalação**: `python3 tools/build_parsejson_app.py` gera
+  `apps/miragem-roku/dist/miragem-roku.zip` (com `bin/` embutido: exploit
+  soft-float, `rootagent_clean`, `srpatch`, `sroot_tool`, `u501sh`,
+  `miragemd`, SSH, manager HTML/scripts). Instale no slot `dev` com
+  `brightscript-re/tvtest/install_dev_app.py`.
 
 ## Entrega
 

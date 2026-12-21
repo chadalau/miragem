@@ -3,58 +3,108 @@
 </p>
 
 <p align="center">
-  <strong>Root e gerenciador homebrew para TVs Roku com Ginga (Roku OS 15.0.4)</strong><br>
-  <em>Verificado no H536X / Philco PTV24G5YR2CP · kernel 4.9.118 · Brasil (Ginga / ISDB-Tb)</em>
+  <strong>Instalador e gerenciador homebrew para TVs Roku — Ginga + ParseJSON UAF · app portátil PC/Android</strong><br>
+  <em>Verificado no H536X / Philco PTV24G5YR2CP · kernel 4.9.118 · descoberta dinâmica sem Ginga</em>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6a556f.svg"></a>
-  <img alt="Status: research" src="https://img.shields.io/badge/status-research-8a6a2f.svg">
-  <img alt="Target: Roku 15.0.4 + Ginga" src="https://img.shields.io/badge/target-Roku%2015.0.4%20%2B%20Ginga-a3505f.svg">
-  <img alt="Region: Brazil" src="https://img.shields.io/badge/region-Brazil-2f7d5b.svg">
+  <img alt="Version: 1.0.0" src="https://img.shields.io/badge/version-1.0.0-2f7d5b.svg">
+  <img alt="Target: Roku 15.0.4 (Ginga / dev ParseJSON)" src="https://img.shields.io/badge/target-Roku%2015.0.4%20%2B%20Ginga%2FParseJSON-a3505f.svg">
+  <img alt="App: PC + Android" src="https://img.shields.io/badge/app-PC%20%2B%20Android-8a6a2f.svg">
 </p>
 
-Miragem é um **instalador/gerenciador homebrew** para **TVs Roku com Ginga**
-(Roku OS **15.0.4**). Verificado no **H536X / Philco PTV24G5YR2CP** (kernel
-**Linux 4.9.118 ARMv7**, MStar **mt5867**); outros modelos com Ginga e o mesmo
-OS precisam apenas do **GhostLock portado** para o kernel deles. O pacote vai num pendrive, aparece como app
-interativo (Ginga/DTV Play) na entrada **Antena TV** e instala root + um
-gerenciador local na própria TV. O site gera o pacote no navegador; o Vercel
-publica site e apps.
+Miragem é um **instalador/gerenciador homebrew** para **TVs Roku** com **dois
+métodos** que convergem para o mesmo estado (root + superroot + manager 8090 +
+SSH 22 + shell 2222):
+
+- **ParseJSON UAF** (novo): funciona **sem Ginga**, via app dev sideloaded
+  (`apps/miragem-roku`), com **descoberta dinâmica em runtime** dos endereços do
+  `libBrightScript`/libc (`brightscript_targets.json` virou opcional/fallback);
+- **Ginga** (existente, preservado 100%): para TVs com Ginga/ISDB-Tb, pacote
+  USB/interativo + servidores no PC (`app/installer.html`, `tools/start_servers.sh`).
+
+Inclui o **Miragem Studio** (`studio/`): app portátil com o **mesmo codebase**
+para **PC (Electron)** e **celular (Capacitor/Android)** — instala o Miragem,
+descobre a TV, coleta kernel/MTD **somente leitura** via uid 501, roda o
+**autoport** de offsets, exporta/envia o alvo pro GitHub (issue/PR via API,
+sem firmware/dumps) e fala **PT-BR / EN / ES**. O kernel pode ser obtido **só
+com uid 501** (H536X: `Firmware` → AImage → uImage gzip, ~4,36 MB/7,2 s) e os
+offsets são derivados automaticamente (H536X validado; `update.roku.tcl.roku`
+da **Semp S42R** analisado offline, ainda não validado em TV).
+
+Verificado no **H536X / Philco PTV24G5YR2CP** (kernel **Linux 4.9.118 ARMv7**,
+MStar **mt5867**, Roku OS **15.0.4.5537**); outros modelos/builds entram pelo
+autoport/port de `kernels.json` (`docs/PORTING.md`, `docs/KERNELS.md`). O site
+gera o pacote USB no navegador e o Vercel publica site/apps/API.
 
 Pesquisa feita **no próprio aparelho**. Não é um produto, não tem garantia, e
 não redistribui firmware nem código proprietário da Roku.
 
-> ## ⚠️ Requer Roku OS 15.0.4 + Ginga; kernel precisa ser suportado
->
-> **O Miragem funciona em TVs Roku com Ginga no Roku OS 15.0.4.** O que muda de
-> modelo para modelo é o **kernel**: o GhostLock escreve em memória do kernel e
-> um offset errado pode dar panic. Hoje os offsets publicados são do
-> **H536X / PTV24G5YR2CP (15.0.4.5537, Linux 4.9.118)**; outras TVs com Ginga e
-> 15.0.4 só precisam **portar o GhostLock** para o kernel delas:
-> **[`docs/PORTING.md`](docs/PORTING.md)**, [`kernels.json`](kernels.json) e
-> [`docs/KERNELS.md`](docs/KERNELS.md). O port exige **root + superroot**
-> (offsets do GhostLock **e** bloco de flags do grsecurity): **superroot é
-> obrigatório** para o Miragem e para o bootstrap multi-app/NDK — o gerenciador
-> bloqueia alvos sem `superroot` (`docs/SUPERROOT.md` §1.1).
->
-> **EN:** works on Roku TVs with Ginga on OS 15.0.4. Only the kernel offsets are
-> model-specific; other 15.0.4 Ginga models need the GhostLock ported **with both
-> root offsets and the mandatory grsecurity/superroot block** (`docs/PORTING.md`).
+## Dois métodos de instalação (Ginga + ParseJSON UAF) — 2026-12-20
 
-> **EN (short):** Miragem is a homebrew installer/manager for Roku TVs with
-> Ginga on OS 15.0.4 (verified on the H536X/PTV24G5YR2CP, Linux 4.9.118). A USB
-> package shows up as a Ginga interactive app; the installer escalates via
-> GhostLock (CVE-2026-43499) from a Chromium 104 / CVE-2023-3079 foothold, then
-> the manager (local HTTP on 8090) drives root, the PTY shell and dev-mode
-> flags. Own-device research only; no firmware, keys or credentials.
+O Miragem agora oferece **dois métodos** que convergem para o mesmo estado
+(root + superroot + manager 8090 + SSH 22 + shell 2222), e o **fluxo Ginga
+existente foi preservado 100%** (não alteramos `exploit/gx_bind.c`,
+`tools/auto_root.py`, `tools/start_servers.sh` nem `app/installer.html`):
+
+| Método | Como | Requisitos |
+|---|---|---|
+| **Ginga (existente)** | app Ginga/DTV Play (Antena TV) ou `/installer` + PC com `tools/start_servers.sh`/`auto_root.py`/`gx_bind.rld` | Ginga/ISDB-Tb + PC na LAN; **sem dev mode** |
+| **ParseJSON UAF (novo)** | app Roku unificado `apps/miragem-roku` no slot dev (dev mode/sideload) | dev mode/portal 80; descoberta dinâmica em runtime (tabela `brightscript_targets.json` opcional/fallback); **sem Ginga** e sem depender dos servidores 471xx no instante do root |
+
+O app **`apps/miragem-roku`** é agora **instalador + manager**: ao abrir
+verifica `http://127.0.0.1:8090/api/status`; se já há root → manager; se não →
+tela de métodos (ParseJSON UAF direto ou guia Ginga com polling de root).
+O ParseJSON UAF roda `ParseJSON` + fake `roByteArray` + GOT `strtod→system`
+(uid 501), confere o kernel/build real via shell contra `kernels.json` e, se o
+kernel for desconhecido, **não roda GhostLock** — sobe o shell uid 501
+(`u501sh` porta 2223) para `tools/fallback_kernel.py` coletar kernel/MTD/
+símbolos e gerar um rascunho de alvo (`docs/PORTING.md`). Build/instalação do
+app: `python3 tools/build_parsejson_app.py` e
+`python3 ../brightscript-re/tvtest/install_dev_app.py apps/miragem-roku/dist/miragem-roku.zip`.
+Detalhes: [`apps/miragem-roku/README.md`](apps/miragem-roku/README.md) e
+`brightscript-re/MIRAGEM-PORT-CONT.md`.
+
+**Descoberta dinâmica completa (2026-12-21):** o app descobre em runtime as
+classes `roString`/`roByteArray`, a base ELF do `libBrightScript`, a GOT de
+`strtod`, a base da libc e `system` (`discovery_class.json` + split-UAF
+reutilizável `discovery_split.json` + fake `roByteArray`/parser ELF32/ARM/
+`DT_GNU_HASH`), grava a GOT via `SetEntry`, executa `Val(cmd)` (uid501) e
+restaura a GOT. Na TV H536X 15.0.4.5537 isso passou no **boot frio** (sem root
+-> descoberta -> GhostLock -> manager) e no teste com `targets.json` vazio
+(`target=runtime-dynamic` -> uid501/fallback 2223), com Home/exit limpos;
+`brightscript_targets.json` virou opcional/fallback. Premissas/limitações
+honestas (estrutura do parser/classes/fake, JSON sem NUL, janela ~16 MB,
+`GNU_HASH`, GhostLock ainda específico de kernel): `brightscript-re/
+MIRAGEM-PORT-CONT.md` §8 e [`docs/PORTING.md`](docs/PORTING.md) §0.
+
+> ## ⚠️ Requer Roku OS 15.0.4? Ginga **ou** dev mode (ParseJSON); kernel precisa ser suportado
 >
-> **ES (breve):** Miragem es un instalador/gestor homebrew para TVs Roku con
-> Ginga en OS 15.0.4 (verificado en el H536X/PTV24G5YR2CP, Linux 4.9.118). El paquete
-> USB se abre como app interactiva Ginga; el instalador obtiene root con
-> GhostLock (CVE-2026-43499) desde un foothold Chromium 104 / CVE-2023-3079, y
-> el gestor (HTTP local en 8090) controla root, la shell PTY y las flags de
-> modo desarrollador. Solo para investigación en tu propio equipo.
+> **O Miragem funciona em TVs Roku com Ginga (fluxo original, Brasil) e em TVs
+> sem Ginga via ParseJSON UAF + dev mode/sideload.** O ParseJSON UAF descobre a
+> base do `libBrightScript`/classes/GOT/libc **em runtime** (sem depender de
+> tabela fixa). O que muda de modelo para modelo é o **kernel**: o GhostLock
+> escreve em memória do kernel e um offset errado pode dar panic. O autoport
+> (`tools/fallback_kernel.py`, via shell uid 501 **somente leitura**) deriva
+> símbolos/offsets/superroot e gera o alvo; hoje os offsets publicados são do
+> **H536X / PTV24G5YR2CP (15.0.4.5537, Linux 4.9.118)**, e o
+> `update.roku.tcl.roku` da **Semp S42R** já tem kernel/offsets derivados
+> estaticamente (ainda não validados em TV). Detalhes:
+> **[`docs/PORTING.md`](docs/PORTING.md)**, [`kernels.json`](kernels.json) e
+> [`docs/KERNELS.md`](docs/KERNELS.md). O port/uso do GhostLock exige **root +
+> superroot** (offsets do GhostLock **e** bloco de flags do grsecurity):
+> **superroot é obrigatório** para o Miragem e para o bootstrap multi-app/NDK —
+> o gerenciador bloqueia alvos sem `superroot` (`docs/SUPERROOT.md` §1.1).
+>
+> **EN:** works on Roku TVs with Ginga (OS 15.0.4) and, without Ginga, via the
+> ParseJSON UAF + dev-mode sideload with runtime address discovery. Only the
+> kernel offsets are model/build-specific; use the uid-501 autoport and validate
+> root + the mandatory grsecurity/superroot block (`docs/PORTING.md`).
+>
+> **ES (breve):** funciona en TVs Roku con Ginga (OS 15.0.4) y, sin Ginga, con
+> ParseJSON UAF + dev mode y descubrimiento dinámico; los offsets de kernel son
+> por build (autoport por uid 501; `docs/PORTING.md`).
 
 ## Índice
 
@@ -77,34 +127,41 @@ não redistribui firmware nem código proprietário da Roku.
 
 | Item | Estado |
 |---|---|
-| Modelo | Qualquer **TV Roku com Ginga** no OS 15.0.4 — verificado no **H536X / Philco PTV24G5YR2CP** |
-| Roku OS | **15.0.4** (build verificado: `15.0.4.5537`, `G1G.04E05537A`) |
-| Kernel | **Linux 4.9.118 ARMv7**, sem KASLR (no H536X) |
-| Região | **Brasil** — entrypoint Ginga/DTV Play (ISDB-Tb) |
-| Root (GhostLock) | ✅ funciona no build do H536X |
+| Modelo | Qualquer **TV Roku com Ginga** (OS 15.0.4) **ou** com dev mode/portal (ParseJSON UAF, inclusive sem Ginga) — verificado no **H536X / Philco PTV24G5YR2CP** |
+| Roku OS | **15.0.4** (build verificado: `15.0.4.5537`, `G1G.04E05537A`); build diferente pode precisar de port/validação |
+| Kernel | **Linux 4.9.118 ARMv7**, sem KASLR (no H536X); autoport via uid 501 deriva símbolos/offsets/superroot (Semp S42R derivado estaticamente, não validado em TV) |
+| Região | **Brasil (Ginga/ISDB-Tb)** ou **fora do Brasil** via ParseJSON UAF + dev mode/sideload |
+| Root / ParseJSON | ✅ **ParseJSON UAF com descoberta dinâmica em runtime** (sem Ginga); ✅ H536X validado em boot frio |
+| Root / Ginga | ✅ fluxo original preservado 100% (Brasil, Ginga + PC na LAN) |
 | Superroot (grsec off) | ✅ **obrigatório** para o Miragem/apps NDK — aplicado automaticamente no startup (por boot) |
-| Outros modelos com Ginga/15.0.4 | 🧩 só portar o GhostLock **+ superroot** para o kernel — `docs/PORTING.md` |
+| Kernel só com uid 501 | ✅ confirmado no H536X (`Firmware` → AImage/uImage gzip em ~4,36 MB/7,2 s) |
+| App portátil | ✅ **Miragem Studio** PC (Electron) + Android (Capacitor), PT-BR/EN/ES (`studio/`) |
+| Outros modelos/builds | 🧩 autoport (`tools/fallback_kernel.py`) gera alvo/offsets; GhostLock/validação na TV ainda é manual — `docs/PORTING.md` |
 | Loja/Apps (fonte padrão de apps) | ✅ **Loja/Apps** substitui Tweaks — catálogo em repositórios (`index.json`, como os tweaks); app inicial: **Miragem NDK** (instalação manual via Loja/apps.sh — não instala sozinho no boot; YouTube: usar o **Playlet** já instalado, 693751) |
-| Roku OS 16.0 | ❌ remove a cadeia de certificados usada no MITM |
-| Instalação sem PC | 🧪 em pesquisa — o loader ainda abre TCP para o host |
+| Roku OS 16.0 | ❌ remove a cadeia de certificados usada no MITM (Ginga); ParseJSON/descoberta dinâmica não foram validados no 16.0 |
+| Instalação sem PC | 🧪 em pesquisa — Ginga ainda abre TCP para o host; ParseJSON já é self-contained após sideload |
 
 ## Por que só no Brasil?
 
-O entrypoint é o app interativo HTML5 **Ginga/DTV Play** da TV digital
-**ISDB-Tb** brasileira. A TV guarda apps de pendrive em `/ginga/installed/<id>/`
-e os carrega pela entrada **Antena TV** — é esse caminho que entrega o
-Chromium 104 rodando como `uid=500`, de onde parte o foothold. Rokus vendidos
-fora do Brasil normalmente não expõem Ginga (usam outro middleware/entrada),
-então o mesmo fluxo não existe. Portar para esses aparelhos exige **outro
-entrypoint** (trabalho futuro), não só offsets novos: veja
-`docs/PORTING.md`.
+**Não é mais só no Brasil.** O entrypoint original é o app interativo HTML5
+**Ginga/DTV Play** da TV digital **ISDB-Tb** brasileira (a TV guarda apps de
+pendrive em `/ginga/installed/<id>/` e os carrega pela entrada **Antena TV**,
+onde roda o Chromium 104 como `uid=500`). Fora do Brasil, Rokus normalmente não
+expõem Ginga — mas o **ParseJSON UAF** roda em qualquer app BrightScript
+sideloadado (dev mode/portal) e **descobre em runtime** a base do
+`libBrightScript`, classes (`roString`/`roByteArray`), GOT `strtod` e `system`
+da libc, sem tabela fixa. O kernel continua específico por build, agora com
+**autoport via uid 501** (`docs/PORTING.md`).
 
-## Status (2026-11-15)
+## Status (2026-12-21)
 
 | Item | Estado |
 |---|---|
-| Root (uid=0) na TV | **Funciona** — GhostLock em `rt_mutex`, kernel 4.9.118 |
-| Superroot (grsec off) | **Obrigatório, funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; aplicado automaticamente no startup do Miragem (root + apply/lock rápido ou races; `srpatch` persistido em `/nvram/miragem/srpatch`); bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
+| Root (`uid=0`) na TV | **Funciona** — ParseJSON UAF (descoberta dinâmica) e Ginga/GhostLock; kernel 4.9.118 |
+| ParseJSON UAF sem Ginga | **Funciona** — app dev `Miragem 1.0.2` no H536X; boot frio sem root → dinâmico → root/superroot/manager/SSH; Home/exit sem crash |
+| App portátil (PC + Android) | **Miragem Studio** em `studio/` (Electron + Capacitor, mesmo codebase, PT-BR/EN/ES; PC compilado; APK via GitHub Actions) |
+| Kernel só com uid 501 / autoport | **Funciona** — H536X `Firmware` 4,36 MB/7,2 s, match exato 18 offsets + superroot; Semp S42R derivado estaticamente (não validado em TV) |
+| Superroot (grsec off) | **Obrigatório, funciona por boot, com gate por alvo** — `/proc` completo, `mount`, `dmesg`, `chmod +s`, `mknod`; aplicado automaticamente no startup do Miragem; bloqueia se o kernel não tem offsets ou o build/kernel não confere (`docs/SUPERROOT.md` §1.1) |
 | Loja/Apps (fonte padrão de apps) | **Loja/Apps** substitui os Tweaks — catálogo em repositórios (`index.json`); **Miragem NDK** é instalado manualmente pela Loja/`apps.sh` (o bootstrap não instala sozinho); YouTube sem app próprio (usar **Playlet** já instalado, `693751`) — dependem de root + superroot |
 | DLNA no USB Media Player | **Por sessão** — bind do manifesto (`usbonly=0`) + cold start seletivo (`docs/RMP-DLNA.md`) |
 | App custom (ZIP) | **Por sessão** — ZIP/FUSE em slot lançável, manifest original (token), cache invalidado e kill seletivo (`tools/zipapp.sh`; `docs/SUPERROOT.md`) |
@@ -189,11 +246,21 @@ exploit/   gx.c · gx_bind.c · rootagent.c · rootboot.c · mtdtool.c · pack.p
 foothold/  página Ginga, addons mitmproxy, base do exploit V8, README
 windows/   roku_root.bat (lançador Windows: mitmweb + servidores + tvsh)
 vercel.json  build + output + rotas + headers do projeto na Vercel
-apps/      apps NDK/jogos: doom-ndk · roku-sdl2 · xash3d (Half-Life) ·
+apps/      miragem-roku (app unificado instalador ParseJSON/Ginga + manager) ·
+           apps NDK/jogos: doom-ndk · roku-sdl2 · xash3d (Half-Life) ·
            quake · fruitninja (fontes/patch/README/dist/evidence de cada um)
+studio/    Miragem Studio — app portatil PC (Electron) + Android (Capacitor) mesmo
+           codebase (www/core, i18n PT-BR/EN/ES, portal/digest, u501, kernels,
+           GitHub PR); build PC local, APK via .github/workflows/studio-android.yml
 docs/      QUICKSTART.md · INSTALL.md · SITE.md · SSH.md · RE.md · PORTING.md
-           KERNELS.md · SUPERROOT.md · RMP-DLNA.md · SCREEN.md · LEGAL.md
-kernels.json  tabela de kernels/offsets suportados (fonte de verdade)
+           KERNELS.md · SUPERROOT.md · STUDIO.md · RMP-DLNA.md · SCREEN.md · LEGAL.md
+kernels.json  tabela de kernels/offsets suportados (GhostLock + superroot)
+brightscript_targets.json  layout do ParseJSON UAF por build (fallback opcional;
+           descoberta dinamica em runtime e o caminho principal)
+exploit/parsejson/  fontes do port ParseJSON (gx_bind local, rootagent_clean, srpatch,
+           sroot_tool, u501sh) + tools/build_parsejson_app.py
+tools/fallback_kernel.py + tools/test_fallback_kernel.py  autoport uid501/update.roku
+           (uImage/ELF/AImage/TAR/squashfs, kallsyms, Capstone Thumb-2, ctl_table)
 CONTRIBUTING.md  regras para PR (kernel, payload, docs)
 ```
 
@@ -389,7 +456,14 @@ Merge na `main` → produção atualiza; PR → preview. Detalhes e deploy em
 ## Portar para outro kernel
 
 O kernel é **específico de cada build**: `init_cred`, `tcp_wmem`, `runqueues` e
-os offsets de `task_struct` mudam. Para outro modelo/build:
+os offsets de `task_struct` mudam. O layout do **ParseJSON UAF**
+(`libBrightScript`/libc) também muda por build do Roku OS, mas o app descobre
+classes/base ELF/GOT/libc em runtime (`discovery_*.json`) e usa
+`brightscript_targets.json` apenas como fallback opcional (ver §8 do
+relatório); em kernel/build desconhecido o app usa o fallback uid 501
+(`u501sh` 2223 + `tools/fallback_kernel.py`, que lê `/proc/kallsyms`,
+`/etc/build-info`, `/dev/mtd*` somente-leitura etc. e gera
+`kernels.draft.json`). Para portar o GhostLock/kernel:
 
 1. Obtenha o `update.roku` da **sua** TV em <https://tvupdate.roku.com/>.
 2. Siga o prompt de **`docs/PORTING.md`** (extrair kernel, achar offsets,

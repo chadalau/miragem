@@ -15,6 +15,183 @@ de IA junto com o `update.roku` da **sua** TV: copie o bloco
 > offsets **and** the mandatory grsecurity/superroot flag block in `kernels.json`;
 > a different build needs different offsets and a wrong write can panic the TV.
 
+## 0. Duas tabelas e a base `0x43e40000` (ParseJSON UAF vs GhostLock)
+
+Portar para outra TV/build envolve **duas superfícies independentes**:
+
+1. **GhostLock (kernel)** — `kernels.json`: `init_cred`, `tcp_wmem`,
+   `runqueues`, offsets de `task_struct`/`fs_struct`, e o bloco
+   `superroot`/grsec. Depende do **kernel** (Linux 4.9.118 neste H536X).
+2. **ParseJSON UAF (libBrightScript + libc)** — `brightscript_targets.json`:
+   base do `libBrightScript.so`, ponteiros das classes `roString`/`roByteArray`,
+   endereço/índice da GOT `strtod`, `fake_buf_base`, e o delta
+   `system-strtod` da libc. Depende da **build do Roku OS** (libBrightScript e
+   libc mudam entre builds/modelos).
+
+### A base `0x43e40000` pode mudar de TV para TV?
+
+**Sim, os endereços absolutos do exploit podem mudar** — e por isso o app
+**descobre classes/base ELF/GOT/libc em runtime** antes de explorar; a tabela
+`brightscript_targets.json` virou **opcional/fallback** (2026-12-21). Evidências
+desta build (H536X, 15.0.4.5537):
+
+- `libBrightScript.so` é `ET_DYN` **pré-linkado** com `p_vaddr` fixo
+  (`0x43e40000`, `p_align 0x10000`, entry `0x43e40000`) e é mapeado sempre no
+  mesmo endereço em processos diferentes (`/proc/2356/maps` do Application e
+  `/proc/5978/maps` do SdkLauncher: `43e40000-43e95000` + RW em `43ea4000`);
+  md5 `d85ec9eaab71ff9f1878833a6aae6370`, build-id
+  `19c70998223d2e42ad3106b1591a1df81b7c59b2`. As demais libs Roku também têm
+  endereços fixos; o **ASLR** (`randomize_va_space=2`) fica para a libc
+  (`/lib/libc.so.6` em `0x6592c000`/`0x6e8fb000` conforme o processo; md5
+  `a55707fabe932947752ae595cbaf07e3`, build-id
+  `76a9119f752e80ad11a9b12e82b2b32ad0e0d1ad`).
+- O layout fixo é do **binário** `libBrightScript.so` da build, não uma
+  garantia entre builds: um Roku OS diferente (ou modelo com libs diferentes)
+  pode ter outro binário/libBrightScript com outra base de link, outros
+  offsets de `.text`/`.rodata`/`.data`, outras classes (`roString`/`roByteArray`)
+  e outra GOT (`strtod`) — e outra libc (delta `system-strtod` diferente).
+  O mesmo vale para o SdkLauncher carregar a mesma lib extraída do
+  `/lib/libBrightScript.so` da TV; no H536X 15.0.4.5537 os endereços usados são:
+  `base 0x43e40000`, `roString 0x43eaf0e4`, `roByteArray 0x43eaf440`,
+  `scratch 0x43eaffd8`, `fake_buf 0x43e52148`, `GOT strtod 0x43ea462c`
+  (`idx_dw=84281`, `idx_byte=337124`), `delta=0x5d78`, grooming N=256.
+- **Validação/falha segura**: o app tenta primeiro a descoberta dinâmica
+  (seções seguintes) e valida ELF/classes/GOT `strtod`/base libc/símbolo
+  `system` antes de qualquer escrita; se a descoberta falhar e houver uma
+  entrada compatível em `brightscript_targets.json`, usa o payload de tabela
+  como fallback. O kernel só é aceito se `kernel` (`4.9.118`), `arch`
+  (`armv7`), sufixo do build (`04E05537A` em `/etc/build-info`) e OS casarem
+  com `kernels.json`; mismatch = **não** roda o GhostLock, sobe fallback uid501
+  (`2223`). Para outro kernel, porte o GhostLock/`superroot` em
+  `kernels.json` + `gx_bind_soft` (o ParseJSON UAF em si não depende mais da
+  tabela nesta build).
+
+### Descoberta dinâmica em runtime (2026-12-21)
+
+O app agora **descobre em runtime** (sem depender de `brightscript_targets.json`;
+a tabela é opcional/fallback, e `debugForceDiscovery=true` continua forçando o
+caminho dinâmico para testes):
+
+1. `discovery_class.json` (p11b sem o último `"a":""`): split-UAF + lote de 64
+   `roByteArray` de 9 B sobre o chunk `A`; lê `classHigh3` do `roString`
+   (`0x43eaf05a` nesta build, com validação/retry).
+2. `discovery_split.json` (drain JSON N=1024 + bigkey único por chamada):
+   cria um fake `roString` **reutilizável**; 64 buffers de 16 B capturam o
+   remainder `R`, e o `dataPtr` é trocado sem novo `ParseJSON`.
+3. Varredura da página da classe acha `roString` (`0x43eaf0e4`) e percorre a
+   lista `+4` até `roByteArray` (`0x43eaf440`); o ponteiro de nome leva à base
+   ELF do `libBrightScript.so` (`0x43e40000`) descendo páginas.
+4. `discovery_fake_lib.json` / `discovery_fake_libc.json` (namespaces de chaves
+   frescos, placeholder `FAKEPLACEHOLDER00`): criam fake `roByteArray` com
+   classe descoberta, `domain=page+1`, `bufBase` dinâmico (janela <=16 MB, sem
+   byte zero), `lastUsed=0x00ffffff`; pré-hold 4096 strings 30 B antes do
+   `ParseJSON`.
+5. O app lê ELF32/ARM em BRS (`PT_DYNAMIC`, `DT_SYMTAB/STRTAB/JMPREL/REL/
+   GNU_HASH`), resolve a GOT de `strtod` pelo nome no `dynstr`, chama
+   `Val("1")` para resolver o binding e lê `strtod`; depois cria a janela libc
+   em torno de `strtod`, acha o ELF da libc descendo páginas e resolve
+   `system` via lookup `DT_GNU_HASH`.
+6. `SetEntry` grava `system` na GOT de `strtod`, executa `Val(cmd)` (uid501) e
+   restaura a GOT. O reader split é liberado com segurança antes do próximo
+   parse (`dynCleanupReader`), evitando crash no Home/teardown.
+
+**Limitações/premissas:** funciona sem tabela nesta build H536X 15.0.4.5537
+(testado no boot frio e com `targets.json` vazio em `debugSkipGhostlock`); para
+outra build depende do mesmo UAF/split/layout de classe `roString`/`roByteArray`
+e de `GNU_HASH` na libc (não há lookup `DT_HASH` SysV implementado), de campos
+do fake sem byte zero (JSON rejeita `\x00`) e de padding gravável em
+`domain=page+1`; `lastUsed=0x00ffffff` limita cada janela a ~16 MB; o kernel
+continua específico (`kernels.json`/GhostLock) com fallback uid501. Se a
+descoberta validada falhar, o app bloqueia sem escrever (ou usa a tabela se
+presente). Detalhes/evidências: `brightscript-re/MIRAGEM-PORT-CONT.md` §8.
+
+### Fallback uid 501 (kernel/build desconhecido), autoport e coleta do kernel
+
+Quando o ParseJSON UAF funciona (build do OS reconhecida) mas o kernel/build
+não casa com `kernels.json`, o app **não executa o GhostLock**: sobe
+`/tmp/appx/u501sh 2223` (uid=501) e mostra as instruções. O `u501sh` aceita
+TCP linha a linha (`PING`, `ID`, `STAT`, `GET`, `HEAD`, `READCHUNK`, `EXEC`,
+`PUT`, `QUIT`). Tudo que o port automático faz na TV é **somente leitura**
+(`READCHUNK` em `/dev/mtdblock_<Nome>`, `GET/HEAD/EXEC` de leitura); nunca
+escreve MTD, não usa `update.roku` da TV e não precisa de root/SSH.
+
+**Kernel só com uid 501 (confirmado no H536X 15.0.4.5537):** o kernel em
+execução está na partição **`Firmware`** (`/dev/mtdblock_Firmware`),
+container **Roku AImage `imgARMcCprod`**, seção **`kind=0x18` (uImage)** em
+`0x4598000` (header uImage em `0x4598100`, gzip em `0x4598140`): uImage
+`Linux 4.9.118`, **4.357.398 B comprimidos → 9.986.048 B crus**, SHA-256
+`c3ccd36c8703ea44b22b0a847397aee6e4f34fad3fb46a1acbacc08c916caee1`. O
+comando `--scan-mtd Firmware` lê apenas 8 cabeçalhos AImage (256 B cada) + a
+seção do kernel = **4,36 MB em ~7,2 s** via uid501. `Boot` não contém kernel
+direto (os magics `uImage` são falsos; CRC rejeita) e `Rescue` contém um
+uImage LZMA alternativo (não é o kernel normal em execução). Para dump
+completo read-only de partição use `--dump-mtd NOME` (com `--chunk-size`,
+`--max-bytes` e progresso).
+
+Comandos principais do PC (compatível com o fluxo antigo `--host/--port`):
+
+```sh
+# coleta + autoport direto da partição Firmware via uid501 (somente leitura)
+python3 tools/fallback_kernel.py --host <tv> --port 2223 --scan-mtd Firmware --out DIR
+
+# dump completo read-only (opcional) e análise depois
+python3 tools/fallback_kernel.py --host <tv> --port 2223 --dump-mtd Firmware --analyze-dump --out DIR
+
+# offline: update.roku (decripta AES-128-CBC externo, IV zero, PKCS7, TAR -> AImage -> uImage)
+python3 tools/fallback_kernel.py --update-roku update.roku --out DIR   --target-id <id> --model '<modelo>' --build <build> --os-version '<os ou TODO>'
+
+# offline: kernel isolado (ELF/vmlinux, uImage, zImage/gzip/lzma, AImage ou dump MTD)
+python3 tools/fallback_kernel.py --kernel arquivo --system-map System.map --out DIR
+```
+
+O script salva `collect.json` + `kernels.draft.json` (compatibilidade) e, quando
+há kernel analisado, **`kernels.generated.json`** (schema 1, pronto para
+revisão/PR) + **`port-report.json`** (hashes, seções AImage/uImage, evidências
+do método de cada offset e TODOs). Ele **não grava `kernels.json`** sozinho.
+Deriva automaticamente `_stext`, `init_cred`, `tcp_wmem_data`,
+`__per_cpu_offset`, `runqueues`, `rb_erase`, `current_chrooted`, offsets de
+`rq/task/fs/mnt_namespace`, `thread_size`, `page_offset`, `task_size` e o bloco
+`superroot` (`grsec_block`, `grsec_lock`, flags da `ctl_table` em
+`proc_dointvec_secure` inclusive `romount_protect`) usando o kallsyms embutido
+(ou `/proc/kallsyms` da TV apenas como fallback/validação para o kernel
+principal/Firmware), disassembly Thumb-2 com **Capstone** e leitura de
+`ctl_table`/literais; onde a derivação não é segura grava `TODO` explícito
+(requisito no PC: `capstone` instalado; sem ele o script roda, avisa e deixa
+os offsets `TODO`). O resultado é **estático**: um alvo novo continua com
+`verified: []`/`_draft` até teste na TV (`read`, `root`, `escape`,
+`superroot`) — não há validação de hardware automática.
+
+O que foi medido como uid 501 nesta TV (H536X, 15.0.4.5537):
+
+| Recurso | uid 501 |
+|---|---|
+| `/proc/version`, `uname -a`, `/etc/build-info`, `/etc/BUILD_PLID` (`DD`), `/proc/cmdline` | ✅ lê (build real em `/etc/build-info`; `/etc/BUILD_PLID` é só `DD`) |
+| `/proc/kallsyms` | ✅ lê com endereços completos (`kptr_restrict=0`), ~3,1 MB; tem símbolos de função (`_stext=0x80100000`, `rb_erase=0x802ea430`, `current_chrooted=0x801e86c8`), **sem** símbolos de dados (`init_cred`, `runqueues`, …) |
+| `/dev/mtd*`, `/dev/mtdblock*` | ✅ `crw-rw---- root:app` / `brw-rw---- root:app` (gid 501): `HEAD`/`READCHUNK` leem (Firmware/Boot/Rescue/PC; `--scan-mtd Firmware` lê só a seção do kernel); apenas **leitura** — nunca escrever/flash |
+| `/proc/mtd`, `/proc/modules`, `/proc/self/maps`, `/lib/libBrightScript.so`, `/lib/libc.so.6` | ✅ lê (libs com mesmos md5 da tabela) |
+| `/proc/kcore`, `/boot`, `/proc/config.gz` | ❌ não existem neste chroot/kernel |
+| `/proc/iomem` | ⚠️ lê, mas endereços vem zerados |
+| `/proc/<pid do app>/maps` a partir do shell | ❌ `Permission denied` no `cat /proc/$PPID/maps` (o `/proc/self/maps` do próprio shell lê) |
+
+**Semp S42R (`update.roku.tcl.roku`) — análise offline, NÃO validada em TV:**
+o arquivo de 499.906.672 B é AES-128-CBC/IV zero/PKCS7 com a chave pública do
+formato Unixtract (`2A54A530E009A3DC03FBC35E23A2C10D`), decripta para TAR com
+`manifest` + `MLG.14E38300A` (main) + `MLG.14R38300A` (rescue), mfr
+`miami_tcl_multiple_latam`; os hashes dos membros conferem com o manifest. O
+main é AImage com seção uImage gzip em `0x4771000`/payload `0x4771100` →
+vmlinux 4.9.118 de 2026-08-05 (raw SHA-256 `f2c43d566bbeb581...`), build-info
+`DDG.14E38300A` (`20260805 21:14`); o rescue é uImage LZMA em `0xd4b000`.
+`fallback_kernel.py` derivou todos os 18 offsets e o superroot do main e do
+rescue; para a Semp `os` semântico/modelo exato/KASLR ficam `TODO` e **nada
+foi testado em hardware** — ver `brightscript-re/KERNEL-AUTOPORT-CONT.md` e
+`brightscript-re/fallback/semp-s42r-update/`. Para o kernel completo na
+H536X, prefira o `update.roku` da **própria TV** ou o `--scan-mtd Firmware`
+acima; recompile o `gx_bind_soft` do port (`exploit/parsejson/gx_bind_local.c`
+tem os offsets do H536X; `exploit/gx.c` é a referência do GhostLock) e aponte
+a(s) entrada(s) de `brightscript_targets.json`. O `u501sh` fica ativo enquanto
+o app do instalador estiver aberto; reiniciar a TV apaga root/shell/manager
+(sessão).
+
 ## 1. O que é específico da build
 
 O Miragem é feito para **qualquer TV Roku com Ginga no Roku OS 15.0.4**. O que

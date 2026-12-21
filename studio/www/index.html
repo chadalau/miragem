@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d0a14">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
+  <title>Miragem Studio</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "fflate": "./vendor/fflate.js"
+    }
+  }
+  </script>
+</head>
+<body>
+<div id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo"><img src="assets/logo.png" alt="Miragem"></div>
+      <div class="brand-text">
+        <span class="brand-name">Miragem</span>
+        <span class="brand-sub">STUDIO</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-btn active" data-view="connect"><span class="nav-ic">◉</span><span class="nav-tx"><b data-i18n="navConnect">Conectar</b><small data-i18n="navConnectSub">TV, portal, manager</small></span></button>
+      <button class="nav-btn" data-view="install"><span class="nav-ic">⇩</span><span class="nav-tx"><b data-i18n="navInstall">Instalar Miragem</b><small data-i18n="navInstallSub">ParseJSON UAF · Ginga</small></span></button>
+      <button class="nav-btn" data-view="manager"><span class="nav-ic">✦</span><span class="nav-tx"><b data-i18n="navManager">Manager</b><small data-i18n="navManagerSub">status, ECP, apps</small></span></button>
+      <button class="nav-btn" data-view="kernel"><span class="nav-ic">⌬</span><span class="nav-tx"><b data-i18n="navKernel">Kernel / Offsets</b><small data-i18n="navKernelSub">uid501 · MTD · draft</small></span></button>
+      <button class="nav-btn" data-view="github"><span class="nav-ic">↗</span><span class="nav-tx"><b data-i18n="navGithub">Enviar pro GitHub</b><small data-i18n="navGithubSub">issue · PR · dry-run</small></span></button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="side-chip" id="platform-chip" data-i18n="platformLoading">carregando...</div>
+      <div class="side-chip" id="tv-chip" data-i18n="tvDisconnected">TV não conectada</div>
+      <label class="lang-picker">
+        <span data-i18n="languageLabel">Idioma</span>
+        <select id="lang-select" data-i18n-aria="languageLabel"></select>
+      </label>
+      <div class="side-warn" data-i18n="sideWarn">Pesquisa na própria TV. Sem flash, MTD write, U-Boot, update ou reboot.</div>
+      <div class="side-ver" id="app-ver">Miragem Studio</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="top-title">
+        <h1 id="view-title" data-i18n="viewConnectTitle">Conectar</h1>
+        <p id="view-sub" data-i18n="viewConnectSub">Descubra a TV na rede e veja o estado de root, portal dev, manager e shells.</p>
+      </div>
+      <div class="top-actions">
+        <span class="pill off" id="conn-pill" data-i18n="pillDisconnected">desconectado</span>
+        <button class="btn ghost sm" id="btn-log-toggle"><span data-i18n="consoleGlobal">Console global</span> <span class="badge" id="log-badge">0</span></button>
+      </div>
+    </header>
+
+    <div class="views">
+
+      <!-- ======================= CONECTAR ======================= -->
+      <section class="view active" id="view-connect">
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="connectCardTitle">Conectar à TV</h2><span class="tag" data-i18n="connectCardTag">ECP 8060 · Portal 80 · Manager 8090</span></div>
+            <div class="form-row">
+              <label><span data-i18n="ipLabel">IP da TV</span>
+                <input id="ip-input" type="text" inputmode="decimal" placeholder="192.168.18.76" autocomplete="off" spellcheck="false" data-i18n-ph="ipPlaceholder">
+              </label>
+              <label><span data-i18n="digestPassLabel">Senha do portal dev (Digest)</span>
+                <input id="digest-pass" type="password" placeholder="26042012" autocomplete="off" data-i18n-ph="digestPassPlaceholder">
+              </label>
+            </div>
+            <div class="form-row compact">
+              <label><span data-i18n="digestUserLabel">Usuário Digest</span>
+                <input id="digest-user" type="text" value="rokudev" autocomplete="off">
+              </label>
+              <div class="field-actions">
+                <button class="btn primary" id="btn-detect" data-i18n="detectBtn">Detectar TV</button>
+                <button class="btn ghost" id="btn-quick" data-i18n="quickBtn">Só ECP</button>
+              </div>
+            </div>
+            <div class="hint" data-i18n="connectHint">A detecção é somente leitura: /query/device-info, /query/apps, GET /plugin_install com Digest, 8090/api/status e /api/superroot + teste de portas.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="scanTitle">Escanear a rede local</h2><span class="tag" data-i18n="scanTag">portas 8060 + 8090</span></div>
+            <div class="form-row compact">
+              <label><span data-i18n="subnetLabel">Sub-rede /24</span>
+                <input id="subnet-input" type="text" placeholder="192.168.18" autocomplete="off" data-i18n-ph="subnetPlaceholder">
+              </label>
+              <div class="field-actions">
+                <button class="btn ghost" id="btn-scan" data-i18n="scanBtn">Escanear LAN</button>
+              </div>
+            </div>
+            <div class="progress slim"><div class="bar" id="scan-bar"></div></div>
+            <div id="scan-results" class="scan-results"><div class="empty" data-i18n="scanEmpty">Nenhum scan ainda. Informe a sub-rede (ex.: 192.168.18) ou conecte por IP.</div></div>
+            <div class="hint" id="local-info" data-i18n="localInfoLoading">Ambiente: —</div>
+          </div>
+        </div>
+
+        <div id="tv-hero" class="hero hidden">
+          <div class="hero-main">
+            <div class="hero-kicker" data-i18n="heroConnected">TV conectada</div>
+            <div class="hero-title" id="hero-title">—</div>
+            <div class="hero-sub" id="hero-sub">—</div>
+            <div class="hero-badges" id="hero-badges"></div>
+          </div>
+          <div class="hero-meta" id="hero-meta"></div>
+        </div>
+
+        <div class="section-head" id="status-head" style="display:none">
+          <h2 data-i18n="statusHeadTitle">Estado do aparelho</h2>
+          <span class="tag" id="status-time"></span>
+        </div>
+        <div class="status-grid" id="status-cards"></div>
+
+        <div class="card hidden" id="device-detail-card">
+          <div class="card-head"><h2 data-i18n="deviceDetailTitle">Detalhes do device-info</h2><span class="tag" data-i18n="deviceDetailTag">ECP /query/device-info</span></div>
+          <div class="kv-grid" id="device-detail"></div>
+        </div>
+      </section>
+
+      <!-- ======================= INSTALAR ======================= -->
+      <section class="view" id="view-install">
+        <div class="method-tabs" id="method-tabs">
+          <button class="method-tab active" data-method="parsejson">
+            <span class="mt-title" data-i18n="installTabParseTitle">ParseJSON UAF / dev sideload</span>
+            <span class="mt-sub" data-i18n="installTabParseSub">TVs sem Ginga ou com dev mode · portal 80 Digest</span>
+          </button>
+          <button class="method-tab" data-method="ginga">
+            <span class="mt-title" data-i18n="installTabGingaTitle">Ginga / DTV Play</span>
+            <span class="mt-sub" data-i18n="installTabGingaSub">TVs com Ginga (ISDB-Tb) · fluxo existente preservado</span>
+          </button>
+        </div>
+
+        <!-- ParseJSON -->
+        <div id="method-parsejson" class="method-panel active">
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="zipCardTitle">Pacote para instalar</h2><span class="tag" id="zip-tag" data-i18n="zipTagNoZip">ZIP embutido</span></div>
+              <div class="file-info" id="zip-info" data-i18n="zipLoading">Carregando recurso embutido...</div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-zip-embedded" data-i18n="zipEmbeddedBtn">Usar ZIP embutido</button>
+                <button class="btn ghost sm" id="btn-zip-pick" data-i18n="zipPickBtn">Escolher outro ZIP</button>
+                <button class="btn ghost sm" id="btn-zip-github" data-i18n="zipGithubBtn">Baixar/Atualizar do GitHub</button>
+              </div>
+              <div class="hint" data-i18n="zipHint">O ZIP é enviado ao portal da TV via POST /plugin_install multipart (mysubmit=Install + archive) com Digest rokudev. O portal Roku costuma exigir o nome dev.zip no slot dev.</div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="parseCardTitle">Instalação no slot dev</h2><span class="tag" data-i18n="parseCardTag">ParseJSON UAF</span></div>
+              <div class="steps-inline">
+                <span data-i18n="stepBuild">1. multipart + Digest</span><span data-i18n="stepPortal">2. POST /plugin_install</span><span data-i18n="stepVerify">3. /query/apps (id dev)</span><span data-i18n="stepLaunch">4. /launch/dev</span><span data-i18n="stepManager">5. poll manager 8090</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn primary" id="btn-install" data-i18n="installBtn">Instalar via portal (Digest)</button>
+                <button class="btn ghost" id="btn-portal-dry" data-i18n="portalDryBtn">Testar portal (dry-run)</button>
+              </div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-verify-app" data-i18n="verifyAppBtn">Verificar app + /launch/dev</button>
+                <button class="btn ghost sm" id="btn-poll-root" data-i18n="pollRootBtn">Acompanhar manager até root</button>
+                <button class="btn danger-ghost sm hidden" id="btn-cancel-install" data-i18n="cancelBtn">Cancelar</button>
+              </div>
+              <div class="progress"><div class="bar" id="install-bar"></div></div>
+              <div class="stage-list" id="install-stages"></div>
+              <div class="hint" data-i18n-html="installHint">Se o portal responder <b>Check for Update</b>, abra <code>http://TV/plugin_install</code> no navegador e clique.</div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="installLogTitle">Log da instalação</h2><button class="btn ghost sm" id="btn-clear-install-log" data-i18n="btnClear">Limpar</button></div>
+              <pre class="log-box tall" id="install-log" data-i18n="ready">Pronto.</pre>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="afterTitle">Depois de lançar o app na TV</h2><span class="tag" data-i18n="afterTag">acompanhamento</span></div>
+              <div class="kv-grid" id="install-status-grid"></div>
+              <div class="hint" data-i18n="afterHint">O app instalado no slot dev detecta root, roda ParseJSON UAF + checagem de kernel contra kernels.json e sobe manager 8090/superroot.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ginga -->
+        <div id="method-ginga" class="method-panel">
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="gingaCardTitle">Método Ginga (preservado)</h2><span class="tag" data-i18n="gingaCardTag">TVs com Ginga/DTV Play</span></div>
+              <p class="lead" data-i18n="gingaLead">O ParseJSON UAF é para TVs sem Ginga ou com dev mode/sideload. O Ginga é o método original para TVs Roku com Ginga (ISDB-Tb): app interativo na Antena TV + servidores no PC. O fluxo do repo (start_servers.sh, auto_root.py, gx_bind.rld, app/installer.html) não foi alterado.</p>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-ginga-copy" data-i18n="gingaCopyBtn">Copiar passos</button>
+                <button class="btn ghost sm" id="btn-ginga-check" data-i18n="gingaCheckBtn">Verificar repo local</button>
+                <button class="btn primary sm" id="btn-ginga-servers" data-i18n="gingaStartBtn" disabled>Iniciar servidores locais</button>
+                <button class="btn ghost sm" id="btn-ginga-installer" data-i18n="gingaOpenBtn" disabled>Abrir instalador Ginga</button>
+              </div>
+              <div class="hint" id="ginga-repo-hint" data-i18n="gingaRepoHintMobile">No celular, os botões de servidores locais/fallback ficam no app de PC (Electron). Use os passos acima no PC da rede.</div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-poll-root-ginga" data-i18n="gingaPollBtn">Acompanhar manager até root</button>
+              </div>
+              <pre class="log-box" id="ginga-log" data-i18n="ready">Pronto.</pre>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="gingaStepsTitle">Passos</h2><span class="tag" data-i18n="gingaStepsTag">resumo de docs/INSTALL.md</span></div>
+              <ol class="ginga-steps" id="ginga-steps"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================= MANAGER ======================= -->
+      <section class="view" id="view-manager">
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="mgrCardTitle">Manager 8090</h2><span class="tag" id="manager-tag" data-i18n="mgrTagOffline">offline</span></div>
+            <div class="kv-grid" id="manager-status"></div>
+            <div class="btn-row">
+              <button class="btn primary sm" id="btn-manager-refresh" data-i18n="mgrRefreshBtn">Atualizar status</button>
+              <button class="btn ghost sm" id="btn-manager-open" data-i18n="mgrOpenBtn">Abrir UI do Manager</button>
+              <button class="btn ghost sm" id="btn-manager-sysinfo" data-i18n="mgrSysinfoBtn">Sysinfo</button>
+              <button class="btn ghost sm" id="btn-manager-diag" data-i18n="mgrDiagBtn">Diagnóstico</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="superrootCardTitle">Superroot / grsec</h2><span class="tag" id="superroot-tag">—</span></div>
+            <div class="kv-grid" id="superroot-status"><div class="empty" data-i18n="superrootEmptyNoDevice">Sem dados. Conecte na aba Conectar.</div></div>
+            <div class="hint" data-i18n="superrootHint">Superroot é obrigatório para o Miragem (mount, /proc completo, NDK). O estado é por boot e reaplicado no startup do app.</div>
+          </div>
+        </div>
+
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="remoteCardTitle">Controle remoto ECP</h2><span class="tag" data-i18n="remoteCardTag">8060 /keypress</span></div>
+            <div class="keypad" id="keypad"></div>
+            <div class="form-row compact">
+              <label><span data-i18n="launchLabel">App ID para lançar</span>
+                <input id="launch-id" type="text" placeholder="dev" autocomplete="off" data-i18n-ph="launchPlaceholder">
+              </label>
+              <div class="field-actions">
+                <button class="btn primary sm" id="btn-launch" data-i18n="launchBtn">Lançar</button>
+                <button class="btn ghost sm" id="btn-active-app" data-i18n="activeAppBtn">App ativo</button>
+                <button class="btn ghost sm" id="btn-list-apps" data-i18n="listAppsBtn">Listar apps</button>
+              </div>
+            </div>
+            <div class="hint" data-i18n="remoteHint">Teclas e launch usam ECP direto (POST /keypress/&lt;Key&gt;, POST /launch/&lt;id&gt;); funcionam com ou sem root. O manager também expõe POST /api/remote.</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="appsCardTitle">Aplicativos na TV</h2><span class="tag" id="apps-tag" data-i18n="appsTagDefault">/query/apps</span></div>
+            <div class="apps-list" id="apps-list"><div class="empty" data-i18n="appsEmpty">Clique em "Listar apps".</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="mgrLogTitle">Saída do manager / ECP</h2><button class="btn ghost sm" id="btn-clear-manager-log" data-i18n="btnClear">Limpar</button></div>
+          <pre class="log-box" id="manager-log" data-i18n="ready">Pronto.</pre>
+        </div>
+      </section>
+
+      <!-- ======================= KERNEL ======================= -->
+      <section class="view" id="view-kernel">
+        <div class="callout warn"><b data-i18n="kernelWarnStrong">Somente leitura.</b> <span data-i18n="kernelWarnText">O Miragem Studio nunca grava/flasha MTD, NVRAM, U-Boot nem faz update/reboot. Dumps e firmware ficam em memória/local e nunca são enviados ao GitHub. Use apenas na sua TV.</span></div>
+
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="u501CardTitle">Coleta via uid 501 (u501sh)</h2><span class="tag" data-i18n="u501CardTag">TCP 2223</span></div>
+            <p class="lead" data-i18n="u501Lead">O shell u501sh sobe na TV quando o app Miragem não reconhece o kernel (fallback ParseJSON). Lê /proc/version, /etc/build-info, /proc/cmdline, /proc/mtd, /proc/kallsyms, /proc/self/maps, uname -a, id.</p>
+            <div class="form-row compact">
+              <label><span data-i18n="u501PortLabel">Porta</span>
+                <input id="u501-port" type="number" value="2223" min="1" max="65535">
+              </label>
+              <div class="field-actions">
+                <button class="btn primary sm" id="btn-u501-ping" data-i18n="u501PingBtn">Conectar + PING</button>
+                <button class="btn ghost sm" id="btn-u501-collect" data-i18n="u501CollectBtn">Coletar informações</button>
+              </div>
+            </div>
+            <div class="checks-inline">
+              <label><input type="checkbox" id="u501-kallsyms" checked> <span data-i18n="u501KallsymsLabel">incluir /proc/kallsyms</span></label>
+              <label><input type="checkbox" id="u501-libs"> <span data-i18n="u501LibsLabel">incluir libs (/lib/*.so)</span></label>
+            </div>
+            <div class="stage-list" id="u501-steps"></div>
+            <div id="u501-summary" class="kv-grid"></div>
+            <div class="hint" data-i18n="u501Hint">Se a porta 2223 estiver fechada: abra o app Miragem na TV com kernel desconhecido ou use "Rodar fallback_kernel.py (PC)" abaixo (somente leitura). Nunca rode GhostLock novo/update/reboot.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="valTitle">Validação contra kernels.json</h2><span class="tag" id="kernel-val-tag" data-i18n="valTagWaiting">aguardando coleta</span></div>
+            <div id="kernel-validation" class="validation-box"><div class="empty" data-i18n="valEmpty">Coletando via uid501 ou analisando um kernel, o app compara kernel/arch/os/build e os símbolos com os alvos conhecidos (ex.: H536X 15.0.4.5537 · kernel 4.9.118).</div></div>
+            <div class="card-head sub"><h2 data-i18n="mtdCardTitle">Dump de partição MTD (somente leitura)</h2><span class="tag" data-i18n="mtdCardTag">READCHUNK</span></div>
+            <div id="mtd-list" class="mtd-list"><div class="empty" data-i18n="mtdEmptyNoCollection">Partições aparecem após a coleta (lidas de /proc/mtd).</div></div>
+            <div class="btn-row" id="mtd-actions" style="display:none">
+              <button class="btn primary sm" id="btn-mtd-dump" data-i18n="mtdDumpBtn">Ler partição selecionada</button>
+              <button class="btn danger-ghost sm hidden" id="btn-mtd-cancel" data-i18n="mtdCancelBtn">Cancelar dump</button>
+              <label class="small-check"><input type="checkbox" id="mtd-analyze" checked> <span data-i18n="mtdAnalyzeLabel">analisar como kernel ao terminar</span></label>
+            </div>
+            <div class="progress"><div class="bar" id="mtd-bar"></div></div>
+            <div class="mtd-result" id="mtd-result"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="fileCardTitle">Analisar arquivo local (update.roku · vmlinux · uImage · zImage · gzip)</h2><span class="tag" data-i18n="fileCardTag">em memória · JS puro + ferramentas do PC</span></div>
+          <div class="btn-row">
+            <button class="btn primary sm" id="btn-file-pick" data-i18n="filePickBtn">Escolher arquivo...</button>
+            <button class="btn ghost sm" id="btn-file-analyze" data-i18n="fileAnalyzeBtn" disabled>Analisar kernel</button>
+            <button class="btn ghost sm hidden" id="btn-file-pc" data-i18n="filePcBtn">Ferramentas do PC (binwalk/unsquashfs/xz)</button>
+            <button class="btn ghost sm hidden" id="btn-file-save-kernel" data-i18n="fileSaveKernelBtn">Salvar kernel extraído</button>
+            <button class="btn ghost sm hidden" id="btn-file-save-report" data-i18n="fileSaveReportBtn">Exportar análise JSON</button>
+          </div>
+          <div class="file-info" id="file-info" data-i18n="fileNone">Nenhum arquivo selecionado. O arquivo é lido localmente e nunca é enviado ao repositório.</div>
+          <div class="progress"><div class="bar" id="kernel-bar"></div></div>
+          <div class="analysis-grid" id="kernel-analysis"></div>
+          <details class="help"><summary data-i18n="fileFormatHelpTitle">Formatos suportados e validação anti-falso-positivo</summary><div id="format-help" class="help-body"></div></details>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="draftCardTitle">Rascunho kernels.json (port automático)</h2><span class="tag" id="draft-tag" data-i18n="draftTagNone">sem rascunho</span></div>
+          <div class="btn-row">
+            <button class="btn primary sm" id="btn-draft-generate" data-i18n="draftGenBtn">Gerar kernels.draft.json</button>
+            <button class="btn ghost sm" id="btn-draft-save" data-i18n="draftSaveBtn" disabled>Exportar JSON</button>
+            <button class="btn ghost sm" id="btn-fallback-run" data-i18n="draftFallbackBtn" hidden>Rodar tools/fallback_kernel.py (PC)</button>
+            <button class="btn ghost sm hidden" id="btn-draft-copy" data-i18n="draftCopyBtn" disabled>Copiar JSON</button>
+          </div>
+          <div class="grid two">
+            <div>
+              <div class="kv-grid" id="draft-summary"></div>
+              <div id="draft-todos" class="todo-list"></div>
+            </div>
+            <div>
+              <pre class="code-box" id="draft-preview" data-i18n="draftPreviewEmpty">Gere o rascunho após a coleta uid501 e/ou a análise de um kernel local. Campos não deriváveis ficam como TODO explícito (offsets de struct e bloco superroot/grsec).</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="kernelLogTitle">Log da coleta / análise</h2><button class="btn ghost sm" id="btn-clear-kernel-log" data-i18n="btnClear">Limpar</button></div>
+          <pre class="log-box" id="kernel-log" data-i18n="ready">Pronto.</pre>
+        </div>
+      </section>
+
+      <!-- ======================= GITHUB ======================= -->
+      <section class="view" id="view-github">
+        <div class="callout"><b data-i18n="ghCalloutStrong">Somente texto.</b> <span data-i18n="ghCalloutText">O pacote leva kernels.draft.json, report.md e collect.log redigidos — nunca firmware, dumps, chaves, token, serial ou MAC. O token é usado só no header Authorization e nunca aparece em log.</span></div>
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="ghDestTitle">Destino</h2><span class="tag" data-i18n="ghDestTag">GitHub REST API</span></div>
+            <div class="form-row">
+              <label><span data-i18n="ghRepoLabel">Repositório (owner/repo)</span>
+                <input id="gh-repo" type="text" value="teogabrielofc/miragem" autocomplete="off" spellcheck="false">
+              </label>
+              <label><span data-i18n="ghModeLabel">Modo</span>
+                <select id="gh-mode">
+                  <option value="issue" data-i18n="ghModeIssue">Issue (relatório + rascunho)</option>
+                  <option value="pr" data-i18n="ghModePr">Pull Request (arquivos em ports/&lt;slug&gt;/)</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row">
+              <label><span data-i18n="ghTokenLabel">Token do GitHub (opcional para dry-run/URL)</span>
+                <input id="gh-token" type="password" placeholder="github_pat_… ou ghp_…" autocomplete="off" data-i18n-ph="ghTokenPlaceholder">
+              </label>
+              <div class="field-actions">
+                <button class="btn ghost sm" id="btn-gh-load-token" data-i18n="ghLoadTokenBtn">Carregar salvo</button>
+                <button class="btn ghost sm" id="btn-gh-save-token" data-i18n="ghSaveTokenBtn">Salvar seguro</button>
+                <button class="btn ghost sm" id="btn-gh-del-token" data-i18n="ghDelTokenBtn">Remover</button>
+              </div>
+            </div>
+            <div class="checks-inline">
+              <label><input type="checkbox" id="gh-dry" checked> <span data-i18n-html="ghDryLabel"><b>Dry-run</b> (simular, sem rede)</span></label>
+              <label><input type="checkbox" id="gh-remember"> <span data-i18n="ghRememberLabel">lembrar token com segurança</span></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="btn-gh-send" data-i18n="ghSendBtn">Enviar via API</button>
+              <button class="btn ghost" id="btn-gh-open-url" data-i18n="ghOpenUrlBtn">Abrir issue pré-preenchida (sem token)</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn ghost sm" id="btn-gh-build" data-i18n="ghBuildBtn">Gerar relatório</button>
+              <button class="btn ghost sm" id="btn-gh-save-json" data-i18n="ghSaveJsonBtn" disabled>Baixar pacote JSON</button>
+              <button class="btn ghost sm" id="btn-gh-save-md" data-i18n="ghSaveMdBtn" disabled>Baixar report.md</button>
+              <button class="btn ghost sm" id="btn-gh-save-draft" data-i18n="ghSaveDraftBtn" disabled>Baixar kernels.draft.json</button>
+            </div>
+            <div class="hint" id="gh-secret-hint" data-i18n="ghSecretHint">No PC o token é guardado com Electron safeStorage; no Android em SharedPreferences privado do app; nunca em log nem no repositório. A URL pré-preenchida não precisa de token.</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="ghContentTitle">Conteúdo do envio</h2><span class="tag" id="gh-payload-tag" data-i18n="ghPayloadWaiting">aguardando relatório</span></div>
+            <div class="kv-grid" id="gh-summary"></div>
+            <div class="hint" data-i18n="ghContentHint">Arquivos incluídos (texto): ports/&lt;slug&gt;/kernels.draft.json, report.md, collect.log. A issue usa o corpo Markdown; o PR cria branch + blobs + tree + commit + pull request via API.</div>
+          </div>
+        </div>
+
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="ghPreviewTitle">Prévia do relatório</h2><button class="btn ghost sm" id="btn-gh-copy-md" data-i18n="btnCopy" disabled>Copiar</button></div>
+            <pre class="code-box tall" id="gh-preview" data-i18n="ghPreviewEmpty">Gere o relatório na aba Kernel (rascunho) e clique em "Gerar relatório".</pre>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="ghLogTitle">Resultado / log do GitHub</h2><button class="btn ghost sm" id="btn-clear-gh-log" data-i18n="btnClear">Limpar</button></div>
+            <pre class="log-box tall" id="gh-log" data-i18n="ready">Pronto.</pre>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div id="log-drawer" class="log-drawer collapsed">
+  <div class="log-head">
+    <div class="log-title"><span class="dot-pulse"></span> <span data-i18n="consoleGlobal">Console global</span> <span class="badge" id="log-count">0</span></div>
+    <div class="log-actions">
+      <button class="btn ghost sm" id="btn-log-copy" data-i18n="btnCopy">Copiar</button>
+      <button class="btn ghost sm" id="btn-log-clear" data-i18n="btnClear">Limpar</button>
+      <button class="btn ghost sm" id="btn-log-close" data-i18n-aria="consoleGlobal">▾</button>
+    </div>
+  </div>
+  <pre id="global-log" class="global-log"></pre>
+</div>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

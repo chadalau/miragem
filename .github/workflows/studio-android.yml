@@ -1,0 +1,64 @@
+name: Studio Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'studio/**'
+      - '.github/workflows/studio-android.yml'
+  pull_request:
+    paths:
+      - 'studio/**'
+      - '.github/workflows/studio-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: Capacitor Android (assembleDebug)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install JS dependencies (sem scripts nativos; Electron nao e' usado no APK)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Preparar recursos web embutidos
+        run: node scripts/prepare-web.mjs
+
+      - name: Sincronizar projeto Capacitor Android
+        run: npx cap sync android
+
+      - name: Build APK debug (sem caches no git)
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Conferir APK
+        run: |
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miragem-studio-android-debug
+          path: studio/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

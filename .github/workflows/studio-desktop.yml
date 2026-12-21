@@ -1,0 +1,81 @@
+name: Studio Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'studio/**'
+      - 'apps/miragem-roku/dist/miragem-roku.zip'
+      - 'kernels.json'
+      - 'brightscript_targets.json'
+      - '.github/workflows/studio-desktop.yml'
+  pull_request:
+    paths:
+      - 'studio/**'
+      - '.github/workflows/studio-desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Electron (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            build_cmd: npx electron-builder --linux AppImage dir --publish never
+            artifact_glob: |
+              studio/dist/*.AppImage
+              studio/dist/linux-unpacked/**
+          - os: windows-latest
+            build_cmd: npx electron-builder --win nsis portable --publish never
+            artifact_glob: |
+              studio/dist/*.exe
+          - os: macos-latest
+            build_cmd: npx electron-builder --mac dmg zip --publish never
+            artifact_glob: |
+              studio/dist/*.dmg
+              studio/dist/*.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: studio
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Ensure Electron binary
+        run: node node_modules/electron/install.js
+
+      - name: Prepare embedded web resources
+        run: node scripts/prepare-web.mjs
+
+      - name: Run unit/integration tests
+        run: npm test
+
+      - name: Build desktop app
+        run: ${{ matrix.build_cmd }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Checksums (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          find dist -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.dmg' -o -name '*.zip' \) -print -exec sha256sum {} \; || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miragem-studio-desktop-${{ matrix.os }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error

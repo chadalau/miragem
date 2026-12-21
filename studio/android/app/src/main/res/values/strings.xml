@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Miragem Studio</string>
+    <string name="title_activity_main">Miragem Studio</string>
+    <string name="package_name">br.miragem.studio</string>
+    <string name="custom_url_scheme">br.miragem.studio</string>
+</resources>

@@ -43,5 +43,5 @@
       "requires_root": true
     }
   ],
-  "notes": "Apps ruins/experimentais (PoC), sem DRM/assinatura/firmware. Root+superroot sao obrigatorios e de sessao (resetam no reboot). YouTube: use o app Playlet ja instalado (693751). Nada de flash/MTD/U-Boot. Repositorio: https://github.com/teogabrielofc/miragem-apps Repositorio da loja: https://github.com/teogabrielofc/miragem-apps (index.json em https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json)."
+  "notes": "Apps ruins/experimentais (PoC), sem DRM/assinatura/firmware. Root+superroot sao obrigatorios e de sessao (resetam no reboot). YouTube: use o app Playlet ja instalado (693751). Nada de flash/MTD/U-Boot. Repositorio: https://github.com/teogabrielofc/miragem-apps Repositorio da loja: https://github.com/teogabrielofc/miragem-apps (index.json em https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json). | 2026-12-20: app Roku unificado instalador(Ginga/ParseJSON UAF)+manager em apps/miragem-roku (build: tools/build_parsejson_app.py); fallback uid501/kernel: tools/fallback_kernel.py; ver brightscript_targets.json e docs/PORTING.md."
 }

@@ -59,3 +59,22 @@ apps/roku-sdl2/third_party/alsa/lib/
 payload/**/*.pkg
 payload/**/*.jwt
 payload/**/update.roku
+
+# Miragem Studio (app portatil PC+mobile) - caches/builds ficam fora do git
+studio/node_modules/
+studio/dist/
+studio/android/.gradle/
+studio/android/build/
+studio/android/app/build/
+studio/android/app/.cxx/
+studio/android/.cxx/
+studio/android/capacitor-cordova-android-plugins/
+studio/android/app/src/main/assets/public/
+studio/android/app/src/main/assets/capacitor.config.json
+studio/android/app/src/main/assets/capacitor.plugins.json
+studio/android/app/src/main/res/xml/config.xml
+studio/android/local.properties
+studio/android/.idea/
+studio/android/*.iml
+# Recurso embutido do app Roku (2.3 MB) necessario para build/CI em clone limpo
+!studio/www/resources/miragem-roku.zip

@@ -1,0 +1,76 @@
+{
+  "name": "miragem-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Miragem Studio - app portatil (PC Electron + Android Capacitor) com o mesmo codebase para instalar, gerenciar e portar o Miragem em TVs Roku",
+  "author": "Miragem",
+  "license": "MIT",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "prepare:web": "node scripts/prepare-web.mjs",
+    "test": "node --test",
+    "test:tv": "node scripts/test-tv.mjs",
+    "build:pc": "electron-builder --linux dir",
+    "dist:linux": "electron-builder --linux AppImage dir",
+    "dist:deb": "electron-builder --linux deb",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist:mac": "electron-builder --mac dmg zip",
+    "sync:android": "cap sync android",
+    "build:win": "electron-builder --win dir",
+    "ensure:electron": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.0",
+    "@capacitor/core": "^8.7.0",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "linkedom": "^0.18.15"
+  },
+  "build": {
+    "appId": "br.miragem.studio",
+    "productName": "Miragem Studio",
+    "copyright": "Miragem",
+    "artifactName": "Miragem-Studio-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "www/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "dir"
+      ],
+      "category": "Utility",
+      "icon": "build/icon.png",
+      "executableName": "miragem-studio",
+      "synopsis": "Miragem Studio",
+      "description": "Instalador, gerenciador e portador do Miragem para TVs Roku (PC)"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.icns"
+    }
+  }
+}

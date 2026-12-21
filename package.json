@@ -1,8 +1,8 @@
 {
   "name": "miragem",
-  "version": "0.4.5",
+  "version": "1.0.0",
   "private": true,
-  "description": "Root e gerenciador homebrew para TVs Roku com Ginga no Roku OS 15.0.4",
+  "description": "Instalador e gerenciador homebrew para TVs Roku: Ginga + ParseJSON UAF (descoberta dinâmica), app portatil PC/Android e autoport de kernel",
   "license": "MIT",
   "scripts": {
     "build": "node tools/build.mjs",

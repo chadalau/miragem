@@ -4,6 +4,124 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.0 — 2026-12-21
+
+**Marco 1.0:** o Miragem deixa de depender só do Ginga/Brasil e ganha app
+portátil (PC + celular) e autoport de kernel. Root + superroot seguem de sessão
+(sem flash/MTD/U-Boot/update); offsets de kernel continuam por build (agora com
+automação via shell uid 501).
+
+### Adicionado
+
+- **Miragem Studio (`studio/`)**: app portátil com **mesmo codebase** para PC
+  (Electron) e celular (Capacitor/Android, APK via GitHub Actions) — descoberta
+  da TV na LAN/ECP, instalação do app Miragem por `POST /plugin_install`
+  (Digest/multipart), guia/fluxo Ginga preservado, status/manager 8090,
+  coleta/dump **somente leitura** via `u501sh` (2223), análise de kernel/dump e
+  geração de `kernels.json`/patch, envio para GitHub (issue/PR via API, com
+  dry-run e redação de token/IP/serial/MAC; nunca firmware/dumps) e **i18n
+  PT-BR / EN / ES** (seletor persistido + detecção de idioma). Validado com
+  **42/42 testes Node** (Windows/Node 24) e build PC Windows (Electron 45.8.2:
+  `Miragem Studio.exe`, instalador NSIS e ZIP portátil; APK Android via
+  Actions). Detalhes em `studio/README.md`, `docs/STUDIO.md` e
+  `brightscript-re/STUDIO-APP-CONT.md`.
+- **Kernel só com uid 501 + autoport (`tools/fallback_kernel.py`)**:
+  - confirmado na TV H536X que uid 501 lê `/dev/mtdblock_*` (grupo `app`);
+    o kernel fica em `Firmware` dentro do container AImage `imgARMcCprod`
+    (seção `kind=0x18`, uImage gzip em `0x4598100`); `--scan-mtd Firmware`
+    leu **4,36 MB em ~7,2 s** via `READCHUNK` read-only, sem root, e extraiu o
+    kernel Linux 4.9.118;
+  - solver automático (kallsyms embutido, uImage/CRC, ELF, gzip/xz/lzma,
+    AImage/TAR/squashfs, disassembly Capstone Thumb-2 + `ctl_table`) deriva os
+    18 offsets + bloco `superroot`/grsec; **H536X/Firmware bate exato** com
+    `kernels.json` (`h536x-15.0.4.5537`); Rescue H536X corrigido (kallsyms
+    próprio, sem misturar `live_syms`);
+  - `--update-roku`/`--kernel`/`--analyze-dump`/`--emit-json` + `tools/test_fallback_kernel.py`;
+    relatório e JSONs em `brightscript-re/fallback/{h536x-mtd-u501,semp-s42r-update}/`;
+  - **`update.roku.tcl.roku` (Semp S42R)**: AES-128-CBC (IV zero/PKCS7, chave
+    pública) → TAR com `MLG.14E38300A` (main, build-info `DDG.14E38300A`) e
+    `MLG.14R38300A` (rescue); kernels Linux 4.9.118 de 2026-08-05 extraídos e
+    todos os offsets/superroot derivados estaticamente (`role=main`/`rescue`) —
+    **não validado em TV**; `os` semântico/modelo S42R/`kimage` ficam `TODO` e
+    ~401 MB finais do TAR (`SFYR`) são opacos. Ver `docs/KERNELS.md` §2.1 e
+    `brightscript-re/KERNEL-AUTOPORT-CONT.md`.
+- **ParseJSON UAF portátil (sem Ginga)** no app `apps/miragem-roku`:
+  descoberta **dinâmica em runtime** (F4/split-UAF → `roString`/`roByteArray`/
+  base ELF `libBrightScript` → GOT `strtod` → libc `system` via ELF32/
+  `DT_GNU_HASH`), `brightscript_targets.json` opcional/fallback; app unificado
+  instalador+manager, mantendo os **dois métodos** (Ginga + ParseJSON UAF) e o
+  fluxo Ginga 100% preservado; fallback seguro uid 501 (`u501sh` 2223) para
+  kernel desconhecido. Evidências/TV: `brightscript-re/MIRAGEM-PORT-CONT.md`.
+
+### Mantido / limites
+
+- Sem flash/MTD/U-Boot/update de firmware; root/superroot/SSH/manager de
+  sessão; `/nvram/incoming` real e válido; dados/apps preservados.
+- GhostLock/GOT do kernel seguem específicos por kernel; Semp S42R é port
+  estático ainda sem validação em hardware; métodos exigem dev mode/sideload
+  (ParseJSON) ou Ginga+PC (Ginga).
+
+## v0.6.0 — 2026-12-20
+
+### Descoberta dinâmica/portabilidade (atualização 2026-12-21)
+
+- **Descoberta completa em runtime integrada ao app** (`MiragemScene.brs`,
+  funções `dyn*`): `discovery_class.json` (p11b sem último `"a":""`, lote de
+  64 buffers/retry) -> `classHigh3`; `discovery_split.json` (N=1024, bigkey
+  único, pós-parse 64 buffers `R` + pré-hold/drain, reader fake `roString`
+  reutilizável) -> `roString`/`roByteArray`/base ELF do `libBrightScript`;
+  `discovery_fake_lib.json`/`discovery_fake_libc.json` (fake `roByteArray`
+  full-overwrite com classe descoberta, janela dinâmica sem byte zero) ->
+  ELF32/ARM (`PT_DYNAMIC`, rel.plt/rel, dynsym/dynstr) -> GOT `strtod` ->
+  base libc + `DT_GNU_HASH` -> `system` -> `SetEntry` na GOT + `Val(cmd)` +
+  restauração. Reader split é limpo antes do próximo parse; teardown/Home sem
+  crash. `brightscript_targets.json` virou **opcional/fallback**.
+- **Evidências TV:** boot frio final sem root -> descoberta dinâmica ->
+  uid501 -> GhostLock -> root/superroot/manager/SSH (`dyn ok ... libBrightScript=
+  0x43e40000 ... GOT strtod=0x43ea462c ... libc=... system=...`,
+  `after_root DONE`, `manager status ok=true root=true`); teste com
+  `targets.json` e `bin/targets.json` vazios -> `bsTargets=0`,
+  `target=runtime-dynamic`, fallback uid501/2223; Home/exit com
+  `EXIT_USER_NAV`. ZIP final 2.327.219 B md5
+  `33134b57eccff8ce827346e0a5f3d49b` (53 arquivos).
+- **Limitações:** premissas estruturais do parser/classes/fake e glibc,
+  JSON rejeita `\u0000` (campos do fake precisam de 4 bytes não-zero), janela
+  de ~16 MB por fake, lookup `GNU_HASH` (sem SysV hash), split-UAF mitigado/
+  testado nesta TV mas não garantia formal entre builds; GhostLock/kernel
+  continuam específicos de `kernels.json` com fallback uid501. Detalhes em
+  `brightscript-re/MIRAGEM-PORT-CONT.md` §8. (Histórico das primitivas
+  anteriores: §7.)
+
+### Adicionado
+
+- **Porte do exploit ParseJSON UAF para o Miragem** (`exploit/parsejson/`):
+  app Roku BrightScript unificado `apps/miragem-roku` (instalador + manager)
+  que detecta root, oferece os métodos **ParseJSON UAF** (sem Ginga; RCE
+  uid501 → GhostLock local `gx_bind_soft` → `rootagent_clean` destacado →
+  `srpatch`+`sroot_tool` superroot → `miragemd` 8090 + Dropbear SSH 22 +
+  `bindsh` 2222) e **Ginga** (guia/polling do fluxo existente preservado).
+- `brightscript_targets.json` (layout libBrightScript/libc por build do OS),
+  validação de alvo em runtime (`roDeviceInfo`/kernel/build/arch com logs no
+  8085) e **falha segura**: kernel/build desconhecido não roda GhostLock;
+  sobe `u501sh` (uid501, porta 2223) para coleta.
+- `tools/fallback_kernel.py` + `u501sh`: coleta via uid501 (`/proc/version`,
+  `/etc/build-info`, `/proc/kallsyms`, `/proc/mtd`, libs), teste de acesso a
+  `/proc/kcore`/`/dev/mtd*`/`/boot`, dump MTD **somente leitura**
+  (`READCHUNK`), análise `--kernel`/`--update-roku` e `kernels.draft.json`.
+- `tools/build_parsejson_app.py` + `tools/roku_after_root.sh` e binários
+  soft-float empacotados no ZIP dev (inclui SSH/manager/loja); docs
+  atualizadas (`apps/miragem-roku/README.md`, `docs/INSTALL.md`,
+  `docs/PORTING.md`, `docs/KERNELS.md`, `docs/MIRAGEM-ROKU-APP.md`,
+  `docs/SUPERROOT.md`, relatório `brightscript-re/MIRAGEM-PORT-CONT.md`).
+
+### Mantido (compatibilidade)
+
+- Fluxo **Ginga** 100% preservado: `exploit/gx_bind.c`, `exploit/gx.c`,
+  `tools/auto_root.py`, `tools/start_servers.sh`, `tools/install_manager.sh`,
+  `app/installer.html` e `kernels.json` sem alteração de comportamento.
+- Sem flash/MTD/U-Boot/update de firmware; root/superroot/SSH/manager de
+  sessão; `/nvram/incoming` real e válido; `brightscript-dump` intocado.
+
 ## v0.5.0 — 2026-12-19
 
 ### Adicionado

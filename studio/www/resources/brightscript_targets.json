@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "updated": "2026-12-20",
+  "note": "Layout do exploit ParseJSON UAF (libBrightScript/libc) por build do Roku OS. Diferente de kernels.json (GhostLock): o app so executa o ParseJSON UAF se a build/OS casar com uma entrada daqui; depois do shell uid=501 o kernel e conferido contra kernels.json antes do GhostLock.",
+  "targets": [
+    {
+      "id": "h536x-15.0.4.5537-parsejson",
+      "kernel_target": "h536x-15.0.4.5537",
+      "model": "H536X / PTV24G5YR2CP",
+      "os": "15.0.4",
+      "build": "G1G.04E05537A",
+      "build_suffix": "04E05537A",
+      "software_build": "5537",
+      "arch": "armv7",
+      "abi": "soft-float",
+      "libbrightscript": {
+        "path": "/lib/libBrightScript.so",
+        "md5": "d85ec9eaab71ff9f1878833a6aae6370",
+        "build_id": "19c70998223d2e42ad3106b1591a1df81b7c59b2",
+        "type": "ET_DYN prelinkado (vaddr fixo no binario)",
+        "base": "0x43e40000",
+        "ro_string_class": "0x43eaf0e4",
+        "ro_bytearray_class": "0x43eaf440",
+        "scratch_bss": "0x43eaffd8",
+        "fake_buf_base": "0x43e52148",
+        "got_strtod": "0x43ea462c",
+        "idx_dw": 84281,
+        "idx_byte": 337124
+      },
+      "libc": {
+        "path": "/lib/libc.so.6",
+        "md5": "a55707fabe932947752ae595cbaf07e3",
+        "build_id": "76a9119f752e80ad11a9b12e82b2b32ad0e0d1ad",
+        "system_minus_strtod": "0x5d78",
+        "note": "libc tem ASLR por processo; o exploit le a GOT de strtod em runtime e soma o delta. O delta so vale para esta libc."
+      },
+      "groom": {
+        "n": 256,
+        "long_len": 30,
+        "decoy_len": 40,
+        "key_prefix": "k"
+      }
+    }
+  ]
+}

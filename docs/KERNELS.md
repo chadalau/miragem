@@ -113,6 +113,51 @@ use a leitura pela primitiva, porque ela escreve **duas** palavras
 (`*(alvo)=valor` e `*(valor)=alvo-4`) e corrompe o vizinho. Veja
 [`SUPERROOT.md`](SUPERROOT.md).
 
+## 1.3 `brightscript_targets.json` (ParseJSON UAF) e descoberta em runtime
+
+Além de `kernels.json` (GhostLock/kernel + superroot), o método **ParseJSON
+UAF** tinha uma tabela própria: **`brightscript_targets.json`** (copiada para o
+app como `pkg:/targets.json`), que registra por build o layout do
+`libBrightScript.so`/libc (`base`, classes `roString`/`roByteArray`, GOT
+`strtod`/índices, `fake_buf_base`, md5/build-id, `system_minus_strtod`) e o
+grooming N=256. **Atualização 2026-12-21:** a tabela virou **opcional/fallback**.
+O app executa primeiro a **descoberta dinâmica em runtime** (sem tabela):
+`discovery_class.json` (p11b sem `"a":""` final + lote de 64 `roByteArray`
+para ler `classHigh3`), `discovery_split.json` (N=1024 + bigkey único -> fake
+`roString` reutilizável), varredura da página de classes (`roString` ->
+`roByteArray`), base ELF do `libBrightScript` descendo do ponteiro de nome,
+fake `roByteArray` full-overwrite (`discovery_fake_lib.json`/
+`discovery_fake_libc.json`), parse ELF32/ARM (`PT_DYNAMIC`, `DT_JMPREL`/`DT_REL`,
+`dynsym`/`dynstr`) para achar a GOT de `strtod`, base da libc + `DT_GNU_HASH`
+para `system`, `SetEntry` na GOT + `Val(cmd)` + restauração. Na TV H536X
+15.0.4.5537 isso foi validado no boot frio (`dyn leak=...`, `dyn ok ...
+libc=... system=...`, `after_root DONE`, `manager status ... root=true`) e no
+teste com `targets.json={}` (`bsTargets=0`, `target=runtime-dynamic`, fallback
+uid501/2223). Se a descoberta falhar e houver entrada de tabela, o app tenta o
+payload de tabela; sem alvo/validação bloqueia antes de escrever. Premissas e
+limitações (layout do parser/classes/fake, JSON sem NUL, janela ~16 MB,
+`GNU_HASH`; kernel/GhostLock ainda por kernel em `kernels.json`) estão em
+`brightscript-re/MIRAGEM-PORT-CONT.md` §8 e `docs/PORTING.md` §0.
+
+Depois do shell uid 501, o app confere o **kernel** separadamente contra
+`kernels.json`:
+
+- `VERSION` (`/proc/version`) e `UNAME` (`uname -a`): precisa conter
+  `kernel` (`4.9.118`) e `arch` (`armv7`);
+- `BUILD` (`/etc/build-info`): precisa conter o sufixo depois do ponto do
+  `build` do alvo (`G1G.04E05537A` → `04E05537A`); `/etc/BUILD_PLID` (`DD`)
+  não é versão de OS e não é usado como tal;
+- `os` do alvo (`15.0.4.5537`) contra `roDeviceInfo`/ECP (`15.0.4` +
+  build `5537`).
+
+Qualquer divergência loga os valores crus e o motivo no console 8085
+(`MIRAGEM: target ... osOk=... buildOk=...`, `MIRAGEM: kernel target ...
+kernelOk=...`) e **não** executa o GhostLock: abre o fallback uid 501 (porta
+2223) para `tools/fallback_kernel.py` (ver `docs/PORTING.md` §0). Em loopback
+o `GET 127.0.0.1:8060/query/device-info` retorna 404 neste firmware; o app
+loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
+`build="5537"`, `major="15"`, `minor="0"`, `revision="4"`).
+
 ## 2. Estado atual (honesto)
 
 - `kernels.json` é a **fonte de verdade** para novas builds.
@@ -127,6 +172,37 @@ use a leitura pela primitiva, porque ela escreve **duas** palavras
 - O endpoint no host ainda **não está implementado**; o comentário no instalador
   e a seção 7 de `docs/SITE.md` dizem o que falta (`tools/auto_root.py` /
   `miragemd` reportando OS/build/kernel).
+
+## 2.1 Autoport estático (`tools/fallback_kernel.py`)
+
+`tools/fallback_kernel.py` automatiza a coleta e a derivação de um alvo novo
+sem root (uid 501) e sem gravar `kernels.json`:
+
+- **Na TV (uid 501, somente leitura):** `--scan-mtd Firmware` lê via
+  `READCHUNK /dev/mtdblock_Firmware` apenas os cabeçalhos AImage e a seção
+  `kind=0x18` (uImage), valida CRC32 de cabeçalho e dados, descomprime
+  (gzip/lzma) e analisa o vmlinux; no H536X 15.0.4.5537 foram 4,36 MB em
+  ~7,2 s, com match exato contra `kernels.json`. `--dump-mtd` continua
+  disponível para dump completo read-only (com `--chunk-size`/`--max-bytes` e
+  progresso) e `--analyze-dump` analisa o dump. Boot/Rescue não são o kernel
+  principal (Boot tem falsos `uImage`; Rescue é alternativo).
+- **Offline:** `--update-roku` detecta/decripta o container externo
+  AES-128-CBC (IV zero, PKCS7, chave pública Unixtract), lê o TAR →
+  `manifest` → AImage → uImage (CRC) → vmlinux; `--kernel` aceita
+  ELF/vmlinux/uImage/zImage/gzip/lzma/AImage/dump. A análise usa kallsyms
+  embutido (fallback `/proc/kallsyms` apenas para o kernel principal/Firmware),
+  disassembly Thumb-2 com **Capstone** e `ctl_table` para `tcp_wmem` e grsec.
+- **Saídas:** `collect.json`, `kernels.draft.json` (compat), e quando há kernel
+  `kernels.generated.json` + `port-report.json` (hashes, evidências e TODOs).
+  Requisito opcional: `capstone` no PC; sem ele o script roda, avisa e deixa os
+  offsets como `TODO`. O alvo gerado nasce `_draft`/`verified: []` — offsets
+  são estáticos e precisam de validação na TV antes do PR.
+- **Semp S42R (`update.roku.tcl.roku`):** análise offline derivou main/rescue
+  (main `MLG.14E38300A` / build-info `DDG.14E38300A`, 4.9.118, uImage gzip
+  `0x4771100`; rescue `MLG.14R38300A`, LZMA `0xd4b100`) e todos os offsets do
+  main; **OS semântico/modelo/KASLR ficam TODO e não foi validado em TV**.
+  Ver `brightscript-re/KERNEL-AUTOPORT-CONT.md` e
+  `brightscript-re/fallback/semp-s42r-update/` (sem firmware no repo).
 
 ## 3. Regra de seleção (para instalador e exploit)
 
@@ -152,8 +228,8 @@ O passo a passo (com o prompt para um agente) está em **`docs/PORTING.md`**.
 Resumo:
 
 1. Obtenha o `update.roku` da própria TV (https://tvupdate.roku.com/).
-2. Extraia o kernel e ache os símbolos/offsets da tabela acima.
-3. Porte o gatilho e valide `read`, `root` e o escape do chroot na TV.
+2. Extraia o kernel e rode `python3 tools/fallback_kernel.py --update-roku update.roku --out DIR` (ou `--host <tv> --port 2223 --scan-mtd Firmware --out DIR` via uid501 read-only); revise `port-report.json` e `kernels.generated.json` (TODO explícitos não são chutes).
+3. Porte o gatilho e valide `read`, `root`, o escape do chroot e o `superroot` na TV.
 4. Preencha a entrada em `kernels.json` e abra o PR.
 
 Nada de firmware, `.pkg`/`.jwt`, chaves ou dumps no repositório. O PR leva só a

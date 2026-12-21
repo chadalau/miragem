@@ -19,6 +19,50 @@ Miragem; o gerenciador funciona depois que o root sobe.
 Endereços de exemplo (troque pelos seus): host Linux `192.168.1.2`, TV
 `192.168.1.100`, Windows `192.168.1.3`.
 
+## Dois métodos de instalação (2026-12-20)
+
+O Miragem agora tem **dois métodos** que convergem para o mesmo estado
+(root + superroot + `miragemd` 8090 + SSH 22 + shell 2222):
+
+| Método | Entrypoint | Pré-requisitos | Quando usar |
+|---|---|---|---|
+| **Ginga (existente, preservado)** | app Ginga/DTV Play (Antena TV) ou `/installer` no navegador + PC `tools/start_servers.sh` (`auto_root.py`, `gx_bind.rld`, `rootagent7`) | Ginga/ISDB-Tb, PC na LAN; **não** precisa de dev mode | TV com Ginga sem dev mode/sideload, ou escolha do usuário |
+| **ParseJSON UAF (novo)** | app Roku unificado `apps/miragem-roku` no slot `dev` (dev mode/sideload pelo portal 80) | dev mode/portal (`/plugin_install`); descoberta dinâmica de classes/ELF/GOT/libc em runtime (tabela `brightscript_targets.json` opcional/fallback) | TVs com dev mode/sideload; **sem Ginga** e sem servidores PC no momento do root |
+
+O app unificado **detecta root primeiro** (GET `127.0.0.1:8090/api/status`):
+com root abre o **manager**; sem root abre o **instalador** com a escolha dos
+dois métodos (ParseJSON UAF direto ou guia do método Ginga com polling de
+root). O método Ginga do repositório não foi modificado (`exploit/gx_bind.c`,
+`tools/auto_root.py`, `tools/start_servers.sh`, `app/installer.html` seguem
+iguais). O ParseJSON UAF descobre em runtime as classes/base ELF/GOT/libc
+(`discovery_class.json`, `discovery_split.json`, `discovery_fake_lib*.json`) e
+valida ELF/GOT/`system` antes de escrever; a tabela `brightscript_targets.json`
+é opcional/fallback (testado na H536X 15.0.4.5537 com `targets.json` vazio).
+Depois do shell uid 501 confere o kernel/build real contra `kernels.json` e
+**só então** executa o GhostLock.
+Em kernel/build desconhecido ele **não roda GhostLock**: sobe o shell uid 501
+(`u501sh`, porta 2223) para o PC coletar informações com
+`python3 tools/fallback_kernel.py --host <tv> --port 2223` (veja
+`docs/PORTING.md`). Detalhes do app, build e fallback:
+[`apps/miragem-roku/README.md`](../apps/miragem-roku/README.md).
+
+### Build e instalação do app unificado (slot dev)
+
+```sh
+cd miragem-repo
+python3 tools/build_parsejson_app.py         # compila binários soft-float + zip
+python3 ../brightscript-re/tvtest/install_dev_app.py apps/miragem-roku/dist/miragem-roku.zip
+curl -X POST http://<tv>:8060/launch/dev
+```
+
+O ZIP (`apps/miragem-roku/dist/miragem-roku.zip`) contém o app SceneGraph, os
+payloads de descoberta dinâmica (`discovery_*.json`), o payload de grooming
+ParseJSON de fallback, `kernels.json`/`targets.json` e `bin/` com
+todos os binários/scripts (GhostLock local `gx_bind_soft`, `rootagent_clean`,
+`srpatch`, `sroot_tool`, `u501sh`, `miragemd`, manager HTML, SSH etc.). Se o
+portal reportar `Install Failure: Compilation Failed`, ele pode remover
+`/nvram/incoming/dev.zip`; restaure o backup ou reenvie um pacote válido.
+
 ## 0. Dois caminhos para abrir o instalador
 
 | Caminho | Como | Quando usar |
