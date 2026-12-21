@@ -34,7 +34,8 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 | [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip) | **App Roku Miragem 1.2.0** (instalador ParseJSON UAF/Ginga + manager + Loja) — 2.514.963 B, md5 `00b380036951806a7f562541c56752c1` |
 | [`Miragem-Studio-1.0.1-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe) | **Miragem Studio 1.0.1** para Windows — instalador NSIS |
 | [`Miragem-Studio-1.0.1-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip) | **Miragem Studio 1.0.1** para Windows — ZIP portátil |
-| [Release v1.0.1](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1) · [Actions](https://github.com/teogabrielofc/miragem/actions) | APK Android e builds Linux/macOS saem pelos workflows `studio-android.yml` / `studio-desktop.yml` |
+| [`Miragem-Studio-1.0.1-android-debug.apk`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-android-debug.apk) | **Miragem Studio 1.0.1** para Android — APK debug (gerado pelo workflow `studio-android.yml`) |
+| [Release v1.0.1](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1) · [Actions](https://github.com/teogabrielofc/miragem/actions) | Builds Linux/macOS saem pelos workflows `studio-desktop.yml` / `studio-android.yml` |
 
 Site e documentação: **[landing/site](docs/SITE.md)** · **[quickstart](docs/QUICKSTART.md)** · **[instalação](docs/INSTALL.md)** · **[Miragem Studio](docs/STUDIO.md)**.
 

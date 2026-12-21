@@ -44,7 +44,9 @@ corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
   padrão).
 - **Miragem Studio 1.0.1**: rebuild Windows (NSIS + ZIP portátil) com o
   `miragem-roku.zip` 1.2.0 e a logo nova embutidos; assets anexados à release
-  `v1.0.1` junto de `miragem-roku.zip` e builds do GitHub Actions.
+  `v1.0.1`: `miragem-roku.zip`, instalador/portátil Studio 1.0.1 e **APK
+  Android** (`Miragem-Studio-1.0.1-android-debug.apk`, gerado no
+  `studio-android.yml`; builds Linux/macOS via `studio-desktop.yml`).
 
 ### Limitações mantidas
 - GhostLock/offsets de kernel seguem específicos por build; Semp S42R segue
