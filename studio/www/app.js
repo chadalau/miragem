@@ -10,7 +10,10 @@ import { U501Client, collectViaU501, dumpMtdReadonly } from './core/u501.js';
 import { parseKallsyms, evaluateCollection, buildKernelDraft, validateDraftAgainstKernels, summarizeCollection, SYMBOL_KEYS, OFFSET_KEYS } from './core/kernels.js';
 import { analyzeKernelBytesAsync, analyzeSymbolsText, looksLikeSymbolsText, sanitizeBinaryAnalysis } from './core/binary.js';
 import { buildPortReport, buildGithubIssuePayload, buildPublishFiles, bundleToJson, sendToGithub, fetchFromTransport, sanitizeForPublish } from './core/github.js';
-import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION } from './core/guides.js';
+import { checkStudioUpdate, appUpdateState, evaluateSupport } from './core/updates.js';
+import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep } from './core/onboarding.js';
+import { planAutoport, canSafelyRetryRoot, buildPortReportJson } from './core/autoport.js';
+import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION, MIRAGEM_APP_VERSION } from './core/guides.js';
 
 // ---------------------------------------------------------------------------
 // Helpers DOM
@@ -75,6 +78,19 @@ const state = {
   bundle: null,
   globalLog: [],
   polling: false,
+  onboarding: {
+    active: false, step: 1, busy: false, waitingU501: false, autoportRunning: false, autoportDone: false,
+    autoInstallTried: false, autoportTried: false, support: null, appState: null, appBusy: false,
+    connectMessage: '', connectKind: '', autoportPlan: null,
+  },
+  support: null,
+  appUpdate: null,
+  studioUpdate: null,
+  studioUpdateDismissed: false,
+  autoport: null,
+  wizardPollTimer: null,
+  wizardPollBusy: false,
+  returnErrorKey: '',
 };
 
 // ---------------------------------------------------------------------------
@@ -145,11 +161,16 @@ function setChecked(id, val) {
   try { el.checked = !!val; } catch { /* ignore */ }
   if (val) el.setAttribute('checked', ''); else el.removeAttribute('checked');
 }
-function renderLanguageSelect() {
-  const sel = $('lang-select');
+function fillLangSelect(id) {
+  const sel = $(id);
   if (!sel) return;
   const cur = getLocale();
   sel.innerHTML = LOCALES.map((l) => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.label)}</option>`).join('');
+}
+function renderLanguageSelect() {
+  fillLangSelect('lang-select');
+  fillLangSelect('wizard-lang-select');
+  fillLangSelect('return-lang-select');
 }
 function platformLabel() {
   const ai = state.appInfo || {};
@@ -223,6 +244,10 @@ function applyLocale(locale, { persist = true } = {}) {
   if (state.draft) renderDraft();
   if (state.mtdDump && state.mtdDump.part) renderMtdDumpResult(state.mtdDump);
   if (state.draft) buildReport(true);
+  if (typeof renderWizard === 'function') renderWizard();
+  if (typeof renderReturnError === 'function') renderReturnError();
+  if (typeof renderManagerHub === 'function') renderManagerHub();
+  if (typeof renderStudioUpdateBanner === 'function') renderStudioUpdateBanner();
   updateViewHeader();
   log(t('appVer', { version: APP_VERSION, platform: transport.platform }), 'dim');
 }
@@ -715,6 +740,7 @@ function renderManager() {
   const launchInput = $('launch-id');
   if (!launchInput.value) launchInput.value = d?.summary?.miragemInstalled ? 'dev' : '';
   renderApps(d?.apps);
+  renderManagerHub();
 }
 function renderApps(apps) {
   const box = $('apps-list');
@@ -853,7 +879,7 @@ function renderKernelValidation() {
   if (ev?.match) {
     const matched = ev.matchedTarget;
     tag.textContent = matched ? t('valTagCompatible', { id: matched.id }) : t('valTagIncompatible');
-    tag.style.color = matched ? '#8ff0cd' : '#ffdc86';
+    tag.style.color = matched ? 'var(--ok)' : 'var(--gold)';
     const headline = `<div class="val-title"><span class="pill ${matched ? 'ok' : 'warn'}">${esc(matched ? t('valHeadOk') : t('valHeadUnknown'))}</span> <span>${esc(t('valHeadKallsyms', { count: ev.kallsyms.count, found: Object.keys(ev.symbols).length, total: SYMBOL_KEYS.length }))}</span></div>`;
     for (const m of ev.match.results) {
       const tg = m.target;
@@ -869,7 +895,7 @@ function renderKernelValidation() {
     if (!ev.match.results.length) rows.push(`<div class="empty">${esc(t('valNoKnownTarget'))}</div>`);
   } else {
     tag.textContent = dv.ok ? t('valTagCompatDraft') : (dv.matchedId ? t('valTagSymDiverge') : t('valTagIncompatible'));
-    tag.style.color = dv.ok ? '#8ff0cd' : '#ffdc86';
+    tag.style.color = dv.ok ? 'var(--ok)' : 'var(--gold)';
     const headline = `<div class="val-title"><span class="pill ${dv.ok ? 'ok' : 'warn'}">${esc(dv.ok ? t('valTagCompatDraft') : t('valTagDraftNotYet'))}</span> <span>${esc(t('valKnownTarget', { id: dv.matchedId || t('valNoKnownTarget') }))}</span></div>`;
     for (const r of dv.checks || []) {
       const chips = r.checks.map((c) => `<span class="val-chip ${c.ok ? 'ok' : 'bad'}">${esc(t('valChip', { name: c.name, state: c.ok ? t('valOk') : t('valDiverge'), actual: c.actual, expected: c.expected }))}</span>`).join('');
@@ -962,7 +988,7 @@ function renderAnalysis(res) {
   const elf = res.extracted?.elf || (res.rootFormat === 'ELF' ? res.extracted?.elf : null);
   const syms = Object.entries(res.symbols || {});
   const cards = [];
-  cards.push(`<div class="kv"><div class="k">${esc(t('anFormat'))}</div><div class="v">${esc(res.rootFormat || '?')} · <span style="color:${res.kernelDetected ? '#8ff0cd' : '#ffdc86'}">${esc(res.kernelDetected ? t('anDetected') : t('anNotConfirmed'))}</span></div></div>`);
+  cards.push(`<div class="kv"><div class="k">${esc(t('anFormat'))}</div><div class="v">${esc(res.rootFormat || '?')} · <span style="color:${res.kernelDetected ? 'var(--ok)' : 'var(--gold)'}">${esc(res.kernelDetected ? t('anDetected') : t('anNotConfirmed'))}</span></div></div>`);
   cards.push(`<div class="kv"><div class="k">${esc(t('anFile'))}</div><div class="v">${esc(res.name)} · ${esc(formatBytes(res.size))} · md5 ${esc(res.md5)}</div></div>`);
   cards.push(`<div class="kv full"><div class="k">${esc(t('anBanner'))}</div><div class="v">${esc(res.banner || '—')}</div></div>`);
   if (res.extracted) cards.push(`<div class="kv full"><div class="k">${esc(t('anExtracted', { fmt: res.extractedFormat || res.extracted.format || '?' }))}</div><div class="v">${esc(formatBytes(res.extracted.size || 0))} · md5 ${esc(res.extracted.md5 || '')}${res.extracted.arch ? ' · arch ' + esc(res.extracted.arch) + ' · entry ' + esc(res.extracted.entry || '') : ''}</div></div>`);
@@ -1243,7 +1269,23 @@ async function tokenAction(action) {
 // ---------------------------------------------------------------------------
 function bind() {
   $('nav').addEventListener('click', (e) => { const b = e.target.closest('.nav-btn'); if (b) showView(b.dataset.view); });
-  $('lang-select').addEventListener('change', (e) => { applyLocale(e.target.value, { persist: true }); toast(t('languageLabel') + ': ' + e.target.value, 'ok'); });
+  for (const sid of ['lang-select', 'wizard-lang-select', 'return-lang-select']) {
+    const selEl = $(sid);
+    if (selEl) selEl.addEventListener('change', (e) => { applyLocale(e.target.value, { persist: true }); toast(t('languageLabel') + ': ' + e.target.value, 'ok'); });
+  }
+  $('wizard-actions').addEventListener('click', (e) => { const b = e.target.closest('[data-wact]'); if (b && !b.disabled) wizardAction(b.dataset.wact); });
+  $('btn-wiz-scan').onclick = wizardScan;
+  $('wiz-scan-results').addEventListener('click', (e) => { const it = e.target.closest('.scan-item'); if (!it) return; $('wiz-ip').value = it.dataset.host; const sub = deriveSubnet(it.dataset.host); if (sub) $('wiz-subnet').value = sub; });
+  $('btn-ret-connect').onclick = returnConnect;
+  $('btn-ret-redo').onclick = () => { openWizard({ reset: true }); };
+  $('btn-redo-wizard').onclick = () => { if (confirm(t('mgrHubRedoConfirm'))) openWizard({ reset: true }); };
+  $('btn-app-update').onclick = () => updateMiragemApp({ from: 'manager' });
+  $('btn-app-launch2').onclick = () => launchMiragemApp('manager');
+  $('btn-app-check').onclick = () => detectManagerApp({ manual: true });
+  $('btn-studio-check').onclick = () => runStudioUpdateCheck({ silent: false });
+  $('btn-studio-download').onclick = downloadStudioUpdate;
+  $('btn-studio-update-download').onclick = downloadStudioUpdate;
+  $('btn-studio-update-dismiss').onclick = () => { state.studioUpdateDismissed = true; renderStudioUpdateBanner(); };
 
   $('btn-log-toggle').onclick = () => $('log-drawer').classList.toggle('collapsed');
   $('btn-log-close').onclick = () => $('log-drawer').classList.toggle('collapsed');
@@ -1389,6 +1431,627 @@ function bind() {
 }
 
 // ---------------------------------------------------------------------------
+// Assistente (primeira vez), retorno, atualizações e autoport
+// ---------------------------------------------------------------------------
+function wlog(m, lv = 'info') { sectionLog('wizard-log', m, lv); }
+function stopWizardTimers() {
+  if (state.wizardPollTimer) { clearInterval(state.wizardPollTimer); state.wizardPollTimer = null; }
+}
+function currentReleasePlatform() {
+  if (transport.platform === 'android') return 'android';
+  const os = String(state.appInfo?.os || '').toLowerCase();
+  if (os.includes('win')) return 'win';
+  if (os.includes('darwin') || os.includes('mac')) return 'mac';
+  if (os.includes('linux')) return 'linux';
+  return transport.platform === 'electron' ? 'win' : 'web';
+}
+function saveConnection(ip, user, pass) {
+  state.ip = ip; state.digestUser = user || 'rokudev'; state.digestPass = pass;
+  lsSet('miragem.ip', state.ip); lsSet('miragem.digestUser', state.digestUser); lsSet('miragem.digestPass', state.digestPass);
+  if ($('ip-input')) $('ip-input').value = state.ip;
+  if ($('digest-user')) $('digest-user').value = state.digestUser;
+  if ($('digest-pass')) $('digest-pass').value = '';
+}
+function showReturnErrorKey(key) { state.returnErrorKey = key || ''; renderReturnError(); }
+function renderReturnError() {
+  const el = $('return-error'); if (!el) return;
+  if (state.returnErrorKey) { el.textContent = t(state.returnErrorKey); el.classList.remove('hidden'); }
+  else { el.textContent = ''; el.classList.add('hidden'); }
+}
+function hideOnboardingUi() {
+  stopWizardTimers();
+  state.onboarding.active = false;
+  if ($('onboarding-overlay')) $('onboarding-overlay').classList.add('hidden');
+  if ($('return-gate')) $('return-gate').classList.add('hidden');
+}
+function showReturnGate() {
+  stopWizardTimers();
+  state.onboarding.active = false;
+  if ($('onboarding-overlay')) $('onboarding-overlay').classList.add('hidden');
+  if ($('return-gate')) $('return-gate').classList.remove('hidden');
+  if ($('ret-ip')) $('ret-ip').value = state.ip || '';
+  if ($('ret-pass')) $('ret-pass').value = '';
+  showReturnErrorKey('');
+}
+function openWizard({ reset = false } = {}) {
+  stopWizardTimers();
+  if (reset) resetOnboarding(localStorage);
+  closeWizardClient();
+  state.onboarding = {
+    active: true, step: 1, busy: false, waitingU501: false, autoportRunning: false, autoportDone: false,
+    autoInstallTried: false, autoportTried: false, support: null, appState: null, appBusy: false,
+    connectMessageKey: '', connectKind: '', autoportPlan: null,
+  };
+  state.support = null; state.autoport = null; state.wizardPollBusy = false;
+  clearSectionLog('wizard-log');
+  wlog(t('wizardLogStart', { version: APP_VERSION }), 'info');
+  if (reset) wlog(t('wizardLogRedo'), 'info');
+  if ($('return-gate')) $('return-gate').classList.add('hidden');
+  if ($('onboarding-overlay')) $('onboarding-overlay').classList.remove('hidden');
+  if ($('wiz-ip')) $('wiz-ip').value = state.ip || '';
+  if ($('wiz-pass')) $('wiz-pass').value = '';
+  if ($('wiz-subnet')) $('wiz-subnet').value = deriveSubnet(state.ip) || deriveSubnet(state.localInfo?.addresses?.[0]?.address || '') || '';
+  if ($('wiz-scan-results')) $('wiz-scan-results').innerHTML = '';
+  renderWizard();
+}
+function closeWizardClient() {
+  if (state.u501Client) { try { state.u501Client.close(); } catch { /* ignore */ } }
+}
+function renderWizardSequence() {
+  const el = $('wiz-dev-sequence'); if (!el) return;
+  const seq = [t('ecpHome'), t('ecpHome'), t('ecpHome'), t('ecpUp'), t('ecpUp'), t('ecpRight'), t('ecpLeft'), t('ecpRight'), t('ecpLeft'), t('ecpRight')];
+  el.innerHTML = seq.map((k) => `<kbd>${esc(k)}</kbd>`).join('');
+}
+function renderWizardAppStatus() {
+  const box = $('wiz-app-status'); if (!box) return;
+  const au = state.onboarding.appState;
+  if (!au) { box.innerHTML = `<div>${esc(t('wizardAppChecking'))}</div>`; return; }
+  let msg = t('wizardAppChecking');
+  if (au.state === 'current') msg = t('wizardAppStatusCurrent', { version: au.installedVersion });
+  else if (au.state === 'missing') msg = t('wizardAppStatusMissing', { embedded: au.embeddedVersion });
+  else if (au.state === 'outdated') msg = t('wizardAppStatusOutdated', { installed: au.installedVersion, embedded: au.embeddedVersion });
+  else if (au.state === 'mismatch') msg = t('wizardAppStatusMismatch', { installed: au.installedVersion, embedded: au.embeddedVersion });
+  else if (au.state === 'error') msg = t('appsListFail', { err: au.error || '?' });
+  box.innerHTML = `<h3>${esc(t('mgrHubAppTitle'))}</h3><p>${esc(msg)}</p>` +
+    (au.needsUpdate ? `<div class="hint">${esc(t('wizardInstallDesc'))}</div>` : '') +
+    (state.onboarding.appBusy ? `<div class="hint">${esc(t('wizardAppUpdating'))}</div>` : '');
+}
+function renderWizardSupport() {
+  const box = $('wiz-support'); if (!box) return;
+  if (!state.onboarding.support) { box.innerHTML = `<div class="wizard-callout">${esc(t('wizardSupportEvaluating'))}</div>`; return; }
+  const sup = state.onboarding.support;
+  const parts = [];
+  parts.push(`<div class="wizard-status-card"><h3>${esc(t(sup.titleKey))}</h3><p>${esc(t(sup.messageKey))}</p><div class="wizard-callout ${sup.supported ? 'ok' : ''}">${esc(t(sup.instructionKey))}</div>`);
+  if (sup.targetIds?.length) parts.push(`<div class="hint">${esc(t('wizardSupportTargets', { ids: sup.targetIds.join(', ') }))}</div>`);
+  if (sup.supported) {
+    parts.push(`<div class="wizard-callout ok">${esc(t('supportSupportedInstruction'))}</div>`);
+  } else {
+    parts.push(`<div class="hint">${esc(sup.uafTargetId ? t('wizardSupportUafKnown', { id: sup.uafTargetId }) : t('wizardSupportUafUnknown'))}</div>`);
+    const plan = state.onboarding.autoportPlan;
+    if (state.onboarding.autoportRunning) parts.push(`<div class="wizard-callout">${esc(t('wizardLogAutoportStart'))}</div>`);
+    else if (plan) {
+      parts.push(`<div class="wizard-callout ${plan.canRetryRoot ? 'ok' : 'err'}">${esc(t(plan.messageKey))}</div>`);
+      if (plan.missing?.length) parts.push(`<div class="hint">${esc(t('autoportMissingTitle'))}</div><ul>${plan.missing.slice(0, 14).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
+      parts.push(`<div class="hint">${esc(t(plan.safetyNoteKey))}</div>`);
+    } else if (state.onboarding.waitingU501 || state.onboarding.autoportTried) {
+      parts.push(`<div class="wizard-callout">${esc(t('autoportNeedsU501'))}</div>`);
+    } else {
+      parts.push(`<div class="hint">${esc(t('supportPortInstruction'))}</div>`);
+    }
+  }
+  parts.push('</div>');
+  box.innerHTML = parts.join('');
+  if (state.onboarding.support?.supported) {
+    // mantém o texto de instrução visível e re-renderiza quando o idioma muda
+    const seq = $('wiz-summary');
+    if (seq) seq.innerHTML = `<h3>${esc(t('supportSupportedTitle'))}</h3><p>${esc(t('supportSupportedInstruction'))}</p>`;
+  }
+}
+function wizardActionsHtml() {
+  const ob = state.onboarding;
+  const busy = ob.busy || ob.appBusy || ob.autoportRunning;
+  const group = [];
+  group.push(`<button class="btn ghost sm" data-wact="back" ${ob.step <= 1 || busy ? 'disabled' : ''}>${esc(t('wizardBackBtn'))}</button>`);
+  const right = [];
+  if (ob.step === 1) right.push(`<button class="btn primary" data-wact="next">${esc(t('wizardNextBtn'))}</button>`);
+  else if (ob.step === 2) right.push(`<button class="btn primary" data-wact="next">${esc(t('wizardDevActivatedBtn'))}</button>`);
+  else if (ob.step === 3) right.push(`<button class="btn primary" data-wact="connect" ${busy ? 'disabled' : ''}>${esc(ob.busy ? t('wizardConnectChecking') : t('wizardConnectBtn'))}</button>`);
+  else if (ob.step === 4) {
+    const au = ob.appState;
+    const label = au?.needsUpdate ? (au.state === 'missing' ? t('wizardAppInstallBtn') : t('wizardAppUpdateBtn')) : t('mgrHubAppReinstallBtn');
+    right.push(`<button class="btn ghost sm" data-wact="app-recheck" ${busy ? 'disabled' : ''}>${esc(t('wizardAppRecheckBtn'))}</button>`);
+    right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
+    right.push(`<button class="btn primary sm" data-wact="app-update" ${busy ? 'disabled' : ''}>${esc(label)}</button>`);
+    const ready = !!(au && !au.needsUpdate && au.state === 'current');
+    right.push(`<button class="btn primary" data-wact="next" ${(!ready || busy) ? 'disabled' : ''}>${esc(t('wizardNextBtn'))}</button>`);
+  } else if (ob.step === 5) {
+    if (ob.support?.supported) {
+      right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
+      right.push(`<button class="btn ghost sm" data-wact="check-root" ${busy ? 'disabled' : ''}>${esc(t('wizardCheckRootBtn'))}</button>`);
+      right.push(`<button class="btn primary" data-wact="finish" ${busy ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
+    } else {
+      const plan = ob.autoportPlan;
+      right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
+      if (!plan || state.onboarding.waitingU501) right.push(`<button class="btn primary sm" data-wact="auto-port" ${busy ? 'disabled' : ''}>${esc(t('wizardAutoPortBtn'))}</button>`);
+      if (plan) {
+        right.push(`<button class="btn ghost sm" data-wact="export-draft">${esc(t('wizardExportDraftBtn'))}</button>`);
+        right.push(`<button class="btn ghost sm" data-wact="export-report">${esc(t('wizardExportReportBtn'))}</button>`);
+        right.push(`<button class="btn primary sm" data-wact="goto-github">${esc(t('wizardGithubBtn'))}</button>`);
+        if (plan.canRetryRoot) right.push(`<button class="btn primary sm" data-wact="retry-root" ${busy ? 'disabled' : ''}>${esc(t('wizardRetryRootBtn'))}</button>`);
+      }
+      right.push(`<button class="btn ghost sm" data-wact="finish" ${busy ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
+    }
+  } else if (ob.step === 6) {
+    right.push(`<button class="btn primary" data-wact="finish">${esc(t('wizardDoneBtn'))}</button>`);
+  }
+  return `<div class="group">${group.join('')}</div><div class="spacer"></div><div class="group">${right.join('')}</div>`;
+}
+function renderWizard() {
+  if (!$('onboarding-overlay')) return;
+  renderWizardSequence();
+  const step = state.onboarding.step || 1;
+  $$('.wizard-step').forEach((el) => el.classList.toggle('active', Number(el.getAttribute('data-wstep')) === step));
+  const meta = wizardStepMeta(step);
+  const fill = $('wizard-progress-fill'); if (fill) fill.style.width = `${meta.progress}%`;
+  const dots = $('wizard-step-dots'); if (dots) dots.textContent = t('wizardStepLabel', { n: meta.number, total: meta.total });
+  const status = $('wiz-connect-status');
+  if (status) {
+    const key = state.onboarding.connectMessageKey;
+    if (key) { status.textContent = t(key); status.className = `wizard-callout ${state.onboarding.connectKind || ''}`; status.classList.remove('hidden'); }
+    else status.classList.add('hidden');
+  }
+  renderWizardAppStatus();
+  renderWizardSupport();
+  const actions = $('wizard-actions'); if (actions) actions.innerHTML = wizardActionsHtml();
+  if (step === 6) {
+    const sum = $('wiz-summary'); if (sum && state.device?.summary) {
+      const s = state.device.summary;
+      sum.innerHTML = `<h3>${esc(t('wizardFinishTitle'))}</h3><div class="kv-grid">${kv(t('mgrKvModel'), s.model || '—')}${kv(t('mgrKvRoot'), s.root ? t('stateRootOn') : t('stateNoRoot'), s.root ? 'ok' : 'warn')}${kv(t('draftKvKernel'), s.kernel || (state.collectionEval?.meta?.kernel || '—'))}${kv(t('mgrHubStudioCurrent', { version: APP_VERSION }), 'v' + APP_VERSION)}</div>`;
+    }
+  }
+}
+async function wizardScan() {
+  const base = $('wiz-subnet').value.trim();
+  if (!deriveSubnet(base + '.1')) { toast(t('scanInvalidSubnet'), 'err'); return; }
+  if (!transport.scan) { toast(t('scanUnavailable'), 'err'); return; }
+  const btn = $('btn-wiz-scan'); btn.disabled = true; btn.textContent = t('scanningBtn');
+  $('wiz-scan-results').innerHTML = `<div class="empty">${esc(t('scanRunning'))}</div>`;
+  try {
+    const res = await scanSubnet(transport, { base, ports: [8060, 8090], timeoutMs: 380 });
+    if (!res.ok) { $('wiz-scan-results').innerHTML = `<div class="empty">${esc(res.error || t('scanFail'))}</div>`; return; }
+    if (!res.hosts.length) { $('wiz-scan-results').innerHTML = `<div class="empty">${esc(t('scanNone'))}</div>`; return; }
+    $('wiz-scan-results').innerHTML = res.hosts.map((h) => `<div class="scan-item" data-host="${esc(h.host)}"><div><b>${esc(h.host)}</b></div><div class="ports">${h.ecp ? t('scanPortsEcp') : ''}${h.ecp && h.manager ? ' · ' : ''}${h.manager ? t('scanPortsManager') : ''}${!h.ecp && !h.manager ? t('scanPortsOpen') : ''}</div></div>`).join('');
+  } catch (e) { $('wiz-scan-results').innerHTML = `<div class="empty">${esc(t('scanError', { err: e.message || e }))}</div>`; }
+  finally { btn.disabled = false; btn.textContent = t('wizardScanLanBtn'); }
+}
+function setWizardConnectStatus(key, kind = '') {
+  state.onboarding.connectMessageKey = key || '';
+  state.onboarding.connectKind = kind;
+  renderWizard();
+}
+async function wizardConnect() {
+  const ip = $('wiz-ip').value.trim();
+  const pass = $('wiz-pass').value;
+  if (!canConnectStep({ ip, password: pass, online: true, portalReachable: false, portalAuthOk: true }).ok) {
+    const chk = canConnectStep({ ip, password: pass, online: true, portalReachable: false, portalAuthOk: true });
+    setWizardConnectStatus(chk.errorKey, 'err');
+    toast(t(chk.errorKey), 'err');
+    return;
+  }
+  state.onboarding.busy = true;
+  state.onboarding.connectMessageKey = '';
+  renderWizard();
+  wlog(t('discLogDetect', { ip }), 'dim');
+  try {
+    const res = await probeDevice(transport, ip, { digestUser: 'rokudev', digestPass: pass, ports: DEFAULT_PORTS, timeoutMs: 4500, onLog: (m, lv) => wlog(m, lv || 'dim') });
+    const chk = canConnectStep({ ip, password: pass, online: res.ok, portalReachable: res.summary.portalReachable, portalAuthOk: res.summary.portalAuthOk });
+    if (!chk.ok) {
+      setWizardConnectStatus(chk.errorKey, 'err');
+      toast(t(chk.errorKey), 'err');
+      return;
+    }
+    saveConnection(ip, 'rokudev', pass);
+    renderDetection(res);
+    wlog(t('wizardLogConnectOk', { model: res.summary.model || res.summary.modelNumber || ip, os: res.summary.osFull || '?', build: res.summary.buildNumber || '?' }), 'ok');
+    state.onboarding.connectMessageKey = '';
+    state.onboarding.step = 4;
+    renderWizard();
+    await checkWizardAppState({ autoInstall: true });
+  } catch (e) {
+    wlog(t('wizardLogConnectFail', { err: e.message || e }), 'error');
+    setWizardConnectStatus('wizardConnectOffline', 'err');
+    toast(t('wizardConnectOffline'), 'err');
+  } finally {
+    state.onboarding.busy = false;
+    renderWizard();
+  }
+}
+async function checkWizardAppState({ autoInstall = false } = {}) {
+  if (!state.ip) return;
+  const firstTry = !state.onboarding.appState;
+  state.onboarding.appState = null;
+  renderWizard();
+  wlog(t('wizardLogAppCheck', { ip: state.ip }), 'dim');
+  try {
+    const apps = await listApps(transport, state.ip, { port: 8060 });
+    if (!apps.ok) {
+      state.appUpdate = { state: 'error', needsUpdate: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: apps.error || apps.status };
+      state.onboarding.appState = state.appUpdate;
+      wlog(t('appsListFail', { err: apps.error || apps.status }), 'warn');
+      renderManagerHub(); renderWizard();
+      return;
+    }
+    if (state.device) state.device.apps = apps;
+    renderApps(apps);
+    const miragem = apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name)) || null;
+    state.appUpdate = appUpdateState({ installedApp: miragem, embeddedVersion: MIRAGEM_APP_VERSION });
+    state.onboarding.appState = state.appUpdate;
+    wlog(t('wizardLogDetectedApp', { state: state.appUpdate.state, installed: state.appUpdate.installedVersion || '—', embedded: state.appUpdate.embeddedVersion }), state.appUpdate.needsUpdate ? 'warn' : 'ok');
+    if (!state.appUpdate.needsUpdate) wlog(t('wizardLogAppCurrent', { version: state.appUpdate.installedVersion, embedded: state.appUpdate.embeddedVersion }), 'ok');
+    else wlog(t('wizardLogAppNeeds', { installed: state.appUpdate.installedVersion || '—', embedded: state.appUpdate.embeddedVersion }), 'info');
+    renderManagerHub();
+    renderWizard();
+    if (autoInstall && state.appUpdate.needsUpdate && !state.onboarding.autoInstallTried && firstTry) {
+      state.onboarding.autoInstallTried = true;
+      await updateMiragemApp({ from: 'wizard' });
+    }
+  } catch (e) {
+    state.appUpdate = { state: 'error', needsUpdate: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: e.message || String(e) };
+    state.onboarding.appState = state.appUpdate;
+    wlog(t('appsListFail', { err: e.message || e }), 'error');
+    renderManagerHub(); renderWizard();
+  }
+}
+async function updateMiragemApp({ from = 'manager' } = {}) {
+  if (!state.zip) await loadEmbeddedZip();
+  if (!state.zip) { toast(t('installNoZipToast'), 'err'); return { ok: false, error: t('installNoZipToast') }; }
+  const pass = state.digestPass || '';
+  if (!pass) {
+    toast(t('appUpdateWrongPass'), 'err');
+    if (from === 'wizard') wlog(t('appUpdateWrongPass'), 'error');
+    return { ok: false, error: t('appUpdateWrongPass') };
+  }
+  const log = from === 'wizard' ? wlog : mlog;
+  state.onboarding.appBusy = from === 'wizard';
+  if (from === 'wizard') { wlog(t('wizardAppUpdating'), 'info'); renderWizard(); }
+  else mlog(t('mgrHubAppUpdatingLog', { embedded: MIRAGEM_APP_VERSION }), 'info');
+  log(t('appUpdateLogStart', { action: from, embedded: MIRAGEM_APP_VERSION }), 'dim');
+  try {
+    const res = await installZipViaPortal(transport, {
+      host: state.ip, zipBytes: state.zip.bytes, filename: state.zip.name, username: state.digestUser || 'rokudev', password: pass,
+      verify: true, verifyTimeoutMs: 12000, launch: false, onLog: (m, lv) => log(m, lv || 'info'),
+    });
+    state.lastInstallResult = res;
+    renderInstallStatusGrid();
+    if (res.ok) {
+      const apps = await listApps(transport, state.ip, { port: 8060 });
+      if (apps.ok) { if (state.device) state.device.apps = apps; renderApps(apps); }
+      const miragem = apps.ok ? (apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name)) || null) : null;
+      state.appUpdate = appUpdateState({ installedApp: miragem, embeddedVersion: MIRAGEM_APP_VERSION });
+      state.onboarding.appState = state.appUpdate;
+      log(t('appUpdateLogDone', { installed: state.appUpdate.installedVersion || res.app?.version || '?' }), 'ok');
+      if (from === 'wizard') { wlog(t('wizardAppUpdateDone'), 'ok'); }
+      else { toast(t('appUpdateToastDone'), 'ok'); }
+      if (state.device?.summary) Object.assign(state.device.summary, { miragemInstalled: !!miragem, miragemApp: miragem });
+    } else {
+      log(t('appUpdateLogFail', { err: res.error || '?' }), 'error');
+      if (from === 'manager') toast(t('appUpdateToastFail', { err: res.error || '?' }), 'err');
+      else wlog(t('wizardAppUpdateFail', { err: res.error || '?' }), 'error');
+    }
+    renderManagerHub();
+    renderWizard();
+    return res;
+  } catch (e) {
+    log(t('appUpdateLogFail', { err: e.message || e }), 'error');
+    if (from === 'manager') toast(t('appUpdateToastFail', { err: e.message || e }), 'err');
+    return { ok: false, error: e.message || String(e) };
+  } finally {
+    state.onboarding.appBusy = false;
+    if (from === 'wizard') renderWizard(); else renderManagerHub();
+  }
+}
+async function detectManagerApp({ manual = false } = {}) {
+  if (!state.ip) return;
+  try {
+    const apps = await listApps(transport, state.ip, { port: 8060 });
+    if (!apps.ok) {
+      if (manual) { toast(t('appsListFail', { err: apps.error || apps.status }), 'warn'); mlog(t('appsListFail', { err: apps.error || apps.status }), 'warn'); }
+      return;
+    }
+    if (!state.device) state.device = { host: state.ip, summary: {}, checks: [], shells: {} };
+    state.device.apps = apps;
+    renderApps(apps);
+    const miragem = apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name)) || null;
+    state.appUpdate = appUpdateState({ installedApp: miragem, embeddedVersion: MIRAGEM_APP_VERSION });
+    if (state.device.summary) Object.assign(state.device.summary, { miragemInstalled: !!miragem, miragemApp: miragem });
+    log(t('appUpdateDetectLog', { state: state.appUpdate.state, installed: state.appUpdate.installedVersion || '—', embedded: state.appUpdate.embeddedVersion }), 'dim');
+    if (manual) {
+      if (state.appUpdate.state === 'current') toast(t('mgrHubAppUpToDateToast'), 'ok');
+      else if (state.appUpdate.state === 'missing') toast(t('mgrHubAppMissingToast'), 'warn');
+      else toast(t('wizardAppUpdateBtn'), 'warn');
+    }
+    renderManagerHub();
+  } catch (e) { if (manual) toast(t('appsListErr', { err: e.message || e }), 'err'); }
+}
+async function launchMiragemApp(where = 'manager') {
+  const r = await ecpLaunch(transport, state.ip, 'dev', { port: 8060 });
+  const log = where === 'wizard' ? wlog : mlog;
+  log(r.ok ? t('ecpLaunchOk', { id: 'dev' }) : t('ecpLaunchFail', { id: 'dev', err: r.error || r.status }), r.ok ? 'ok' : 'error');
+  if (r.ok) toast(t('appsListToastOk'), 'ok'); else toast(t('ecpLaunchToastFail'), 'err');
+  return r;
+}
+function renderManagerHub() {
+  const info = $('app-update-info'); if (!info) return;
+  const au = state.appUpdate;
+  let appMsg = t('wizardAppChecking');
+  if (au) {
+    if (au.state === 'current') appMsg = t('mgrHubAppCurrent', { installed: au.installedVersion, embedded: au.embeddedVersion });
+    else if (au.state === 'missing') appMsg = t('mgrHubAppMissing', { embedded: au.embeddedVersion });
+    else if (au.state === 'outdated') appMsg = t('mgrHubAppOutdated', { installed: au.installedVersion, embedded: au.embeddedVersion });
+    else if (au.state === 'mismatch') appMsg = t('mgrHubAppMismatch', { installed: au.installedVersion, embedded: au.embeddedVersion });
+    else if (au.state === 'error') appMsg = t('appsListFail', { err: au.error || '?' });
+  }
+  info.textContent = appMsg;
+  const tileApp = $('app-update-tile');
+  if (tileApp) tileApp.className = 'hub-tile ' + (au ? (au.needsUpdate ? 'alert' : 'good') : '');
+  const btnApp = $('btn-app-update');
+  if (btnApp) btnApp.textContent = t(au?.needsUpdate ? (au.state === 'missing' ? 'wizardAppInstallBtn' : 'mgrHubAppUpdateBtn') : 'mgrHubAppReinstallBtn');
+
+  const st = state.studioUpdate;
+  const infoS = $('studio-update-info');
+  if (infoS) {
+    let msg = t('mgrHubStudioCurrent', { version: APP_VERSION });
+    if (st && st.ok) msg += ' · ' + (st.available ? t('mgrHubStudioAvailable', { version: st.version }) : t('mgrHubStudioUpToDate', { version: st.version }));
+    else if (st && !st.ok) msg += ' · ' + t('mgrHubStudioOffline');
+    infoS.textContent = msg;
+  }
+  const dl = $('btn-studio-download');
+  if (dl) dl.classList.toggle('hidden', !(st && st.ok && st.available));
+  const tileS = $('studio-update-tile');
+  if (tileS) tileS.className = 'hub-tile ' + (st?.ok ? (st.available ? 'alert' : 'good') : '');
+  renderStudioUpdateBanner();
+}
+function renderStudioUpdateBanner() {
+  const el = $('studio-update-banner'); if (!el) return;
+  const st = state.studioUpdate;
+  if (st && st.ok && st.available && !state.studioUpdateDismissed) {
+    el.classList.remove('hidden');
+    const txt = $('studio-update-text'); if (txt) txt.textContent = t('studioUpdateBanner', { version: st.version });
+  } else el.classList.add('hidden');
+}
+async function runStudioUpdateCheck({ silent = true } = {}) {
+  if (!transport.platform) return;
+  const res = await checkStudioUpdate(transport, { currentVersion: APP_VERSION, platform: currentReleasePlatform(), timeoutMs: 6000 });
+  state.studioUpdate = res;
+  if (res.ok) {
+    if (!silent) log(t('mgrHubStudioCurrent', { version: APP_VERSION }) + ' · ' + (res.available ? t('mgrHubStudioAvailable', { version: res.version }) : t('mgrHubStudioUpToDate', { version: res.version })), 'ok');
+    if (res.available && !silent) toast(t('studioUpdateBanner', { version: res.version }), 'ok');
+  } else if (!silent) {
+    log(t('mgrHubStudioOffline'), 'warn');
+    toast(t('mgrHubStudioOffline'), 'warn');
+  }
+  renderManagerHub();
+  renderStudioUpdateBanner();
+  return res;
+}
+async function downloadStudioUpdate() {
+  const url = state.studioUpdate?.downloadUrl || state.studioUpdate?.htmlUrl || '';
+  if (!url) { toast(t('studioUpdateNoUrl'), 'warn'); return; }
+  try {
+    const r = await transport.openExternal(url);
+    if (r && r.ok === false) throw new Error(r.error || 'open failed');
+    log(t('studioUpdateOpened', { url }), 'ok');
+    toast(t('studioUpdateOpened', { url }), 'ok');
+  } catch (e) {
+    log(t('studioUpdateOpenFail', { err: e.message || e }), 'error');
+    toast(t('studioUpdateOpenFail', { err: e.message || e }), 'err');
+  }
+}
+function startWizardPolling() {
+  stopWizardTimers();
+  state.wizardPollTimer = setInterval(() => { pollWizardStatus(); }, 3000);
+  pollWizardStatus();
+}
+async function pollWizardStatus() {
+  if (!state.onboarding.active || state.onboarding.step !== 5 || state.wizardPollBusy) return;
+  state.wizardPollBusy = true;
+  try {
+    const st = await getManagerStatus(transport, state.ip, { port: 8090, timeoutMs: 2500 });
+    if (st.ok && st.data.root) {
+      if (state.device?.summary) Object.assign(state.device.summary, { managerOnline: true, root: true, tvsh: !!st.data.tvsh, devmode: !!st.data.devmode, managerVersion: st.data.version || '' });
+      wlog(t('wizardLogRoot'), 'ok');
+      markOnboardingDone(localStorage);
+      state.onboarding.active = false;
+      stopWizardTimers();
+      hideOnboardingUi();
+      enterManagerScreen();
+      toast(t('wizardDoneToast'), 'ok');
+      return;
+    }
+    if (state.onboarding.support && !state.onboarding.support.supported && !state.onboarding.autoportRunning && !state.onboarding.autoportDone) {
+      if (state.onboarding.waitingU501 && transport.probePort) {
+        const open = await transport.probePort({ host: state.ip, port: 2223, timeoutMs: 500 });
+        if (open) { state.onboarding.waitingU501 = false; runWizardAutoport(); }
+      }
+    }
+  } catch { /* silencioso */ }
+  finally { state.wizardPollBusy = false; }
+}
+async function enterStep5() {
+  state.onboarding.step = 5;
+  const sup = evaluateSupport({ summary: state.device?.summary || {}, deviceInfo: state.device?.device?.data || null, kernelsDoc: state.kernelsDoc, targetsDoc: state.targetsDoc, u501Active: state.device?.summary?.u501Active });
+  state.support = sup; state.onboarding.support = sup;
+  wlog(t('wizardLogSupport', { kind: sup.kind, targets: sup.targetIds.join(', ') || '—', uaf: sup.uafTargetId || '—' }), sup.supported ? 'ok' : 'warn');
+  renderWizard();
+  startWizardPolling();
+  if (!sup.supported) {
+    // fluxo automatico de port: tenta u501sh; se fechado, aguarda e instrui
+    if (!state.onboarding.autoportTried && !state.onboarding.autoportRunning) runWizardAutoport();
+  }
+}
+async function runWizardAutoport() {
+  if (state.onboarding.autoportRunning) return;
+  state.onboarding.autoportRunning = true; state.onboarding.waitingU501 = false; state.onboarding.autoportTried = true;
+  wlog(t('wizardLogAutoportStart'), 'info');
+  renderWizard();
+  let client = null;
+  try {
+    try {
+      client = await U501Client.connect(transport, state.ip, 2223, { timeoutMs: 6000, connectTimeoutMs: 3000 });
+    } catch (e) {
+      state.onboarding.waitingU501 = true;
+      wlog(t('wizardLogAutoportWaiting'), 'warn');
+      toast(t('autoportNeedsU501'), 'warn');
+      return;
+    }
+    state.u501Client = client;
+    wlog(t('wizardLogAutoportConnected', { banner: client.banner }), 'ok');
+    const col = await collectViaU501(client, {
+      getLibs: false, includeKallsyms: true,
+      onProgress: (p) => { if (p.step && p.done) wlog('  ' + p.step, 'dim'); },
+    });
+    state.collection = col;
+    state.collectionEval = evaluateCollection({ collection: col, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, extraSymbols: state.extraSymbols });
+    let analysis = null;
+    const rank = (n) => /firmware/i.test(n) ? 0 : /boot/i.test(n) ? 1 : /kernel/i.test(n) ? 2 : /rescue/i.test(n) ? 3 : 4;
+    const candidates = (col.mtd || []).slice().sort((a, b) => rank(a.name) - rank(b.name) || b.size - a.size);
+    for (const part of candidates) {
+      if (!part.size || part.size <= 0) continue;
+      if (part.size > 64 * 1024 * 1024) { wlog(t('wizardLogAutoportMtdSkipped', { name: part.name, size: formatBytes(part.size) }), 'warn'); continue; }
+      wlog(t('wizardLogAutoportMtd', { name: part.name, size: formatBytes(part.size) }), 'info');
+      const dump = await dumpMtdReadonly(client, { device: part.device, size: part.size, chunkSize: 1024 * 1024, maxBytes: 64 * 1024 * 1024 });
+      if (!dump.bytesRead) continue;
+      state.mtdDump = { ...dump, part };
+      const a = await analyzeKernelBytesAsync(dump.data, {
+        name: `mtd_${part.dev}_${part.name}.bin`,
+        decompressXz: transport.platform === 'electron' ? (b) => transport.xzDecompress(b) : null,
+        onLog: (m) => wlog('  ' + m, 'dim'),
+      });
+      if (!analysis || (a.kernelDetected && !analysis.kernelDetected)) analysis = a;
+      if (a.kernelDetected) break;
+    }
+    if (!analysis) wlog(t('wizardLogAutoportNoMtd'), 'warn');
+    if (analysis) { state.analysis = analysis; renderAnalysis(analysis); }
+    const res = buildKernelDraft({ collection: col, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, analysis, extraSymbols: state.extraSymbols });
+    state.draft = res.draft; state.draftResult = res; state.draftText = JSON.stringify(res.draft, null, 2) + '\n';
+    state.draftValidation = validateDraftAgainstKernels(state.draft, state.kernelsDoc);
+    renderDraft(); renderKernelValidation(); renderU501Summary(); renderMtdList();
+    const plan = planAutoport({ draft: state.draft, validation: state.draftValidation, evaluation: state.collectionEval, collection: col, analysis, portOpen: true });
+    const ts = new Date().toISOString();
+    const report = buildPortReportJson({ plan, draft: state.draft, evaluation: state.collectionEval, collection: col, analysis, device: state.device?.summary, ts });
+    state.autoport = { plan, draft: state.draft, report, analysis, collection: col, ts };
+    state.onboarding.autoportPlan = plan; state.onboarding.autoportDone = true;
+    wlog(t('wizardLogAutoportDone', { msg: t(plan.messageKey) }), plan.canRetryRoot ? 'ok' : 'warn');
+    toast(t(plan.messageKey), plan.canRetryRoot ? 'ok' : 'warn');
+    try { await client.quit(); } catch { /* ignore */ }
+    client = null; state.u501Client = null;
+  } catch (e) {
+    wlog(t('wizardLogAutoportFail', { err: e.message || e }), 'error');
+    if (client) { try { await client.close(); } catch { /* ignore */ } }
+    state.u501Client = null;
+  } finally {
+    state.onboarding.autoportRunning = false;
+    renderWizard();
+  }
+}
+async function retryRootSafe() {
+  const knownTargetIds = (state.kernelsDoc?.targets || []).map((x) => x.id);
+  const plan = state.autoport?.plan || state.onboarding.autoportPlan;
+  const chk = canSafelyRetryRoot({ plan, knownTargetIds });
+  if (!chk.allowed) { wlog(t(chk.reasonKey), 'warn'); toast(t(chk.reasonKey), 'warn'); return; }
+  wlog(t('autoportRetryAllowed'), 'info');
+  await launchMiragemApp('wizard');
+  pollWizardStatus();
+}
+async function exportWizardJson(name, text, toastKey) {
+  try {
+    const r = await transport.saveFile({ name, mime: 'application/json', base64: bytesToBase64(utf8Encode(text)) });
+    if (r.canceled) return;
+    wlog(t('wizardLogExport', { path: r.path || r.name || name }), 'ok');
+    toast(t('wizardLogExport', { path: r.path || r.name || name }), 'ok');
+  } catch (e) { wlog(t('wizardLogExportFail', { err: e.message || e }), 'error'); toast(t('wizardLogExportFail', { err: e.message || e }), 'err'); }
+}
+async function exportWizardDraft() {
+  if (!state.draft) { wlog(t('wizardLogNoData'), 'warn'); toast(t('wizardLogNoData'), 'warn'); return; }
+  await exportWizardJson('kernels.generated.json', state.draftText || (JSON.stringify(state.draft, null, 2) + '\n'));
+}
+async function exportWizardReport() {
+  if (!state.autoport) { wlog(t('wizardLogNoData'), 'warn'); toast(t('wizardLogNoData'), 'warn'); return; }
+  await exportWizardJson('port-report.json', JSON.stringify(state.autoport.report, null, 2) + '\n');
+}
+function gotoGithubFromWizard() {
+  stopWizardTimers();
+  markOnboardingDone(localStorage);
+  hideOnboardingUi();
+  showView('github');
+  if (state.draft && !state.report) buildReport(false);
+}
+function finishWizard() {
+  markOnboardingDone(localStorage);
+  stopWizardTimers();
+  wlog(t('wizardLogDone'), 'ok');
+  hideOnboardingUi();
+  enterManagerScreen();
+}
+async function enterManagerScreen() {
+  hideOnboardingUi();
+  showView('manager');
+  refreshManager();
+  detectManagerApp();
+  if (!state.studioUpdate) runStudioUpdateCheck({ silent: true });
+  else { renderManagerHub(); renderStudioUpdateBanner(); }
+}
+async function wizardAction(action) {
+  const ob = state.onboarding;
+  if (action === 'back') { if (ob.step > 1 && !ob.busy && !ob.appBusy && !ob.autoportRunning) { ob.step -= 1; renderWizard(); if (ob.step < 5) stopWizardTimers(); } return; }
+  if (action === 'next') {
+    if (ob.step === 1) { ob.step = 2; renderWizard(); return; }
+    if (ob.step === 2) { ob.step = 3; renderWizard(); return; }
+    if (ob.step === 4) { if (!ob.appState || ob.appState.needsUpdate) return; await enterStep5(); return; }
+    if (ob.step === 5) { finishWizard(); return; }
+    return;
+  }
+  if (action === 'connect') { await wizardConnect(); return; }
+  if (action === 'app-update') { await updateMiragemApp({ from: 'wizard' }); return; }
+  if (action === 'app-recheck') { ob.autoInstallTried = false; await checkWizardAppState({ autoInstall: false }); return; }
+  if (action === 'app-launch') { await launchMiragemApp('wizard'); return; }
+  if (action === 'check-root') { await pollWizardStatus(); return; }
+  if (action === 'auto-port') { await runWizardAutoport(); return; }
+  if (action === 'retry-root') { await retryRootSafe(); return; }
+  if (action === 'export-draft') { await exportWizardDraft(); return; }
+  if (action === 'export-report') { await exportWizardReport(); return; }
+  if (action === 'goto-github') { gotoGithubFromWizard(); return; }
+  if (action === 'finish') { finishWizard(); return; }
+}
+async function returnConnect() {
+  const ip = $('ret-ip')?.value.trim() || '';
+  const pass = $('ret-pass')?.value || '';
+  showReturnErrorKey('');
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) { showReturnErrorKey('detectInvalidIp'); return; }
+  if (!pass) { showReturnErrorKey('digestPassRequired'); toast(t('digestPassRequired'), 'err'); return; }
+  const btn = $('btn-ret-connect'); if (btn) { btn.disabled = true; btn.textContent = t('returnConnecting'); }
+  try {
+    const res = await probeDevice(transport, ip, { digestUser: 'rokudev', digestPass: pass, ports: DEFAULT_PORTS, timeoutMs: 4500, onLog: (m, lv) => log(m, lv || 'dim') });
+    const chk = canConnectStep({ ip, password: pass, online: res.ok, portalReachable: res.summary.portalReachable, portalAuthOk: res.summary.portalAuthOk });
+    if (!chk.ok) { showReturnErrorKey(chk.errorKey); toast(t(chk.errorKey), 'err'); return; }
+    saveConnection(ip, 'rokudev', pass);
+    renderDetection(res);
+    showReturnErrorKey('');
+    if ($('return-gate')) $('return-gate').classList.add('hidden');
+    await enterManagerScreen();
+  } catch (e) {
+    showReturnErrorKey('wizardConnectOffline'); toast(t('wizardConnectOffline'), 'err');
+  } finally { if (btn) { btn.disabled = false; btn.textContent = t('returnConnectBtn'); } }
+}
+
+function showInitialScreen() {
+  renderWizardSequence();
+  const done = isOnboardingDone(localStorage);
+  if (initialScreen({ done }) === 'return') showReturnGate();
+  else openWizard({ reset: false });
+}
+
+// ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 async function init() {
@@ -1397,8 +2060,14 @@ async function init() {
   setLocale(initialLocale);
   applyStaticTranslations(document);
   $('ip-input').value = state.ip;
-  $('digest-pass').value = state.digestPass;
+  $('digest-pass').value = '';
   $('digest-user').value = state.digestUser;
+  if ($('wiz-ip')) $('wiz-ip').value = state.ip;
+  if ($('wiz-pass')) $('wiz-pass').value = '';
+  if ($('ret-ip')) $('ret-ip').value = state.ip;
+  if ($('ret-pass')) $('ret-pass').value = '';
+  if ($('wizard-ver')) $('wizard-ver').textContent = 'v' + APP_VERSION;
+  if ($('return-ver')) $('return-ver').textContent = 'v' + APP_VERSION;
   $('subnet-input').value = deriveSubnet(state.ip) || '';
   $('gh-repo').value = lsGet('miragem.ghRepo', DEFAULT_GITHUB_REPO);
   $('gh-repo').addEventListener('change', () => lsSet('miragem.ghRepo', $('gh-repo').value.trim()));
@@ -1432,6 +2101,9 @@ async function init() {
   renderInstallStages();
   renderInstallStatusGrid();
   renderKeypadReady();
+  renderWizardSequence();
+  renderManagerHub();
+  showInitialScreen();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('log-drawer').classList.add('collapsed'); });
 }
 function renderKeypadReady() { /* keypad e renderizado em renderStaticLists() */ }

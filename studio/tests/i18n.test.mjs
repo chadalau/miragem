@@ -84,6 +84,7 @@ test('i18n: todas as chaves usadas em t()/tn()/data-i18n existem nos 3 idiomas',
     'www/index.html', 'www/app.js', 'www/native.js',
     'www/core/portal.js', 'www/core/discovery.js', 'www/core/manager.js', 'www/core/kernels.js', 'www/core/binary.js',
     'www/core/u501.js', 'www/core/github.js', 'www/core/http.js', 'www/core/ecp.js', 'www/core/digest.js', 'www/core/bytes.js', 'www/core/guides.js',
+    'www/core/updates.js', 'www/core/onboarding.js', 'www/core/autoport.js',
     'electron/node-io.mjs', 'electron/main.mjs',
   ];
   const used = new Set();
@@ -195,11 +196,16 @@ test('i18n: app.js ao vivo (linkedom) alterna idioma pelo seletor, persiste e at
     for (let i = 0; i < 80 && !document.querySelectorAll('#lang-select option').length; i++) await new Promise((r) => setTimeout(r, 25));
     const sel = document.getElementById('lang-select');
     assert.equal(sel.querySelectorAll('option').length, 3);
+    for (let i = 0; i < 80 && document.getElementById('onboarding-overlay').classList.contains('hidden'); i++) await new Promise((r) => setTimeout(r, 25));
     assert.equal(sel.value, 'pt-BR');
     const pick = (v) => { for (const o of sel.querySelectorAll('option')) { if (o.value === v) o.setAttribute('selected', ''); else o.removeAttribute('selected'); } };
-    // estado inicial em pt-BR
+    // estado inicial em pt-BR (primeiro uso: wizard visivel)
     assert.equal(document.querySelector('[data-view="github"] b').textContent, 'Enviar pro GitHub');
     assert.equal(document.getElementById('view-title').textContent, 'Conectar');
+    assert.equal(document.getElementById('onboarding-overlay').classList.contains('hidden'), false);
+    assert.equal(document.querySelector('#onboarding-overlay .wizard-step[data-wstep="1"] h1').textContent, 'Bem-vindo ao Miragem Studio');
+    assert.equal(document.querySelectorAll('#wizard-lang-select option').length, 3);
+    assert.ok(document.querySelector('#wizard-actions [data-wact="next"]'));
     // campo de senha vazio por padrao; conectar sem senha exige preenchimento
     assert.equal(document.getElementById('digest-pass').value, '');
     document.getElementById('ip-input').value = '127.0.0.1';
@@ -222,6 +228,8 @@ test('i18n: app.js ao vivo (linkedom) alterna idioma pelo seletor, persiste e at
     assert.match(document.querySelector('[data-i18n="sideWarn"]').textContent, /Research on your own TV/);
     assert.equal(document.getElementById('btn-file-pick').textContent, 'Choose file...');
     assert.equal(document.getElementById('btn-gh-send').textContent, 'Send via API');
+    assert.equal(document.querySelector('#onboarding-overlay .wizard-step[data-wstep="1"] h1').textContent, 'Welcome to Miragem Studio');
+    assert.equal(document.querySelector('#onboarding-overlay .wizard-action, #wizard-actions [data-wact="next"]').textContent, 'Continue');
     assert.equal(document.getElementById('apps-list').textContent.trim(), 'Click "List apps".');
     // troca para espanhol
     pick('es');
@@ -231,6 +239,7 @@ test('i18n: app.js ao vivo (linkedom) alterna idioma pelo seletor, persiste e at
     assert.equal(document.getElementById('btn-detect').textContent, 'Detectar TV');
     assert.equal(document.querySelector('#ginga-steps li b').textContent, 'Confirma que la TV tiene Ginga (DTV Play)');
     assert.equal(document.getElementById('btn-gh-send').textContent, 'Enviar vía API');
+    assert.equal(document.querySelector('#onboarding-overlay .wizard-step[data-wstep="1"] h1').textContent, 'Bienvenido a Miragem Studio');
     // troca de volta para pt-BR
     pick('pt-BR');
     sel.dispatchEvent(new window.Event('change'));

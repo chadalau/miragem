@@ -1,4 +1,4 @@
-# Miragem Studio 1.0.1
+# Miragem Studio 1.0.2
 
 App portátil (PC **Electron** + celular **Android/Capacitor**) com o **mesmo codebase** para instalar, gerenciar e portar o Miragem em TVs Roku — e enviar o resultado pro GitHub com segurança.
 
@@ -10,6 +10,10 @@ App portátil (PC **Electron** + celular **Android/Capacitor**) com o **mesmo co
 - **Instalar Miragem**:
   - **ParseJSON UAF / dev sideload** (TVs sem Ginga ou com dev mode): `POST /plugin_install` multipart (`mysubmit=Install` + `archive=@miragem-roku.zip`) com Digest MD5 em JS puro, parse da resposta (`Application Received`, `Invalid action`, `Compilation Failed`, `Check for Update`), verificação `/query/apps` (`id=dev`) e `POST /launch/dev`, acompanhando o manager até `root=true`. O ZIP padrão vai embutido (`www/resources/miragem-roku.zip`, md5 `00b380036951806a7f562541c56752c1`, app `Miragem 1.2.0`); dá para escolher outro ZIP ou baixar/atualizar do GitHub. Há botão **dry-run** que testa o Digest sem enviar o ZIP.
   - **Ginga / DTV Play** (fluxo existente preservado): guia com passos, cópia dos passos, e no app de PC: verificar repo local, iniciar `tools/start_servers.sh` e abrir `app/installer.html`. No celular fica o guia + botão de abrir a issue/URLs.
+- **Assistente de primeira vez (6 passos)**: boas-vindas → ativar dev mode na TV (sequência do controle e senha definida pelo usuário, sem senha padrão) → conectar (IP + scan LAN + senha obrigatória) → instalar/atualizar app Miragem no slot dev (versão instalada vs embutida `1.2.0`, Digest, `/query/apps`, `/launch/dev`) → verificar suporte → concluir e entrar no **Manager**. No retorno (não é primeira vez) abre uma tela simples pedindo IP + senha (campo vazio/obrigatório) → conecta direto no Manager. Botão **Refazer passo a passo / Assistente** no Manager (com confirmação) reabre o wizard do início.
+- **Suporte e port automático**: comparando OS/build/modelo com `kernels.json`/`brightscript_targets.json`, mostra “TV compatível · root direto suportado” com a instrução de abrir o app Miragem e aplicar o root (ParseJSON UAF), ou — quando o kernel ainda não está validado — explica que **o Miragem funciona nesta TV** (uid 501), coleta automaticamente via `u501sh` 2223 + dump MTD somente leitura, analisa kernel/ELF/uImage/gzip e prepara `kernels.generated.json` + `port-report.json`. **Nunca executa GhostLock com offsets errados**; só relança o app/retry quando o alvo é conhecido/validado em `kernels.json`; caso contrário mostra “port preparado; falta validar/gerar payload” e oferece exportar/enviar ao GitHub.
+- **Atualizações**: o Manager (e o wizard) detecta app Miragem ausente/desatualizado no slot dev e oferece **Atualizar app Miragem** via portal Digest (com verificação de versão e lançamento opcional); o Studio consulta `releases/latest` do GitHub (silencioso offline/rate-limit) e mostra banner/aviso de nova versão com **Baixar atualização** (abre o asset adequado para Windows/Android/macOS/Linux via `openExternal`).
+- **Tema e marca oficiais**: UI clara/aconchegante do Miragem (creme, rosa-lilás, azul acinzentado; `#372a40`, `#4b3a55`, `#2f7d5b`, `#a3505f`, `#8a6a2f`) em vez de roxo; wordmark oficial `miragem` em minúsculas (script) no header/sidebar/wizard, favicon/ícones/splash derivados de `assets/logo.png` (sem recorte que corte a palavra e sem “M” gerado).
 - **Manager**: cards de root/superroot/grsec, abrir UI `http://TV:8090/`, sysinfo/diagnóstico, teclado ECP (`/keypress/<Key>`), launch de app e lista de apps (`/query/apps`).
 - **Kernel/Offsets**:
   - Coleta via **u501sh TCP 2223** (`PING/ID/STAT/GET/HEAD/READCHUNK/EXEC/PUT/QUIT`): `/proc/kallsyms` (endereços completos/zero), `/proc/version`, `/etc/build-info`, `/etc/BUILD_PLID`, `/proc/cmdline`, `/proc/mtd`, `/proc/self/maps`, libs opcionais. `EXEC` tem allowlist somente-leitura e `PUT` só aceita `/tmp/` (nunca MTD/NVRAM/sistema).
@@ -27,14 +31,15 @@ studio/
   www/                     frontend + núcleo compartilhado (roda em Electron e WebView Android)
     index.html, styles.css, app.js, native.js
     core/                  ES modules puros (sem APIs Node/DOM): bytes/MD5/CRC32, digest, multipart, http, ecp,
-                           portal, discovery, manager, u501, kernels, binary, github, guides, i18n
+                           portal, discovery, manager, u501, kernels, binary, github, guides, i18n,
+                           updates (releases/update app/suporte), onboarding (wizard), autoport (plano/retry seguro)
     core/locales/          pt-BR.js, en.js, es.js
     resources/             miragem-roku.zip (embutido), kernels.json, brightscript_targets.json
     vendor/fflate.js       vendor ESM do fflate (importmap)
   electron/                PC: main.mjs, preload.cjs, node-io.mjs (HTTP(S), TCP, scan, arquivos, xz/PC tools)
   android/                 projeto Capacitor Android + plugin Java MiragemNativePlugin
-  scripts/                 prepare-web.mjs, test-tv.mjs, make-icons.py
-  tests/                   node --test (43 testes)
+  scripts/                 prepare-web.mjs, run-tests.mjs (runner cross-platform), test-tv.mjs, make-icons.py
+  tests/                   node scripts/run-tests.mjs (tests/*.test.mjs; 50 testes; test-tv e' manual)
   capacitor.config.json, package.json
 ```
 
@@ -46,7 +51,7 @@ O `native.js` escolhe o transporte: **Electron** (`window.MiragemNative` via IPC
 cd studio
 npm ci
 node scripts/prepare-web.mjs     # sincroniza www/resources, assets e vendor/fflate.js
-npm test                         # node --test (43 testes; no Windows também)
+npm test                         # node scripts/run-tests.mjs (tests/*.test.mjs; 50 testes; nunca roda test-tv)
 npm start                        # Electron em dev (PC)
 ```
 
@@ -57,15 +62,16 @@ npm start                        # Electron em dev (PC)
 ```sh
 # Windows (na máquina de build):
 npm run build:win                # electron-builder --win dir -> dist/win-unpacked
-npm run dist:win                 # instalador NSIS + portable -> dist/
+npm run dist:win                 # instalador NSIS -> dist/Miragem-Studio-1.0.2-win-x64.exe
+# portátil: Compress-Archive de dist/win-unpacked -> Miragem-Studio-1.0.2-win-x64-portable.zip
 # Linux:
 npm run build:pc                 # electron-builder --linux dir
-npm run dist:linux               # AppImage + dir
+npm run dist:linux               # AppImage + dir (workflow usa --linux AppImage dir)
 npm run dist:deb
-# macOS (em macOS): npm run dist:mac
+# macOS (em macOS/CI): npm run dist:mac  (unsigned: identity null, hardenedRuntime/gatekeeperAssess/notarize false)
 ```
 
-Os workflows `.github/workflows/studio-desktop.yml` (Linux/Windows/macOS) e `.github/workflows/studio-android.yml` (APK debug com Node 22 + Java 21 + Android SDK) cobrem CI.
+Os workflows `.github/workflows/studio-desktop.yml` (Linux AppImage+dir, Windows NSIS+ZIP portátil, macOS dmg+zip **unsigned**; `npm test` via `scripts/run-tests.mjs`, sem `test-tv`) e `.github/workflows/studio-android.yml` (APK debug com Node 22 + Java 21 + Android SDK) cobrem CI.
 
 ### Android (sem build local)
 
@@ -79,7 +85,13 @@ npx cap sync android
 
 ### Recurso embutido e clone limpo
 
-`apps/miragem-roku/dist/miragem-roku.zip` é ignorado pelo `.gitignore` raiz (`*.zip`), então **`studio/www/resources/miragem-roku.zip` (≈2.4 MB / 2.514.963 bytes na 1.0.1, md5 `00b380036951806a7f562541c56752c1`) precisa ser versionado** — o `.gitignore` raiz tem a exceção `!studio/www/resources/miragem-roku.zip`. Em clone limpo, `prepare-web.mjs` mantém essa cópia versionada se a origem em `apps/` não existir; quando a origem existe, atualiza a cópia. O mesmo vale para `kernels.json`, `brightscript_targets.json`, assets e `vendor/fflate.js` (todos versionados em `www/`). Nunca versione `node_modules`, `dist`, caches Gradle/Android ou `.gradle`/`build`.
+`apps/miragem-roku/dist/miragem-roku.zip` é ignorado pelo `.gitignore` raiz (`*.zip`), então **`studio/www/resources/miragem-roku.zip` (≈2.4 MB / 2.514.963 bytes, app Miragem 1.2.0, md5 `00b380036951806a7f562541c56752c1`) precisa ser versionado** — o `.gitignore` raiz tem a exceção `!studio/www/resources/miragem-roku.zip`. Em clone limpo, `prepare-web.mjs` mantém essa cópia versionada se a origem em `apps/` não existir; quando a origem existe, atualiza a cópia. O mesmo vale para `kernels.json`, `brightscript_targets.json`, assets e `vendor/fflate.js` (todos versionados em `www/`). Nunca versione `node_modules`, `dist`, caches Gradle/Android ou `.gradle`/`build`.
+
+### Release 1.0.2 (build Windows validado)
+- `E:\MiragemStudio\studio\dist\Miragem-Studio-1.0.2-win-x64.exe` — 124.646.812 B, SHA256 `bf96f61ed46612a7d08bba13d0097eec1377d4310a884b63d64c17ea47adc072`
+- `E:\MiragemStudio\dist-export\Miragem-Studio-1.0.2-win-x64-portable.zip` — 161.883.047 B, SHA256 `26ac707bae99b06709a570782235555e7ea99b4471cb0599e1514b1512674b10`
+- Cópias no Linux: `/home/teogabriel/roku-2/release-v1.0.2/` (mesmos nomes/SHA256).
+- `app.asar` confere: versão 1.0.2, `miragem-roku.zip` md5 `00b380...`, logos oficiais, tema claro, wizard, i18n e sem senha hardcoded.
 
 ## Teste read-only na TV
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Gera icones do Miragem Studio (build/icon.png, icon.ico, icon.icns) a partir de assets/logo.png."""
+"""Gera icones do Miragem Studio (PC + Android) a partir do logo oficial assets/logo.png.
+Preserva o wordmark "miragem" em minusculas (sem recorte quadrado que corte a palavra e sem letra M gerada)."""
 import os
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -9,69 +10,79 @@ REPO = os.path.dirname(STUDIO)
 OUT = os.path.join(STUDIO, "build")
 os.makedirs(OUT, exist_ok=True)
 
+OFFICIAL = os.path.join(REPO, "assets", "logo.png")
+src = Image.open(OFFICIAL).convert("RGBA")
 S = 512
-# fundo: gradiente roxo escuro -> preto com brilho
-bg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-px = bg.load()
-for y in range(S):
-    for x in range(S):
-        t = (x + y) / (2 * S)
-        r = int(22 + 42 * (1 - t) + 26 * (1 - abs(x / S - 0.5) * 2))
-        g = int(13 + 16 * (1 - t))
-        b = int(34 + 74 * (1 - t) + 20 * (1 - abs(y / S - 0.4) * 2))
-        px[x, y] = (min(r, 110), min(g, 60), min(b, 180), 255)
-
-# mascara arredondada
-mask = Image.new("L", (S, S), 0)
-md = ImageDraw.Draw(mask)
-md.rounded_rectangle([8, 8, S - 8, S - 8], radius=112, fill=255)
-bg.putalpha(mask)
-
-# brilho radial
-glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-gd = ImageDraw.Draw(glow)
-gd.ellipse([-120, -180, 420, 320], fill=(168, 85, 247, 90))
-glow = glow.filter(ImageFilter.GaussianBlur(70))
-glow.putalpha(Image.composite(glow.getchannel("A"), Image.new("L", (S, S), 0), mask))
-bg = Image.alpha_composite(bg, glow)
-
-# logo
-logo_path = os.path.join(REPO, "apps", "miragem-roku", "images", "logo.png")
-if not os.path.exists(logo_path):
-    logo_path = os.path.join(REPO, "assets", "logo.png")
-logo = Image.open(logo_path).convert("RGBA")
-# recorta para quadrado (logo wide tem texto; usa o centro/esquerda com simbolo)
-w, h = logo.size
-if w > h:
-    # simbolo do logo fica na parte esquerda; usa zoom no terço esquerdo
-    side = h
-    logo = logo.crop((0, 0, min(w, side), h))
-logo.thumbnail((430, 430), Image.LANCZOS)
-# clareia para contraste
-r, g, b, a = logo.split()
-r = r.point(lambda v: min(255, int(v * 1.25 + 30)))
-g = g.point(lambda v: min(255, int(v * 1.15 + 22)))
-b = b.point(lambda v: min(255, int(v * 1.05 + 26)))
-logo = Image.merge("RGBA", (r, g, b, a))
-lx = (S - logo.width) // 2
-ly = (S - logo.height) // 2
-bg.alpha_composite(logo, (lx, ly))
-
-# moldura sutil
-frame = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-fd = ImageDraw.Draw(frame)
-fd.rounded_rectangle([10, 10, S - 11, S - 11], radius=110, outline=(168, 85, 247, 150), width=3)
-bg = Image.alpha_composite(bg, frame)
-
-bg.save(os.path.join(OUT, "icon.png"))
-print("icon.png", bg.size)
+icon = src.resize((S, S), Image.LANCZOS)
+icon.save(os.path.join(OUT, "icon.png"))
+print("icon.png", icon.size, "from", OFFICIAL)
 sizes = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]
-bg.save(os.path.join(OUT, "icon.ico"), format="ICO", sizes=sizes)
+icon.save(os.path.join(OUT, "icon.ico"), format="ICO", sizes=sizes)
 print("icon.ico ok")
 try:
-    bg.save(os.path.join(OUT, "icon.icns"), format="ICNS")
+    icon.save(os.path.join(OUT, "icon.icns"), format="ICNS")
     print("icon.icns ok")
 except Exception as e:
-    print("icns nao suportado pelo Pillow:", e)
-    # fallback: copia png (electron-builder no mac aceita icon.png se configurado)
-    bg.save(os.path.join(OUT, "icon-mac.png"))
+    print("icns falhou:", e)
+
+# ---- Android mipmaps + splash (se o projeto Android existir) ----
+RES = os.path.join(STUDIO, "android", "app", "src", "main", "res")
+if os.path.isdir(RES):
+    densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+    for d, size in densities.items():
+        mdir = os.path.join(RES, "mipmap-" + d)
+        if not os.path.isdir(mdir):
+            continue
+        sq = src.resize((size, size), Image.LANCZOS)
+        sq.save(os.path.join(mdir, "ic_launcher.png"))
+        # round: mascara circular, mantendo o wordmark no centro
+        round_im = sq.copy()
+        m = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(m).ellipse([2, 2, size - 3, size - 3], fill=255)
+        round_im.putalpha(m)
+        round_im.save(os.path.join(mdir, "ic_launcher_round.png"))
+        # adaptive foreground: logo proporcional centralizado em canvas transparente (108dp base)
+        fg_size = int(round(size * 108 / 48)) if d == "mdpi" else size * 108 // 48
+        fg = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
+        inner = int(fg_size * 0.64)
+        logo_in = src.resize((inner, inner), Image.LANCZOS)
+        fg.alpha_composite(logo_in, ((fg_size - inner) // 2, (fg_size - inner) // 2))
+        fg.save(os.path.join(mdir, "ic_launcher_foreground.png"))
+    # cor de fundo adaptativa pastel do Miragem
+    val_dir = os.path.join(RES, "values")
+    if os.path.isdir(val_dir):
+        bg_xml = os.path.join(val_dir, "ic_launcher_background.xml")
+        with open(bg_xml, "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#E7D2D8</color>\n</resources>\n')
+    # splash: gradiente pastel + logo oficial proporcional centralizado
+    def make_splash(path):
+        try:
+            old = Image.open(path)
+            w, h = old.size
+        except Exception:
+            w, h = 1080, 1920
+        base = Image.new("RGBA", (w, h), (231, 210, 216, 255))
+        px = base.load()
+        for y in range(h):
+            for x in range(w):
+                tt = (x / max(1, w - 1) + y / max(1, h - 1)) / 2
+                r = int(240 + (199 - 240) * tt)
+                g = int(215 + (198 - 215) * tt)
+                b = int(209 + (224 - 209) * tt)
+                px[x, y] = (r, g, b, 255)
+        box = int(min(w, h) * 0.42)
+        logo = src.resize((box, box), Image.LANCZOS)
+        # sombra suave
+        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shadow)
+        lx, ly = (w - box) // 2, (h - box) // 2
+        sd.rounded_rectangle([lx + 8, ly + 16, lx + box + 8, ly + box + 16], radius=max(8, box // 7), fill=(60, 40, 70, 60))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(max(4, box // 18)))
+        base = Image.alpha_composite(base, shadow)
+        base.alpha_composite(logo, (lx, ly))
+        base.convert("RGB").save(path)
+    for root, _, files in os.walk(RES):
+        for fn in files:
+            if fn == "splash.png":
+                make_splash(os.path.join(root, fn))
+    print("android mipmaps/splash atualizados a partir do logo oficial")

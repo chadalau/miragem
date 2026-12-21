@@ -1,6 +1,6 @@
 {
   "name": "miragem-studio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Miragem Studio - app portatil (PC Electron + Android Capacitor) com o mesmo codebase para instalar, gerenciar e portar o Miragem em TVs Roku",
   "author": "Miragem",
@@ -10,12 +10,12 @@
   "scripts": {
     "start": "electron .",
     "prepare:web": "node scripts/prepare-web.mjs",
-    "test": "node --test",
+    "test": "node scripts/run-tests.mjs",
     "test:tv": "node scripts/test-tv.mjs",
     "build:pc": "electron-builder --linux dir",
     "dist:linux": "electron-builder --linux AppImage dir",
     "dist:deb": "electron-builder --linux deb",
-    "dist:win": "electron-builder --win nsis portable",
+    "dist:win": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac dmg zip",
     "sync:android": "cap sync android",
     "build:win": "electron-builder --win dir",
@@ -59,8 +59,7 @@
     },
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ],
       "icon": "build/icon.ico"
     },
@@ -70,7 +69,12 @@
         "zip"
       ],
       "category": "public.app-category.utilities",
-      "icon": "build/icon.icns"
-    }
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false
+    },
+    "forceCodeSigning": false
   }
 }

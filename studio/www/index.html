@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0d0a14">
+  <meta name="theme-color" content="#e7d2d8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
   <title>Miragem Studio</title>
   <link rel="icon" href="assets/logo.png">
@@ -20,11 +20,8 @@
 <div id="app">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-logo"><img src="assets/logo.png" alt="Miragem"></div>
-      <div class="brand-text">
-        <span class="brand-name">Miragem</span>
-        <span class="brand-sub">STUDIO</span>
-      </div>
+      <img class="brand-wordmark" src="assets/logo-roku.png" alt="miragem">
+      <span class="brand-studio">STUDIO</span>
     </div>
 
     <nav class="nav" id="nav">
@@ -58,6 +55,13 @@
         <button class="btn ghost sm" id="btn-log-toggle"><span data-i18n="consoleGlobal">Console global</span> <span class="badge" id="log-badge">0</span></button>
       </div>
     </header>
+
+    <div id="studio-update-banner" class="update-banner hidden">
+      <span class="dot"></span>
+      <span class="grow" id="studio-update-text"></span>
+      <button class="btn primary sm" id="btn-studio-update-download" data-i18n="studioUpdateDownloadBtn">Baixar atualização</button>
+      <button class="btn ghost sm" id="btn-studio-update-dismiss" data-i18n="studioUpdateDismiss">Fechar aviso</button>
+    </div>
 
     <div class="views">
 
@@ -211,6 +215,34 @@
 
       <!-- ======================= MANAGER ======================= -->
       <section class="view" id="view-manager">
+        <div class="card" id="manager-hub-card">
+          <div class="card-head"><h2 data-i18n="mgrHubTitle">Central do Miragem Studio</h2><span class="tag" id="manager-hub-tag" data-i18n="mgrHubTag">assistente · atualizações · versão</span></div>
+          <div class="hub-grid">
+            <div class="hub-tile">
+              <h3 data-i18n="mgrHubRedoTitle">Assistente passo a passo</h3>
+              <p data-i18n="mgrHubRedoDesc">Reabre o guia do início para reconfigurar TV, instalar/atualizar o app e verificar o suporte.</p>
+              <div class="btn-row"><button class="btn ghost sm" id="btn-redo-wizard" data-i18n="mgrHubRedoBtn">Refazer passo a passo / Assistente</button></div>
+            </div>
+            <div class="hub-tile" id="app-update-tile">
+              <h3 data-i18n="mgrHubAppTitle">App Miragem na TV</h3>
+              <div id="app-update-info" class="hint"></div>
+              <div class="btn-row">
+                <button class="btn primary sm" id="btn-app-update" data-i18n="mgrHubAppUpdateBtn">Atualizar app Miragem</button>
+                <button class="btn ghost sm" id="btn-app-launch2" data-i18n="mgrHubAppLaunchBtn">Lançar app na TV</button>
+                <button class="btn ghost sm" id="btn-app-check" data-i18n="mgrHubAppCheckBtn">Verificar app na TV</button>
+              </div>
+            </div>
+            <div class="hub-tile" id="studio-update-tile">
+              <h3 data-i18n="mgrHubStudioTitle">Atualizações do Miragem Studio</h3>
+              <div id="studio-update-info" class="hint"></div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-studio-check" data-i18n="mgrHubStudioCheckBtn">Verificar atualização do Studio</button>
+                <button class="btn primary sm hidden" id="btn-studio-download" data-i18n="mgrHubStudioDownloadBtn">Baixar atualização</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="grid two">
           <div class="card">
             <div class="card-head"><h2 data-i18n="mgrCardTitle">Manager 8090</h2><span class="tag" id="manager-tag" data-i18n="mgrTagOffline">offline</span></div>
@@ -402,6 +434,113 @@
 
     </div>
   </main>
+</div>
+
+<div id="onboarding-overlay" class="onboarding-overlay hidden" role="dialog" aria-modal="true">
+  <div class="wizard-shell">
+    <div class="wizard-top">
+      <div class="wizard-brand">
+        <img src="assets/logo-roku.png" alt="miragem">
+        <span class="brand-studio">STUDIO</span>
+        <span class="wizard-ver" id="wizard-ver"></span>
+      </div>
+      <label class="wizard-lang"><span data-i18n="languageLabel">Idioma</span><select id="wizard-lang-select" data-i18n-aria="languageLabel"></select></label>
+    </div>
+    <div class="wizard-progress">
+      <div class="wizard-progress-bar"><div class="wizard-progress-fill" id="wizard-progress-fill"></div></div>
+      <div class="wizard-steps" id="wizard-step-dots"></div>
+    </div>
+    <div class="wizard-body">
+      <section class="wizard-step active" data-wstep="1">
+        <div class="wizard-hero">
+          <img src="assets/logo-roku.png" alt="miragem">
+          <div class="wizard-hero-text">
+            <h1 data-i18n="wizardWelcomeTitle">Bem-vindo ao Miragem Studio</h1>
+            <p data-i18n="wizardWelcomeText">O Studio prepara sua TV Roku em poucos passos.</p>
+            <ul class="wizard-list">
+              <li data-i18n="wizardWelcomeBullet1"></li>
+              <li data-i18n="wizardWelcomeBullet2"></li>
+              <li data-i18n="wizardWelcomeBullet3"></li>
+            </ul>
+            <div class="hint" data-i18n="wizardWelcomeNote"></div>
+          </div>
+        </div>
+      </section>
+      <section class="wizard-step" data-wstep="2">
+        <h1 data-i18n="wizardDevTitle">Ative o modo desenvolvedor na TV</h1>
+        <p data-i18n="wizardDevIntro"></p>
+        <div class="wizard-sequence" id="wiz-dev-sequence"></div>
+        <ol class="wizard-list">
+          <li data-i18n="wizardDevStep1"></li>
+          <li data-i18n="wizardDevStep2"></li>
+          <li data-i18n="wizardDevStep3"></li>
+          <li data-i18n="wizardDevStep4"></li>
+        </ol>
+        <div class="wizard-callout" data-i18n="wizardDevNote"></div>
+      </section>
+      <section class="wizard-step" data-wstep="3">
+        <h1 data-i18n="wizardConnectTitle">Conecte à sua TV</h1>
+        <p data-i18n="wizardConnectDesc"></p>
+        <div class="wizard-grid">
+          <label><span data-i18n="ipLabel">IP da TV</span><input id="wiz-ip" type="text" inputmode="decimal" placeholder="192.168.18.76" autocomplete="off" spellcheck="false" data-i18n-ph="ipPlaceholder"></label>
+          <label><span data-i18n="digestPassLabel">Senha do portal dev (Digest)</span><input id="wiz-pass" type="password" placeholder="••••••••" autocomplete="off" data-i18n-ph="digestPassPlaceholder"></label>
+          <label class="full"><span data-i18n="subnetLabel">Sub-rede /24</span>
+            <div class="field-actions">
+              <input id="wiz-subnet" type="text" placeholder="192.168.18" autocomplete="off" spellcheck="false" data-i18n-ph="subnetPlaceholder">
+              <button class="btn ghost" id="btn-wiz-scan" type="button" data-i18n="wizardScanLanBtn">Escanear LAN</button>
+            </div>
+          </label>
+        </div>
+        <div id="wiz-scan-results" class="scan-results"></div>
+        <div id="wiz-connect-status" class="wizard-callout hidden"></div>
+        <div class="hint" data-i18n="wizardConnectPassHint"></div>
+      </section>
+      <section class="wizard-step" data-wstep="4">
+        <h1 data-i18n="wizardInstallTitle">Instale ou atualize o app Miragem</h1>
+        <p data-i18n="wizardInstallDesc"></p>
+        <div id="wiz-app-status" class="wizard-status-card"><div data-i18n="wizardAppChecking">Verificando o app Miragem na TV...</div></div>
+      </section>
+      <section class="wizard-step" data-wstep="5">
+        <h1 data-i18n="wizardSupportTitle">Verificando suporte da TV</h1>
+        <p data-i18n="wizardSupportEvaluating">Avaliando modelo, OS e build contra a lista de kernels...</p>
+        <div id="wiz-support" class="wizard-support-card"></div>
+      </section>
+      <section class="wizard-step" data-wstep="6">
+        <h1 data-i18n="wizardFinishTitle">Tudo pronto</h1>
+        <p data-i18n="wizardStepFinishSub">Tudo pronto para abrir o Manager</p>
+        <div id="wiz-summary" class="wizard-status-card"></div>
+      </section>
+    </div>
+    <div class="wizard-actions" id="wizard-actions"></div>
+    <div class="log-title"><span data-i18n="wizardLogTitle">Progresso do assistente</span></div>
+    <pre class="log-box wizard-log" id="wizard-log" data-i18n="ready">Pronto.</pre>
+  </div>
+</div>
+
+<div id="return-gate" class="onboarding-overlay hidden" role="dialog" aria-modal="true">
+  <div class="wizard-shell return-shell">
+    <div class="wizard-top">
+      <div class="wizard-brand">
+        <img src="assets/logo-roku.png" alt="miragem">
+        <span class="brand-studio">STUDIO</span>
+        <span class="wizard-ver" id="return-ver"></span>
+      </div>
+      <label class="wizard-lang"><span data-i18n="languageLabel">Idioma</span><select id="return-lang-select" data-i18n-aria="languageLabel"></select></label>
+    </div>
+    <div class="return-body">
+      <img src="assets/logo-roku.png" alt="miragem">
+      <h1 data-i18n="returnTitle">Bem-vindo de volta</h1>
+      <p data-i18n="returnSub"></p>
+      <label><span data-i18n="ipLabel">IP da TV</span><input id="ret-ip" type="text" inputmode="decimal" placeholder="192.168.18.76" autocomplete="off" spellcheck="false" data-i18n-ph="ipPlaceholder"></label>
+      <label><span data-i18n="digestPassLabel">Senha do portal dev (Digest)</span><input id="ret-pass" type="password" placeholder="••••••••" autocomplete="off" data-i18n-ph="digestPassPlaceholder"></label>
+      <div id="return-error" class="form-error hidden"></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-ret-connect" data-i18n="returnConnectBtn">Conectar e abrir o Manager</button>
+        <button class="btn ghost" id="btn-ret-redo" data-i18n="returnRedoBtn">Refazer o passo a passo</button>
+      </div>
+      <div class="hint" data-i18n="returnNote"></div>
+    </div>
+  </div>
 </div>
 
 <div id="log-drawer" class="log-drawer collapsed">

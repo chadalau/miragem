@@ -4,16 +4,16 @@ O site é servido **pelo próprio repositório** no Vercel: qualquer merge na
 `main` roda `node tools/build.mjs` e publica. Não há backend próprio — só
 funções serverless em `api/` para o catálogo de kernels e os payloads.
 
-Atualizado na **v1.0.1** para refletir os dois métodos de entrada (Ginga
+Atualizado na **v1.0.2** para refletir os dois métodos de entrada (Ginga
 preservado + ParseJSON UAF sem Ginga), o **Miragem Studio** (PC Electron +
 Android Capacitor), o autoport de kernel via uid 501 e os downloads da release
-`v1.0.1`.
+`v1.0.2`.
 
 ## 1. Rotas publicadas
 
 | Rota | Arquivo | O que é |
 |---|---|---|
-| `/` | `site/landing.html` → `dist/index.html` | landing PT/EN/ES (o que é, dois métodos, Studio, autoport, compatibilidade, downloads v1.0.1, aviso) |
+| `/` | `site/landing.html` → `dist/index.html` | landing PT/EN/ES (o que é, dois métodos, Studio, autoport, compatibilidade, downloads v1.0.2, aviso) |
 | `/installer` | `app/installer.html` → `dist/installer.html` | instalador do fluxo **Ginga** com o estágio V8 embutido (servido por **HTTPS**) |
 | `/manager` | `app/manager.html` → `dist/manager.html` | gerenciador (fala com `127.0.0.1:8090` na TV) |
 | `/gerador` | `site/index.html` → `dist/gerador.html` | gerador do pacote USB do fluxo **Ginga** (offline, um arquivo) |
@@ -44,7 +44,7 @@ node tools/build_site.mjs           # regenera site/index.html a partir do templ
    `/api/targets` quando há rede;
 3. injeta no landing a fonte Parisienne (reaproveitada de `site/index.html`),
    o catálogo e, se `MIRAGEM_REPO_URL` estiver definido, o link do GitHub;
-   os links de download da release v1.0.1 no landing são diretos para
+   os links de download da release v1.0.2 no landing são diretos para
    `github.com/teogabrielofc/miragem` (não dependem da variável);
 4. copia `assets/`, `kernels.json`, e escreve `robots.txt`.
 
@@ -59,7 +59,7 @@ gerados (scripts inline compilam, `__TARGETS__` válido, marcador de IP do
 estágio 1, tags balanceadas), o i18n PT/EN/ES do landing e links internos/
 relativos da documentação.
 
-## 3. Conteúdo da v1.0.1 no site
+## 3. Conteúdo da v1.0.2 no site
 
 ### 3.1 Dois métodos (não é mais só Brasil/Ginga)
 
@@ -98,7 +98,7 @@ comunicados (PT/EN/ES):
 - autoport de kernel no PC (`tools/fallback_kernel.py`) e publicação de
   issue/PR no GitHub via API com **dry-run** e redação de
   token/IP/serial/MAC (nunca firmware/dumps);
-- validado com **43/43 testes Node no Windows** e build PC Windows
+- validado com **50/50 testes Node no Windows** e build PC Windows
   (instalador NSIS + ZIP portátil); APK Android e builds Linux/macOS saem
   pelos workflows do GitHub Actions.
 
@@ -115,17 +115,17 @@ Seção `#kernel` do landing:
   2026-08-05); offsets/superroot derivados estaticamente. O site deixa claro
   que **ainda não há validação em TV** e que alguns campos ficam `TODO`.
 
-### 3.4 Downloads / Release v1.0.1
+### 3.4 Downloads / Release v1.0.2
 
 Seção `#downloads` do landing com links diretos para a release
-`https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1` e assets:
+`https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2` e assets:
 
 | Item | Link | Observação |
 |---|---|---|
-| App Roku (ParseJSON UAF / dev sideload) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip` | app Roku unificado `Miragem 1.2.0` (instalador + manager + Loja GitHub + idioma auto; sem Tweaks); **não** é o Studio nem o pacote USB Ginga |
-| Miragem Studio Windows x64 (instalador) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe` | instalador NSIS (PC) |
-| Miragem Studio Windows x64 (portátil) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip` | ZIP portátil (PC) |
-| Android APK / builds desktop (Linux/macOS) | `https://github.com/teogabrielofc/miragem/releases/latest` e `https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1` (fallback) | nomes de artefato do Actions podem variar; links também para os workflows `studio-android.yml` e `studio-desktop.yml` |
+| App Roku (ParseJSON UAF / dev sideload) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/miragem-roku.zip` | app Roku unificado `Miragem 1.2.0` (instalador + manager + Loja GitHub + idioma auto; sem Tweaks); **não** é o Studio nem o pacote USB Ginga |
+| Miragem Studio Windows x64 (instalador) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64.exe` | instalador NSIS (PC) |
+| Miragem Studio Windows x64 (portátil) | `https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64-portable.zip` | ZIP portátil (PC) |
+| Android APK / builds desktop (Linux/macOS) | `https://github.com/teogabrielofc/miragem/releases/latest` e `https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2` (fallback) | nomes de artefato do Actions podem variar; links também para os workflows `studio-android.yml` e `studio-desktop.yml` |
 | Fluxo Ginga (USB/instalador) | `/gerador` e `/installer` | preservado: TVs com Ginga/ISDB-Tb + PC na mesma rede |
 
 O landing e o gerador deixam explícito que `miragem-roku.zip` é o app Roku
@@ -214,7 +214,7 @@ monta o zip com `MANIFEST`, `_carousel_metadata.json`, `index.html` dos apps e
 `ferramentas/` (zip writer próprio, CRC32, UTF-8, modo 0755 nas ferramentas).
 O template ganhou um aviso (PT/EN/ES) de que este é o **fluxo Ginga** e
 aponta para `miragem-roku.zip` (ParseJSON UAF, dev sideload) e o Miragem
-Studio na release v1.0.1; o LEIA-ME gerado também cita o caminho sem Ginga.
+Studio na release v1.0.2; o LEIA-ME gerado também cita o caminho sem Ginga.
 
 | Variável | Conteúdo |
 |---|---|
@@ -232,7 +232,7 @@ Studio na release v1.0.1; o LEIA-ME gerado também cita o caminho sem Ginga.
 3. **Settings → Environment Variables**: `MIRAGEM_REPO_URL`
    (ex.: `https://github.com/<org>/miragem`) para os links do GitHub
    aparecerem; sem ela, os links ficam ocultos (os links diretos da release
-   v1.0.1 no landing continuam fixos).
+   v1.0.2 no landing continuam fixos).
 4. **Settings → Domains**: adicione o domínio (`miragem.facil.wtf` ou outro);
    TLS é automático.
 5. PRs: a Vercel gera um **preview** por branch/PR; ao dar merge, produção

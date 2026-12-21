@@ -2,14 +2,14 @@
 
 No Windows, dentro de `Desktop\pastas\miragem\repo`:
 
-- **Para instalar/gerenciar com o app portátil v1.0.1:** baixe o **Miragem
-  Studio 1.0.1** da release
-  <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.1>
-  ([`Miragem-Studio-1.0.1-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64.exe)
+- **Para instalar/gerenciar com o app portátil v1.0.2:** baixe o **Miragem
+  Studio 1.0.2** da release
+  <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2>
+  ([`Miragem-Studio-1.0.2-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64.exe)
   ou
-  [`Miragem-Studio-1.0.1-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/Miragem-Studio-1.0.1-win-x64-portable.zip))
+  [`Miragem-Studio-1.0.2-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64-portable.zip))
   e o app Roku
-  [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.1/miragem-roku.zip)
+  [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/miragem-roku.zip)
   (`Miragem 1.2.0`; o ZIP já vai embutido no Studio). O Studio fala PT-BR/EN/ES
   e instala pelo portal dev Digest (`:80`): **a senha do portal é definida por
   você no dev mode da TV e o campo inicia vazio/obrigatório — não há senha
