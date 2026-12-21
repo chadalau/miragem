@@ -516,7 +516,7 @@ public class MiragemNativePlugin extends Plugin {
     public void appInfo(PluginCall call) {
         JSObject res = new JSObject();
         res.put("platform", "android");
-        res.put("version", "1.0.2");
+        res.put("version", "1.0.3");
         res.put("os", "android" + Build.VERSION.RELEASE);
         res.put("arch", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");
         call.resolve(res);

@@ -13,10 +13,10 @@ root+superroot ativos, manager em `0.0.0.0:8090`), sem flash/MTD/update/reboot.
 Detalhes técnicos completos, evidências e limitações:
 `brightscript-re/ROKU-APP-STORE-FIX.md` e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.2):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/miragem-roku.zip>
+**Download (release v1.0.3):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/miragem-roku.zip>
 (2.514.963 B, md5 `00b380036951806a7f562541c56752c1`). O **Miragem Studio
-1.0.2** (PC Windows `.exe`/portátil; APK Android e builds desktop pelos
+1.0.3** (PC Windows `.exe`/portátil; APK Android e builds desktop pelos
 workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo ZIP embutido
 — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e `docs/STUDIO.md` §4.
 i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV

@@ -1,4 +1,4 @@
-# Guia rápido — do zero ao root (v1.0.2)
+# Guia rápido — do zero ao root (v1.0.3)
 
 Este é o caminho curto. O Miragem tem **dois fluxos** que convergem para o
 mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
@@ -32,7 +32,7 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
 **Caminho A — Miragem Studio + app Roku (dev mode/sideload):**
 1. Na TV: ative o **dev mode** e defina a **senha do portal dev** (você vai
    digitá-la no Studio).
-2. No PC/Android: abra o **Miragem Studio 1.0.2** (downloads da release `v1.0.2`
+2. No PC/Android: abra o **Miragem Studio 1.0.3** (downloads da release `v1.0.3`
    abaixo). Na **primeira vez** ele abre o **assistente guiado** (dev mode →
    IP/senha → instalar/atualizar app → checar suporte → root/Manager); nas
    vezes seguintes pede só IP + senha e abre o **Manager** (há o botão
@@ -62,16 +62,16 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
 
 ---
 
-## 1. Release v1.0.2 — onde baixar cada coisa
+## 1. Release v1.0.3 — onde baixar cada coisa
 
-Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2>
+Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.3>
 (fallback: <https://github.com/teogabrielofc/miragem/releases/latest>)
 
-| Arquivo | Link direto (v1.0.2) | O que é |
+| Arquivo | Link direto (v1.0.3) | O que é |
 |---|---|---|
-| **App Roku** | [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/miragem-roku.zip) | app Roku `Miragem 1.2.0` (instalador ParseJSON UAF/Ginga + manager + Loja); **não** é o Studio nem o pacote USB do Ginga. 2.514.963 B, md5 `00b380036951806a7f562541c56752c1` (o Studio já traz cópia embutida) |
-| **Miragem Studio — Windows (instalador)** | [`Miragem-Studio-1.0.2-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64.exe) | instalador NSIS (PC) |
-| **Miragem Studio — Windows (portátil)** | [`Miragem-Studio-1.0.2-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64-portable.zip) | ZIP portátil da pasta `win-unpacked` (PC) |
+| **App Roku** | [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/miragem-roku.zip) | app Roku `Miragem 1.2.0` (instalador ParseJSON UAF/Ginga + manager + Loja); **não** é o Studio nem o pacote USB do Ginga. 2.514.963 B, md5 `00b380036951806a7f562541c56752c1` (o Studio já traz cópia embutida) |
+| **Miragem Studio — Windows (instalador)** | [`Miragem-Studio-1.0.3-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/Miragem-Studio-1.0.3-win-x64.exe) | instalador NSIS (PC) |
+| **Miragem Studio — Windows (portátil)** | [`Miragem-Studio-1.0.3-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/Miragem-Studio-1.0.3-win-x64-portable.zip) | ZIP portátil da pasta `win-unpacked` (PC) |
 | **Android APK / builds desktop (Linux/macOS)** | workflow [`studio-android.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-android.yml) e [`studio-desktop.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-desktop.yml) | APK debug é gerado no GitHub Actions (`assembleDebug`); builds Linux/macOS também saem dos workflows/releases (nomes dos artefatos do Actions podem variar) |
 | **Pacote USB do fluxo Ginga** | `/gerador` do site ou `site/index.html` | gerador local no navegador (não é download da release; monta `miragem-usb.zip` com `MANIFEST` da TV) |
 
@@ -95,7 +95,7 @@ e o fluxo **Ginga** continua no pacote USB/instalador.
 
 ### 2.2 No Studio (PC Electron ou Android Capacitor)
 
-Baixe o Studio da release `v1.0.2` (Windows `.exe` ou portátil; Android pelo
+Baixe o Studio da release `v1.0.3` (Windows `.exe` ou portátil; Android pelo
 workflow `studio-android.yml`) ou rode do código (`cd studio && npm ci &&
 node scripts/prepare-web.mjs && npm start`; testes: `npm test`). Mais detalhes
 em `docs/STUDIO.md` e `studio/README.md`.
@@ -409,22 +409,22 @@ descoberta/root; em ambos root/superroot são de sessão.
 | Servidores e ferramentas do PC (Ginga/SSH/manager/apps) | `tools/start_servers.sh`, `tools/auto_root.py`, `tools/install_manager.sh`, `tools/ssh_setup.sh`, `tools/apps.sh`, `tools/tvsh`, `tools/tvcmd.py`, `tools/tvput.py`, `tools/tvget.py` |
 | Autoport/coleta de kernel (uid 501) | `tools/fallback_kernel.py`, `tools/test_fallback_kernel.py` (testes leves; `--help` lista `--scan-mtd`, `--dump-mtd`, `--analyze-dump`, `--update-roku`, `--kernel`, `--emit-json`) |
 | Docs | `docs/QUICKSTART.md`, `docs/INSTALL.md`, `docs/STUDIO.md`, `docs/MIRAGEM-ROKU-APP.md`, `docs/PORTING.md`, `docs/KERNELS.md`, `docs/SUPERROOT.md`, `docs/SSH.md`, `docs/SITE.md`, `docs/RE.md` |
-| Relatórios/evidências recentes | `brightscript-re/MIRAGEM-PORT-CONT.md`, `STUDIO-APP-CONT.md`, `KERNEL-AUTOPORT-CONT.md`, `ROKU-APP-STORE-FIX.md`, `SITE-UPDATE-1.0.2.md`; artefatos de autoport em `brightscript-re/fallback/{h536x-mtd-u501,semp-s42r-update}/`; screenshots da TV em `brightscript-re/roku-app-store-fix-shots/` |
+| Relatórios/evidências recentes | `brightscript-re/MIRAGEM-PORT-CONT.md`, `STUDIO-APP-CONT.md`, `KERNEL-AUTOPORT-CONT.md`, `ROKU-APP-STORE-FIX.md`, `SITE-UPDATE-1.0.3.md`; artefatos de autoport em `brightscript-re/fallback/{h536x-mtd-u501,semp-s42r-update}/`; screenshots da TV em `brightscript-re/roku-app-store-fix-shots/` |
 
 ---
 
 ## Quick guide (EN, short)
 
-Miragem v1.0.2 has **two paths** that reach the same state (root + superroot,
+Miragem v1.0.3 has **two paths** that reach the same state (root + superroot,
 manager 8090, SSH 22, shell 2222) on Roku OS **15.0.4** (verified on H536X /
 PTV24G5YR2CP). **Do not update to 16.0**; root does not survive a reboot.
 
 - **Path A — Miragem Studio + Roku app `miragem-roku.zip` (ParseJSON UAF, no
   Ginga):** works on TVs in developer mode (also outside Brazil / without
-  Ginga). Download the Studio (`Miragem-Studio-1.0.2-win-x64.exe` or
+  Ginga). Download the Studio (`Miragem-Studio-1.0.3-win-x64.exe` or
   `-portable.zip`; Android APK via the `studio-android.yml` workflow) and
   `miragem-roku.zip` from release
-  `https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2`. On the TV,
+  `https://github.com/teogabrielofc/miragem/releases/tag/v1.0.3`. On the TV,
   enable developer mode and set the **dev portal password** (user-defined; the
   Studio has **no built-in/default password** — the field starts empty and is
   required, stored only on the device). In the Studio, connect to the TV by IP

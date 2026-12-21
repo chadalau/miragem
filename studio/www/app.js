@@ -9,6 +9,7 @@ import { getManagerStatus, getSuperroot, getSysinfo, getDiag, pollManagerStatus 
 import { U501Client, collectViaU501, dumpMtdReadonly } from './core/u501.js';
 import { parseKallsyms, evaluateCollection, buildKernelDraft, validateDraftAgainstKernels, summarizeCollection, SYMBOL_KEYS, OFFSET_KEYS } from './core/kernels.js';
 import { analyzeKernelBytesAsync, analyzeSymbolsText, looksLikeSymbolsText, sanitizeBinaryAnalysis } from './core/binary.js';
+import { initKernelEngine, analyzeBlobRecursive, inspectUpdateRoku, looksLikeTarBytes, scanMtdKernel, writePortOutputs } from './core/kernel_engine.js';
 import { buildPortReport, buildGithubIssuePayload, buildPublishFiles, bundleToJson, sendToGithub, fetchFromTransport, sanitizeForPublish } from './core/github.js';
 import { checkStudioUpdate, appUpdateState, evaluateSupport } from './core/updates.js';
 import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep } from './core/onboarding.js';
@@ -88,6 +89,12 @@ const state = {
   studioUpdate: null,
   studioUpdateDismissed: false,
   autoport: null,
+  fullCandidate: null,
+  fullReport: null,
+  fullKernels: [],
+  fullUpdate: null,
+  pyGenerated: null,
+  pyReport: null,
   wizardPollTimer: null,
   wizardPollBusy: false,
   returnErrorKey: '',
@@ -285,12 +292,71 @@ function reportedFromState() {
   const s = state.device?.summary;
   return {
     host: state.ip,
-    model: s?.model || s?.modelNumber || 'unknown',
+    model: s?.model || [s?.modelNumber, s?.modelName].filter(Boolean).join(' / ') || s?.modelNumber || 'unknown',
     modelNumber: s?.modelNumber || '',
+    modelName: s?.modelName || '',
     os: s?.osVersion || '',
     softwareBuild: s?.softwareBuild || '',
     buildNumber: s?.buildNumber || '',
+    buildInfo: s?.buildInfo || '',
+    arch: s?.arch || '',
   };
+}
+function draftOptsFromState() {
+  const rep = reportedFromState();
+  const os = [rep.os, rep.softwareBuild].filter(Boolean).join('.') || undefined;
+  return {
+    model: rep.model && rep.model !== 'unknown' ? rep.model : undefined,
+    os_version: os,
+    build: rep.buildNumber || rep.buildInfo || undefined,
+    arch: rep.arch || undefined,
+  };
+}
+let kernelEnginePromise = null;
+async function ensureKernelEngine() {
+  if (!kernelEnginePromise) {
+    kernelEnginePromise = (async () => {
+      try {
+        const r = await transport.readResource('capstone.wasm');
+        if (r && r.base64) return await initKernelEngine({ wasmBinary: base64ToBytes(r.base64) });
+      } catch { /* tenta loader padrao (Node/browser) */ }
+      return await initKernelEngine();
+    })();
+  }
+  try { return await kernelEnginePromise; }
+  catch (e) { kernelEnginePromise = null; throw e; }
+}
+function pickMainKernel(kernels) {
+  if (!kernels || !kernels.length) return null;
+  return kernels.find((k) => k.role === 'main') ||
+    kernels.find((k) => k.analysis && k.analysis.offsets && typeof k.analysis.offsets.init_cred === 'number') ||
+    kernels[0];
+}
+function fullAnalysisView({ name, bytes, report, info = null }) {
+  const kernels = report?.kernels || info?.kernels || [];
+  const main = pickMainKernel(kernels);
+  const offs = main?.analysis?.offsets || {};
+  const symbols = {};
+  const symKeys = ['_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues', 'rb_erase', 'current_chrooted'];
+  for (const k of symKeys) if (typeof offs[k] === 'number') symbols[k] = offs[k] >>> 0;
+  const warnings = (report?.warnings || info?.warnings || []).slice(0, 30);
+  const notes = [];
+  if (info?.steps?.length) notes.push(...info.steps.slice(0, 12));
+  notes.push(...warnings);
+  if (main) notes.push(`full: kernel ${main.kernel_info?.version || '?'} base=${main.base || '?'} offsets=${Object.values(offs).filter((v) => v !== 'TODO').length}/${Object.keys(offs).length}`);
+  else if (report?.uimage_scan) notes.push(`uImage scan: hits=${report.uimage_scan.magic_hits || 0} crc=${report.uimage_scan.crc_valid || 0} rejeitados=${(report.uimage_scan.rejected || []).length}`);
+  const byteLen = bytes?.length || main?.raw_kernel_size || 0;
+  const byteMd5 = bytes?.length ? md5(bytes) : (main?.raw_kernel_md5 || '');
+  const res = {
+    name, size: byteLen, md5: byteMd5, rootFormat: report?.format || info?.format || 'raw',
+    kernelDetected: !!main, notes,
+    stages: [{ label: 'full', format: report?.format || info?.format || 'raw', size: byteLen, md5: byteMd5, note: main ? `kernel ${main.kernel_info?.version || '?'} · ${Object.keys(offs).filter((k) => offs[k] !== 'TODO').length} offsets` : 'sem kernel/offsets' }],
+    extracted: report ? { format: report.format || 'full', size: byteLen, md5: byteMd5 } : null,
+    extractedBytes: bytes && main && (main.container === 'raw' || main.container === 'ELF') && main.raw_kernel_size === bytes.length ? bytes : null,
+    extractedFormat: report?.format || '', banner: main?.kernel_info?.linux_version || main?.kernel_info?.build_line || '',
+    symbols, full: main, fullReport: report || null, fullKernels: kernels, fullInfo: info || null,
+  };
+  return { res, main, kernels };
 }
 function makeQuickChecks(res) {
   const d = res.device?.ok ? res.device.data : null;
@@ -999,6 +1065,17 @@ function renderAnalysis(res) {
     const secs = (e.sections || []).filter((s) => s.name).slice(0, 14);
     if (secs.length) cards.push(`<div class="kv full"><div class="k">${esc(t('anSections'))}</div><div class="v">${secs.map((s) => `${esc(s.name)}@0x${(s.addr >>> 0).toString(16)}(0x${(s.size >>> 0).toString(16)})`).join(' · ')}</div></div>`);
   }
+  if (res.full) {
+    const fa = res.full.analysis || {};
+    const offs = fa.offsets || {};
+    const sr = fa.superroot || {};
+    const fmtOffs = Object.entries(offs).map(([k, v]) => `${k}=${typeof v === 'number' ? '0x' + (v >>> 0).toString(16) : v}`).join(' · ');
+    const flags = Object.entries(sr.flags || {}).map(([k, v]) => `${k}=${typeof v === 'number' ? '0x' + (v >>> 0).toString(16) : v}`).join(' · ');
+    cards.push(`<div class="kv full"><div class="k">${esc(t('anFullTitle'))}</div><div class="v">${esc(t('anFullBase', { base: res.full.base || '?', container: res.full.container || '?', origin: res.full.origin || '?' }))}</div></div>`);
+    cards.push(`<div class="kv full"><div class="k">${esc(t('anFullOffsets'))}</div><div class="v">${esc(fmtOffs)}</div></div>`);
+    cards.push(`<div class="kv full"><div class="k">${esc(t('anFullSuperroot'))}</div><div class="v">grsec_block=${esc(typeof sr.grsec_block === 'number' ? '0x' + (sr.grsec_block >>> 0).toString(16) : String(sr.grsec_block ?? '—'))} · grsec_lock=${esc(typeof sr.grsec_lock === 'number' ? '0x' + (sr.grsec_lock >>> 0).toString(16) : String(sr.grsec_lock ?? '—'))}${flags ? ' · ' + esc(t('anFullFlags')) + ': ' + esc(flags) : ''}</div></div>`);
+    if (sr.note) cards.push(`<div class="kv full"><div class="k">${esc(t('anFullEvidence'))}</div><div class="v">${esc(sr.note)}</div></div>`);
+  }
   if (res.notes?.length) cards.push(`<div class="kv full"><div class="k">${esc(t('anNotes'))}</div><div class="v"><ul class="notes-list">${res.notes.slice(0, 24).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>`);
   box.innerHTML = cards.join('') + stages;
   $('btn-file-save-report').classList.remove('hidden');
@@ -1016,6 +1093,7 @@ async function runKernelAnalysis(bytes, name, { origin = 'file' } = {}) {
       const extra = {};
       for (const v of Object.values(sym.symbols || {})) extra[v.name] = v.addr;
       state.extraSymbols = extra;
+      state.fullCandidate = null; state.fullReport = null; state.fullKernels = []; state.fullUpdate = null; state.pyGenerated = null; state.pyReport = null;
       state.analysis = { name, size: bytes.length, md5: md5(bytes), rootFormat: 'System.map/kallsyms', kernelDetected: false, notes: [t('fileSystemMapNote', { count: sym.count, zero: sym.zeroCount })], stages: [], symbols: extra, extracted: null, extractedBytes: null, banner: '' };
       for (const [k, v] of Object.entries(sym.symbols || {})) klog(t('fileSymbolLog', { k, name: v.name, hex: v.hex }), 'dim');
       klog(t('fileSystemMapLog', { count: sym.count, list: Object.keys(sym.symbols || {}).join(', ') || t('anNone') }), 'ok');
@@ -1024,15 +1102,52 @@ async function runKernelAnalysis(bytes, name, { origin = 'file' } = {}) {
       toast(t('fileSystemMapToast'), 'ok');
       return;
     }
-    const res = await analyzeKernelBytesAsync(bytes, {
-      name,
-      decompressXz: transport.platform === 'electron' ? (b) => transport.xzDecompress(b) : null,
-      onLog: (m) => klog('  ' + m, 'dim'),
-    });
+    await ensureKernelEngine();
+    const xzHook = transport.platform === 'electron' ? (b) => transport.xzDecompress(b) : null;
+    const t0full = Date.now();
+    let report = null, info = null;
+    const lowerName = String(name || '').toLowerCase();
+    if (lowerName.endsWith('.roku') || looksLikeTarBytes(bytes.subarray(0, Math.min(4096, bytes.length)))) {
+      info = await inspectUpdateRoku(bytes, { sourceName: name, log: (m) => klog('  ' + m, 'dim'), decompressXz: xzHook });
+      report = info.report;
+      klog(`update: ${info.format || info.error || '?'}`, (info.kernels || []).length ? 'ok' : 'warn');
+      for (const st of (info.steps || []).slice(0, 12)) klog('  ' + st, 'dim');
+      for (const w of (info.warnings || []).slice(0, 12)) klog('  ' + w, 'warn');
+    } else {
+      report = await analyzeBlobRecursive(bytes, { origin: name, log: (m) => klog('  ' + m, 'dim'), decompressXz: xzHook });
+      for (const w of (report.warnings || []).slice(0, 12)) klog('  ' + w, 'warn');
+    }
+    const view = fullAnalysisView({ name, bytes, report, info });
+    let res = view.res;
+    if (!view.main) {
+      // fallback para formatos de UI legados (zImage/banner/ELF/raw) quando o porte nao confirmou kernel
+      try {
+        const old = await analyzeKernelBytesAsync(bytes, { name, decompressXz: xzHook, onLog: (m) => klog('  ' + m, 'dim') });
+        if (old.kernelDetected || Object.keys(old.symbols || {}).length) {
+          old.full = null; old.fullReport = report; old.fullInfo = info;
+          res = old;
+        }
+      } catch { /* mantem view */ }
+    }
+    state.fullCandidate = view.main;
+    state.fullReport = report;
+    state.fullKernels = view.kernels;
+    state.fullUpdate = info;
+    state.fullInputs = info
+      ? [{ kind: 'update_roku', path: name, size: info.original_outer?.size || bytes.length, sha256: info.original_outer?.sha256 || '', md5: info.original_outer?.md5 || '', format: info.format, steps: info.steps || [] }]
+      : [{ kind: 'local_file', path: name, size: bytes.length, format: report?.format || res.rootFormat || '' }];
+    res.elapsedMs = Date.now() - t0full;
     state.analysis = res;
     klog(t('fileResultLog', { fmt: res.rootFormat, detected: res.kernelDetected, extracted: res.extractedFormat || '—', ms: res.elapsedMs }), res.kernelDetected ? 'ok' : 'warn');
+    if (view.main) {
+      const offs = view.main.analysis?.offsets || {};
+      const sr = view.main.analysis?.superroot || {};
+      const derivedN = Object.values(offs).filter((v) => v !== 'TODO').length;
+      klog(t('autoportDerivedSummary', { offsets: derivedN, total: OFFSET_KEYS.length, block: typeof sr.grsec_block === 'number' ? '0x' + (sr.grsec_block >>> 0).toString(16) : (sr.grsec_block || '—'), lock: typeof sr.grsec_lock === 'number' ? '0x' + (sr.grsec_lock >>> 0).toString(16) : (sr.grsec_lock || '—'), flags: Object.keys(sr.flags || {}).length }), sr.grsec_block !== 'TODO' ? 'ok' : 'warn');
+      const tg = (view.main.analysis?.todos || []).length;
+      klog(`todos=${tg} kernels=${view.kernels.length} role=${view.main.role || '—'} base=${view.main.base || '?'}`, tg ? 'warn' : 'ok');
+    }
     if (res.banner) klog(t('fileBannerLog', { banner: res.banner }), 'info');
-    if (res.extracted?.elf) klog(t('fileElfLog', { arch: res.extracted.elf.machineName, entry: res.extracted.elf.entry, sections: res.extracted.elf.sectionCount, symbols: res.extracted.elf.symbolCount }), 'info');
     renderAnalysis(res);
     if (res.kernelDetected || Object.keys(res.symbols || {}).length) generateDraft(true);
     toast(res.kernelDetected ? t('fileKernelOkToast') : t('fileKernelWarnToast'), res.kernelDetected ? 'ok' : 'warn');
@@ -1087,14 +1202,36 @@ function generateDraft(auto = false) {
   if (!state.kernelsDoc) { if (!auto) toast(t('draftNeedKernelsToast'), 'err'); return; }
   if (!state.collection && !state.analysis) { if (!auto) toast(t('draftNeedDataToast'), 'warn'); return; }
   try {
-    const res = buildKernelDraft({ collection: state.collection, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, analysis: state.analysis, extraSymbols: state.extraSymbols });
-    state.draftResult = res; state.draft = res.draft; state.draftText = JSON.stringify(res.draft, null, 2) + '\n';
+    const fullCand = state.fullCandidate || state.analysis?.full || null;
+    const opts = draftOptsFromState();
+    const res = buildKernelDraft({ collection: state.collection, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, analysis: state.analysis, extraSymbols: state.extraSymbols, full: fullCand, opts });
+    state.draftResult = res; state.draft = res.draft;
     state.draftValidation = validateDraftAgainstKernels(state.draft, state.kernelsDoc);
+    let exported = res.draft;
+    if (fullCand) {
+      const py = writePortOutputs({
+        candidates: state.fullKernels?.length ? state.fullKernels : [fullCand],
+        inputsReport: state.fullInputs || [], summary: state.collection || null, opts, knownKernels: state.kernelsDoc,
+      });
+      state.pyGenerated = py.generated; state.pyReport = py.report;
+      state.draftText = JSON.stringify(py.generated, null, 2) + '\n';
+      exported = py.generated;
+    } else {
+      state.pyGenerated = null; state.pyReport = null;
+      state.draftText = JSON.stringify(res.draft, null, 2) + '\n';
+    }
     renderDraft();
     renderKernelValidation();
-    const tg = res.draft.targets[0];
+    const tg = exported.targets?.[0] || res.draft.targets[0];
     const val = state.draftValidation.ok ? t('draftValOk', { id: state.draftValidation.matchedId }) : t('draftValNot');
-    klog(t('draftLog', { id: tg.id, kernel: tg.kernel, arch: tg.arch, found: Object.keys(res.symbols).length, total: SYMBOL_KEYS.length, todos: tg._todo.length, val }), state.draftValidation.ok ? 'ok' : 'warn');
+    const todoN = (tg._todo || res.draft.targets[0]._todo || []).length;
+    klog(t('draftLog', { id: tg.id, kernel: tg.kernel, arch: tg.arch, found: Object.keys(res.symbols || {}).length, total: SYMBOL_KEYS.length, todos: todoN, val }), state.draftValidation.ok ? 'ok' : 'warn');
+    if (fullCand) {
+      const offs = tg.offsets || {};
+      const sr = tg.superroot || {};
+      const derivedN = Object.values(offs).filter((v) => v !== 'TODO').length;
+      klog(t('autoportDerivedSummary', { offsets: derivedN, total: OFFSET_KEYS.length, block: sr.grsec_block || '—', lock: sr.grsec_lock || '—', flags: Object.keys(sr.flags || {}).length }), sr.grsec_block !== 'TODO' ? 'ok' : 'warn');
+    }
     if (auto) log(t('draftLogUpdated'), 'dim');
     if (state.view === 'github') buildReport(true);
   } catch (e) { klog(t('draftGenFailLog', { err: e.message || e }), 'error'); if (!auto) toast(String(e.message || e), 'err'); }
@@ -1116,7 +1253,9 @@ function renderDraft() {
     kv(t('draftKvValidation'), valText, dv?.ok ? 'ok' : 'warn'),
     kv(t('draftKvSuperroot'), `${tg.superroot.grsec_block} / ${tg.superroot.grsec_lock}`, 'warn'),
   ].join('');
-  $('draft-todos').innerHTML = todos.map((x) => `<div class="todo-item">${esc(x)}</div>`).join('');
+  const fullReady = tg._offsetsDerived && tg._superrootDerived;
+  const readyNote = fullReady && state.draft._offsetsDerived ? `<div class="todo-item ok">${esc(t('draftReadyStatic'))}</div>` : '';
+  $('draft-todos').innerHTML = readyNote + todos.map((x) => `<div class="todo-item">${esc(x)}</div>`).join('');
   $('draft-preview').textContent = state.draftText;
   $('btn-draft-save').disabled = false; $('btn-draft-copy').disabled = false;
 }
@@ -1530,7 +1669,9 @@ function renderWizardSupport() {
     const plan = state.onboarding.autoportPlan;
     if (state.onboarding.autoportRunning) parts.push(`<div class="wizard-callout">${esc(t('wizardLogAutoportStart'))}</div>`);
     else if (plan) {
-      parts.push(`<div class="wizard-callout ${plan.canRetryRoot ? 'ok' : 'err'}">${esc(t(plan.messageKey))}</div>`);
+      parts.push(`<div class="wizard-callout ${plan.canRetryRoot ? 'ok' : (plan.derivedAll ? 'ok' : 'err')}">${esc(t(plan.messageKey))}</div>`);
+      if (plan.derivedOffsets || plan.derivedAll) parts.push(`<div class="hint">${esc(t('autoportDerivedCounts', { offsets: plan.derivedOffsets, total: plan.totalOffsets, superroot: plan.derivedAll ? t('autoportYes') : t('autoportNo') }))}</div>`);
+      if (plan.derivedAll && plan.staticReady) parts.push(`<div class="wizard-callout">${esc(t('autoportStaticReady'))}</div>`);
       if (plan.missing?.length) parts.push(`<div class="hint">${esc(t('autoportMissingTitle'))}</div><ul>${plan.missing.slice(0, 14).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
       parts.push(`<div class="hint">${esc(t(plan.safetyNoteKey))}</div>`);
     } else if (state.onboarding.waitingU501 || state.onboarding.autoportTried) {
@@ -1912,35 +2053,83 @@ async function runWizardAutoport() {
     });
     state.collection = col;
     state.collectionEval = evaluateCollection({ collection: col, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, extraSymbols: state.extraSymbols });
+    await ensureKernelEngine();
+    let liveSyms = null;
+    try {
+      const kt = col.files?.['/proc/kallsyms']?.text || '';
+      if (kt) {
+        const parsed = parseKallsyms(kt);
+        liveSyms = {};
+        for (const [nm, info] of parsed.symbols) if (info && typeof info.addr === 'number') liveSyms[nm] = info.addr >>> 0;
+      }
+    } catch { liveSyms = null; }
     let analysis = null;
+    const allKernels = [];
+    const inputsReport = [];
     const rank = (n) => /firmware/i.test(n) ? 0 : /boot/i.test(n) ? 1 : /kernel/i.test(n) ? 2 : /rescue/i.test(n) ? 3 : 4;
     const candidates = (col.mtd || []).slice().sort((a, b) => rank(a.name) - rank(b.name) || b.size - a.size);
     for (const part of candidates) {
       if (!part.size || part.size <= 0) continue;
-      if (part.size > 64 * 1024 * 1024) { wlog(t('wizardLogAutoportMtdSkipped', { name: part.name, size: formatBytes(part.size) }), 'warn'); continue; }
       wlog(t('wizardLogAutoportMtd', { name: part.name, size: formatBytes(part.size) }), 'info');
-      const dump = await dumpMtdReadonly(client, { device: part.device, size: part.size, chunkSize: 1024 * 1024, maxBytes: 64 * 1024 * 1024 });
-      if (!dump.bytesRead) continue;
-      state.mtdDump = { ...dump, part };
-      const a = await analyzeKernelBytesAsync(dump.data, {
-        name: `mtd_${part.dev}_${part.name}.bin`,
-        decompressXz: transport.platform === 'electron' ? (b) => transport.xzDecompress(b) : null,
-        onLog: (m) => wlog('  ' + m, 'dim'),
-      });
-      if (!analysis || (a.kernelDetected && !analysis.kernelDetected)) analysis = a;
-      if (a.kernelDetected) break;
+      let scans = [];
+      try {
+        scans = await scanMtdKernel(client, col, [part.name], {
+          chunkSize: 1024 * 1024, maxBytes: 0, liveSyms,
+          log: (m) => wlog('  ' + m, 'dim'),
+          onProgress: (p) => { if (p.phase === 'section' && p.off) { /* progress discreto */ } },
+        });
+      } catch (e) { wlog(t('mtdLogFail', { err: e.message || e }), 'warn'); }
+      let got = false;
+      for (const sc of scans) {
+        const { kernels: ks, ...meta } = sc;
+        inputsReport.push(meta);
+        if (ks && ks.length) {
+          allKernels.push(...ks);
+          got = true;
+          const main = pickMainKernel(ks);
+          if (main) {
+            const view = fullAnalysisView({ name: `mtd_${part.dev}_${part.name}.bin`, bytes: null, report: { format: 'MTD AImage/uImage', kernels: ks, warnings: sc.warnings || [] } });
+            view.main = main; view.res.full = main; view.res.fullKernels = ks;
+            analysis = view.res;
+          }
+        }
+        const nBytes = sc.bytes_read || 0;
+        wlog(t('wizardLogScanMtdDone', { name: sc.name, read: formatBytes(nBytes), sections: (sc.sections || []).length, kernels: (ks || []).length, s: (sc.seconds || 0).toFixed(1) }), (ks || []).length ? 'ok' : 'warn');
+      }
+      if (got) break;
     }
-    if (!analysis) wlog(t('wizardLogAutoportNoMtd'), 'warn');
+    if (!allKernels.length) wlog(t('wizardLogAutoportNoMtd'), 'warn');
+    state.fullCandidate = pickMainKernel(allKernels);
+    state.fullKernels = allKernels;
+    state.fullReport = analysis?.fullReport || null;
+    state.fullUpdate = null;
+    state.fullInputs = inputsReport;
     if (analysis) { state.analysis = analysis; renderAnalysis(analysis); }
-    const res = buildKernelDraft({ collection: col, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, analysis, extraSymbols: state.extraSymbols });
-    state.draft = res.draft; state.draftResult = res; state.draftText = JSON.stringify(res.draft, null, 2) + '\n';
+    const opts = draftOptsFromState();
+    const res = buildKernelDraft({ collection: col, reported: reportedFromState(), kernelsDoc: state.kernelsDoc, analysis, extraSymbols: state.extraSymbols, full: state.fullCandidate, opts });
+    state.draft = res.draft; state.draftResult = res;
     state.draftValidation = validateDraftAgainstKernels(state.draft, state.kernelsDoc);
+    if (state.fullCandidate) {
+      const py = writePortOutputs({ candidates: allKernels, inputsReport, summary: col, opts, knownKernels: state.kernelsDoc, knownKernelsPath: 'kernels.json' });
+      state.pyGenerated = py.generated; state.pyReport = py.report;
+      state.draftText = JSON.stringify(py.generated, null, 2) + '\n';
+    } else {
+      state.pyGenerated = null; state.pyReport = null;
+      state.draftText = JSON.stringify(res.draft, null, 2) + '\n';
+    }
     renderDraft(); renderKernelValidation(); renderU501Summary(); renderMtdList();
     const plan = planAutoport({ draft: state.draft, validation: state.draftValidation, evaluation: state.collectionEval, collection: col, analysis, portOpen: true });
     const ts = new Date().toISOString();
-    const report = buildPortReportJson({ plan, draft: state.draft, evaluation: state.collectionEval, collection: col, analysis, device: state.device?.summary, ts });
-    state.autoport = { plan, draft: state.draft, report, analysis, collection: col, ts };
+    const legacyReport = buildPortReportJson({ plan, draft: state.draft, evaluation: state.collectionEval, collection: col, analysis, device: state.device?.summary, ts });
+    const report = state.pyReport || legacyReport;
+    state.autoport = { plan, draft: state.draft, report, legacyReport, generated: state.pyGenerated, analysis, collection: col, ts, candidates: allKernels };
     state.onboarding.autoportPlan = plan; state.onboarding.autoportDone = true;
+    if (state.fullCandidate) {
+      const tg = state.draft.targets[0];
+      const sr = tg.superroot || {};
+      const offs = tg.offsets || {};
+      wlog(t('autoportDerivedSummary', { offsets: Object.values(offs).filter((v) => v !== 'TODO').length, total: OFFSET_KEYS.length, block: sr.grsec_block || '—', lock: sr.grsec_lock || '—', flags: Object.keys(sr.flags || {}).length }), sr.grsec_block !== 'TODO' ? 'ok' : 'warn');
+    }
     wlog(t('wizardLogAutoportDone', { msg: t(plan.messageKey) }), plan.canRetryRoot ? 'ok' : 'warn');
     toast(t(plan.messageKey), plan.canRetryRoot ? 'ok' : 'warn');
     try { await client.quit(); } catch { /* ignore */ }

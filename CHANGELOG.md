@@ -4,6 +4,20 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.3 — 2026-12-21
+
+### Miragem Studio 1.0.3 — porte JS completo do `fallback_kernel.py`
+- **`studio/www/core/kernel_engine.js`** (mesmo codebase PC/Electron + Android/WebView, sem Python): kallsyms embutido base-relative, ELF32, uImage com CRC header+dados, AImage, gzip/LZMA/XZ, zImage, TAR/manifest, AES-128-CBC IV zero/PKCS7 para `update.roku`; disassembly **Thumb-2 com Capstone 5 WASM** (`www/vendor/capstone.js` + `www/resources/capstone.wasm`, CSP `wasm-unsafe-eval`) + leitura de `ctl_table`/literais.
+- **Paridade com o Python:** H536X 15.0.4.5537 (kernel real) — **18 offsets + superroot** (`grsec_block 0x8091e518`, `grsec_lock 0x8091e574`, 25 flags) idênticos, `todos=[]`, `known_compare exact_match=true`; **Semp S42R** (`update.roku.tcl.roku`, 499.906.672 B; AES→TAR em ~38 s no Windows) — manifest/checks e main/rescue com offsets/superroot/flags idênticos (main 25 flags; rescue 26 com `harden_ptrace 0x4`).
+- **Scan MTD inteligente** via uid 501 (`READCHUNK` só cabeçalhos + seção `kind=0x18`, sem dump completo; fallback streaming CRC), `inspectUpdateRoku`/`inspectTarUpdate`/`inspectLocalFile`, `makeTargetEntry`, `compareWithKnown`, `writePortOutputs`; autoport/UI geram `kernels.generated.json`/`port-report.json`/`update_roku_analysis.json` no schema do Python, sem `TODO` nos campos que o Python deriva.
+- **UI/i18n/docs:** autoport mostra `superrootDerived`/`derivedAll`/`staticReady`, evidências e status **“Port pronto estático; validar na TV/gerar payload”**; PT-BR/EN/ES com **1213 chaves**; `studio/README.md`, `docs/STUDIO.md`.
+- **Testes:** **57/57** no Windows/Node 24 (inclui paridade real H536X/Semp com fixtures locais; nova suíte `kernel-engine.test.mjs`).
+- **Builds 1.0.3:** Windows NSIS `125.373.466 B` SHA256 `5bf9feb5…`; portátil `162.972.410 B` SHA256 `89bc01c9…`; Android 1.0.3 (`versionCode 4`); CI desktop/Android e artefatos v1.0.3.
+- **Limitações honestas:** GhostLock/`gx_bind_soft` não é compilado nem executado pelo Studio; validação em hardware continua obrigatória; SquashFS no núcleo é best-effort (PC externo); uImage bzip2/lzo/lz4 sem decoder JS; APK via Actions; sem flash/MTD write/update.
+
+### Site / docs / release
+- Landing/gerador/instalador, `README.md`, `docs/*.md` e README do Studio em **v1.0.3** (port JS/Capstone, paridade, 57/57); assets da release v1.0.3 com `miragem-roku.zip` (app 1.2.0), Studio Windows 1.0.3 e APK Android.
+
 ## v1.0.2 — 2026-12-21
 
 ### Miragem Studio 1.0.2

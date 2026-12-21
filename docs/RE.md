@@ -66,7 +66,7 @@ Detalhes de endereços, comandos e limitações: `docs/INSTALL.md`,
 O modo desenvolvedor "de verdade" (instalador 8080, sideload, dev channel) é
 um gate **nativo** com estado no NVRAM/LinkDB, não um simples arquivo de
 configuração. As flags ficam em `/nvram/system.conf.db` e são lidas/gravadas
-com `linkdbedit`. No fluxo **ParseJSON UAF** (v1.0.2), o app Roku `Miragem 1.2.0`
+com `linkdbedit`. No fluxo **ParseJSON UAF** (v1.0.3), o app Roku `Miragem 1.2.0`
 é instalado no slot `dev` justamente por esse caminho de dev mode/sideload; o
 **portal dev na porta 80** (Digest, realm `rokudev`) exige a senha definida
 pelo usuário — o Studio não tem senha padrão (campo inicia vazio e é
@@ -232,7 +232,7 @@ Reboot controlado só foi obtido com oops deliberado (`panic_on_oops=1`,
 - `foothold/` — página Ginga, addons mitmproxy, base V8.
 - `apps/miragem-roku/` — app Roku unificado (`Miragem 1.2.0`, ParseJSON UAF +
   manager + Loja GitHub + idioma auto), `miragem-roku.zip`.
-- `studio/` — Miragem Studio 1.0.2 (PC Electron + Android Capacitor, i18n
+- `studio/` — Miragem Studio 1.0.3 (PC Electron + Android Capacitor, i18n
   PT-BR/EN/ES, instalação via portal Digest sem senha padrão, autoport/coleta
   MTD read-only, GitHub dry-run/redação).
 - `tools/fallback_kernel.py`, `tools/test_fallback_kernel.py` — autoport/coleta

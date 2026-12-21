@@ -11,6 +11,12 @@ export function offsetsDerived(target) {
   return OFFSET_KEYS.every((k) => target.offsets[k] && target.offsets[k] !== TODO);
 }
 
+export function superrootDerived(target) {
+  const sr = target && target.superroot;
+  if (!sr || sr.grsec_block === TODO || sr.grsec_lock === TODO) return false;
+  return !!sr.flags && typeof sr.flags === 'object' && Object.keys(sr.flags).length > 0;
+}
+
 export function autoportMissingFields({ draft, collection = null, analysis = null } = {}) {
   const target = draft?.targets?.[0] || null;
   const missing = [];
@@ -19,7 +25,7 @@ export function autoportMissingFields({ draft, collection = null, analysis = nul
   if (!target) { missing.push(t('autoportMissingDraft')); return missing; }
   for (const k of SYMBOL_KEYS) if (target.offsets?.[k] === TODO) missing.push(t('autoportMissingSymbol', { key: k }));
   for (const k of STRUCT_OFFSET_KEYS) if (target.offsets?.[k] === TODO) missing.push(t('autoportMissingStruct', { key: k }));
-  if (!target.superroot || target.superroot.grsec_block === TODO || target.superroot.grsec_lock === TODO) missing.push(t('autoportMissingGrsec'));
+  if (!superrootDerived(target)) missing.push(t('autoportMissingGrsec'));
   return missing;
 }
 
@@ -35,7 +41,9 @@ export function planAutoport({ draft = null, validation = null, evaluation = nul
   const matchedTargetId = validation?.matchedId || evaluation?.matchedTarget?.id || null;
   const validationOk = !!validation?.ok;
   const symsOk = !!(evaluation?.supported || validation?.matchedId);
-  const derivedAll = offsetsDerived(target);
+  const offsetsAll = offsetsDerived(target);
+  const srAll = superrootDerived(target);
+  const derivedAll = offsetsAll && srAll;
   // Retry seguro: SOMENTE alvo conhecido (bateu em kernels.json), validado, com kernel/build reais (nao TODO).
   const canRetryRoot = !!(
     target && validationOk && matchedTargetId && symsOk &&
@@ -51,7 +59,7 @@ export function planAutoport({ draft = null, validation = null, evaluation = nul
   } else if (canRetryRoot) {
     status = 'ready_payload';
     messageKey = 'autoportReadyPayload';
-  } else if (derivedAll && !validationOk) {
+  } else if (offsetsAll && !validationOk) {
     status = 'prepared';
     messageKey = 'autoportPreparedNeedsPayload';
   } else if (validationOk) {
@@ -70,6 +78,10 @@ export function planAutoport({ draft = null, validation = null, evaluation = nul
     kernel: target?.kernel || null,
     arch: target?.arch || null,
     derivedOffsets: target ? OFFSET_KEYS.filter((k) => target.offsets?.[k] !== TODO).length : 0,
+    offsetsDerived: offsetsAll,
+    superrootDerived: srAll,
+    derivedAll,
+    staticReady: !!(derivedAll && !canRetryRoot),
     totalOffsets: OFFSET_KEYS.length,
     todoCount: target?._todo?.length || 0,
     missing,

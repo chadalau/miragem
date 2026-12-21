@@ -41,45 +41,45 @@ test('versoes: parse, compare e normalizacao de tag', () => {
   assert.equal(normalizeVersionTag('v1.0.2'), '1.0.2');
   assert.equal(normalizeVersionTag('release-1.2.3'), '1.2.3');
   assert.equal(normalizeVersionTag('x'), '');
-  assert.equal(APP_VERSION, '1.0.2');
+  assert.equal(APP_VERSION, '1.0.3');
   assert.equal(MIRAGEM_APP_VERSION, '1.2.0');
 });
 
 test('release do GitHub: seleciona asset por plataforma e detecta versao nova', () => {
   const rel = {
-    tag_name: 'v1.0.2', name: 'Miragem Studio 1.0.2', html_url: 'https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2',
+    tag_name: 'v1.0.3', name: 'Miragem Studio 1.0.3', html_url: 'https://github.com/teogabrielofc/miragem/releases/tag/v1.0.3',
     assets: [
-      { name: 'Miragem-Studio-1.0.2-win-x64.exe', browser_download_url: 'https://x/win.exe', size: 1 },
-      { name: 'Miragem-Studio-1.0.2-win-x64-portable.zip', browser_download_url: 'https://x/win-portable.zip', size: 2 },
-      { name: 'Miragem-Studio-1.0.2-android.apk', browser_download_url: 'https://x/app.apk' },
-      { name: 'Miragem-Studio-1.0.2-mac-arm64.dmg', browser_download_url: 'https://x/mac.dmg' },
-      { name: 'Miragem-Studio-1.0.2-linux-x86_64.AppImage', browser_download_url: 'https://x/linux.AppImage' },
+      { name: 'Miragem-Studio-1.0.3-win-x64.exe', browser_download_url: 'https://x/win.exe', size: 1 },
+      { name: 'Miragem-Studio-1.0.3-win-x64-portable.zip', browser_download_url: 'https://x/win-portable.zip', size: 2 },
+      { name: 'Miragem-Studio-1.0.3-android.apk', browser_download_url: 'https://x/app.apk' },
+      { name: 'Miragem-Studio-1.0.3-mac-arm64.dmg', browser_download_url: 'https://x/mac.dmg' },
+      { name: 'Miragem-Studio-1.0.3-linux-x86_64.AppImage', browser_download_url: 'https://x/linux.AppImage' },
     ],
   };
-  assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.2', platform: 'win' }).available, false);
+  assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.3', platform: 'win' }).available, false);
   assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'win' }).available, true);
   assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'win' }).downloadUrl, 'https://x/win-portable.zip');
   assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'android' }).downloadUrl, 'https://x/app.apk');
   assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'mac' }).downloadUrl, 'https://x/mac.dmg');
   assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'linux' }).downloadUrl, 'https://x/linux.AppImage');
-  assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'web' }).selectedAsset.name, 'Miragem-Studio-1.0.2-win-x64.exe');
-  assert.equal(parseGithubRelease({ tag_name: 'v1.0.3' }, { currentVersion: '1.0.2', platform: 'win' }).downloadUrl, '');
+  assert.equal(parseGithubRelease(rel, { currentVersion: '1.0.1', platform: 'web' }).selectedAsset.name, 'Miragem-Studio-1.0.3-win-x64.exe');
+  assert.equal(parseGithubRelease({ tag_name: 'v1.0.4' }, { currentVersion: '1.0.3', platform: 'win' }).downloadUrl, '');
   assert.equal(parseGithubRelease({}, {}).ok, false);
   assert.equal(parseGithubRelease(null, {}).ok, false);
   assert.equal(selectReleaseAsset({}, 'win').selected, null);
 });
 
 test('checkStudioUpdate: sucesso, HTTP diferente e offline sao silenciosos', async () => {
-  const rel = { tag_name: 'v1.0.3', html_url: 'https://gh/rel', assets: [{ name: 'Miragem-Studio-1.0.3-win-x64.exe', browser_download_url: 'https://dl/exe' }] };
-  const ok = await checkStudioUpdate(stubTransport(rel), { currentVersion: '1.0.2', platform: 'win' });
-  assert.equal(ok.ok, true); assert.equal(ok.available, true); assert.equal(ok.version, '1.0.3'); assert.equal(ok.downloadUrl, 'https://dl/exe');
-  const same = await checkStudioUpdate(stubTransport({ ...rel, tag_name: 'v1.0.2' }), { currentVersion: '1.0.2', platform: 'win' });
+  const rel = { tag_name: 'v1.0.4', html_url: 'https://gh/rel', assets: [{ name: 'Miragem-Studio-1.0.4-win-x64.exe', browser_download_url: 'https://dl/exe' }] };
+  const ok = await checkStudioUpdate(stubTransport(rel), { currentVersion: '1.0.3', platform: 'win' });
+  assert.equal(ok.ok, true); assert.equal(ok.available, true); assert.equal(ok.version, '1.0.4'); assert.equal(ok.downloadUrl, 'https://dl/exe');
+  const same = await checkStudioUpdate(stubTransport({ ...rel, tag_name: 'v1.0.3' }), { currentVersion: '1.0.3', platform: 'win' });
   assert.equal(same.ok, true); assert.equal(same.available, false);
-  const httpFail = await checkStudioUpdate(stubTransport('rate limited', 403), { currentVersion: '1.0.2' });
+  const httpFail = await checkStudioUpdate(stubTransport('rate limited', 403), { currentVersion: '1.0.3' });
   assert.equal(httpFail.ok, false); assert.equal(httpFail.silent, true); assert.equal(httpFail.available, false);
-  const badJson = await checkStudioUpdate(stubTransport('not-json'), { currentVersion: '1.0.2' });
+  const badJson = await checkStudioUpdate(stubTransport('not-json'), { currentVersion: '1.0.3' });
   assert.equal(badJson.ok, false); assert.equal(badJson.available, false);
-  const offline = await checkStudioUpdate({ async http() { throw new Error('offline'); } }, { currentVersion: '1.0.2' });
+  const offline = await checkStudioUpdate({ async http() { throw new Error('offline'); } }, { currentVersion: '1.0.3' });
   assert.equal(offline.ok, false); assert.equal(offline.silent, true); assert.equal(offline.available, false);
   // tambem funciona com o transporte real node-io contra servidor local
   const http = await import('node:http');
@@ -87,8 +87,8 @@ test('checkStudioUpdate: sucesso, HTTP diferente e offline sao silenciosos', asy
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   try {
     const port = srv.address().port;
-    const real = await checkStudioUpdate(nodeTransport(), { currentVersion: '1.0.2', platform: 'win', apiUrl: `http://127.0.0.1:${port}/releases/latest` });
-    assert.equal(real.ok, true); assert.equal(real.version, '1.0.3');
+    const real = await checkStudioUpdate(nodeTransport(), { currentVersion: '1.0.3', platform: 'win', apiUrl: `http://127.0.0.1:${port}/releases/latest` });
+    assert.equal(real.ok, true); assert.equal(real.version, '1.0.4');
   } finally { await new Promise((r) => srv.close(r)); }
 });
 
@@ -223,7 +223,7 @@ test('autoport: alvo conhecido pode retry seguro; kernel desconhecido fica prepa
 
 test('runner de testes: package.json usa scripts/run-tests.mjs (nao descobre scripts/test-tv.mjs no CI)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(STUDIO_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.0.2');
+  assert.equal(pkg.version, '1.0.3');
   assert.equal(pkg.scripts.test, 'node scripts/run-tests.mjs');
   const runner = fs.readFileSync(path.join(STUDIO_DIR, 'scripts/run-tests.mjs'), 'utf8');
   assert.match(runner, /tests\/\*\.test\.mjs|\.test\.mjs/);

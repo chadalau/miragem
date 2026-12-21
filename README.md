@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6a556f.svg"></a>
-  <img alt="Version: 1.0.2" src="https://img.shields.io/badge/version-1.0.2-2f7d5b.svg">
+  <img alt="Version: 1.0.3" src="https://img.shields.io/badge/version-1.0.3-2f7d5b.svg">
   <img alt="Roku OS 15.0.4" src="https://img.shields.io/badge/Roku%20OS-15.0.4-8a6a2f.svg">
   <img alt="Ginga + ParseJSON UAF" src="https://img.shields.io/badge/métodos-Ginga%20%2B%20ParseJSON%20UAF-a3505f.svg">
   <img alt="Studio PC + Android" src="https://img.shields.io/badge/app-PC%20%2B%20Android-4b3a55.svg">
@@ -27,21 +27,21 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 
 ---
 
-## ⬇️ Downloads — Release v1.0.2
+## ⬇️ Downloads — Release v1.0.3
 
 | Arquivo | O que é |
 |---|---|
-| [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/miragem-roku.zip) | **App Roku Miragem 1.2.0** (instalador ParseJSON UAF/Ginga + manager + Loja) — 2.514.963 B, md5 `00b380036951806a7f562541c56752c1` |
-| [`Miragem-Studio-1.0.2-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64.exe) | **Miragem Studio 1.0.2** para Windows — instalador NSIS |
-| [`Miragem-Studio-1.0.2-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-win-x64-portable.zip) | **Miragem Studio 1.0.2** para Windows — ZIP portátil |
-| [`Miragem-Studio-1.0.2-android-debug.apk`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.2/Miragem-Studio-1.0.2-android-debug.apk) | **Miragem Studio 1.0.2** para Android — APK debug (gerado pelo workflow `studio-android.yml`) |
-| [Release v1.0.2](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2) · [Actions](https://github.com/teogabrielofc/miragem/actions) | Builds Linux/macOS saem pelos workflows `studio-desktop.yml` / `studio-android.yml` |
+| [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/miragem-roku.zip) | **App Roku Miragem 1.2.0** (instalador ParseJSON UAF/Ginga + manager + Loja) — 2.514.963 B, md5 `00b380036951806a7f562541c56752c1` |
+| [`Miragem-Studio-1.0.3-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/Miragem-Studio-1.0.3-win-x64.exe) | **Miragem Studio 1.0.3** para Windows — instalador NSIS |
+| [`Miragem-Studio-1.0.3-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/Miragem-Studio-1.0.3-win-x64-portable.zip) | **Miragem Studio 1.0.3** para Windows — ZIP portátil |
+| [`Miragem-Studio-1.0.3-android-debug.apk`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.3/Miragem-Studio-1.0.3-android-debug.apk) | **Miragem Studio 1.0.3** para Android — APK debug (gerado pelo workflow `studio-android.yml`) |
+| [Release v1.0.3](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.3) · [Actions](https://github.com/teogabrielofc/miragem/actions) | Builds Linux/macOS saem pelos workflows `studio-desktop.yml` / `studio-android.yml` |
 
 Site e documentação: **[landing/site](docs/SITE.md)** · **[quickstart](docs/QUICKSTART.md)** · **[instalação](docs/INSTALL.md)** · **[Miragem Studio](docs/STUDIO.md)**.
 
 ---
 
-## ✨ Destaques da 1.0.2
+## ✨ Destaques da 1.0.3
 
 | Recurso | Detalhes |
 |---|---|
@@ -51,12 +51,13 @@ Site e documentação: **[landing/site](docs/SITE.md)** · **[quickstart](docs/Q
 | 🛡️ **Senha sem padrão** | A senha do portal dev (`rokudev`) **não é embutida** no Studio: campo vazio/obrigatório, salvo só no aparelho; testes usam credencial fictícia; `test-tv.mjs` exige `--password`/`ROKU_PORTAL_PASS` |
 | 🏪 **Loja de apps no GitHub** | App Roku 1.2.0 lê `miragem-apps/index.json` (`raw.githubusercontent.com`), resolve `packages/*.zip`, mostra detalhes/avisos/slots e **instala/remove** via manager; sem Tweaks; sem IP local fixo |
 | 🌐 **Idioma automático na TV** | `roDeviceInfo.GetCurrentLocale()`: locale `pt*` → português; qualquer outra língua (inglês, espanhol…) → inglês; override AUTO/PT/EN em Ajustes |
-| 🎨 **Identidade** | App Roku e **Miragem Studio 1.0.2** na identidade Miragem: tema claro creme/rosa-lilás/azul acinzentado, wordmark oficial `miragem` em minúsculas (sem “M” maiúsculo), ícones/splash proporcionais |
+| 🎨 **Identidade** | App Roku e **Miragem Studio 1.0.3** na identidade Miragem: tema claro creme/rosa-lilás/azul acinzentado, wordmark oficial `miragem` em minúsculas (sem “M” maiúsculo), ícones/splash proporcionais |
 | 🧙 **Assistente na 1ª vez** | Wizard guiado em 6 passos: dev mode/portal → IP + senha `rokudev` (sem padrão) → instalar/atualizar app → checar suporte (suportada: abrir app e apertar o botão de root; kernel não validado: coleta uid 501 + autoport seguro) → Manager. Retorno pede só IP+senha; botão **Refazer passo a passo** no Manager |
 | 🔄 **Atualizações** | Studio detecta app Miragem ausente/desatualizado vs ZIP 1.2.0 e **atualiza na TV** pelo portal; verifica GitHub Releases e avisa/abre o download quando há versão nova do Studio |
-| 🧪 **Qualidade/CI** | **50/50 testes** no Windows/Node 24; app Roku validado na TV (loja, instalar/remover Miragem NDK, i18n auto, boot frio ParseJSON); CI desktop gera **AppImage Linux**, NSIS/portable Windows e **DMG/ZIP macOS unsigned**; `check_site` ok |
-| 🧩 **Kernel só com uid 501** | H536X: `Firmware` (AImage → uImage gzip) lido via `READCHUNK` read-only (~4,36 MB/7,2 s), **match exato** dos 18 offsets + superroot; autoport Capstone/Thumb-2 + `ctl_table`; retry seguro do Studio nunca roda GhostLock com offsets derivados não validados |
+| 🧪 **Qualidade/CI** | **57/57 testes** no Windows/Node 24; app Roku validado na TV (loja, instalar/remover Miragem NDK, i18n auto, boot frio ParseJSON); CI desktop gera **AppImage Linux**, NSIS/portable Windows e **DMG/ZIP macOS unsigned**; `check_site` ok |
+| 🧩 **Kernel só com uid 501** | H536X: `Firmware` (AImage → uImage gzip) lido via `READCHUNK` read-only (~4,36 MB/7,2 s), **match exato** dos 18 offsets + superroot; retry seguro do Studio nunca roda GhostLock com offsets derivados não validados |
 | 📴 **Semp S42R (offline)** | `update.roku.tcl.roku` (AES-128-CBC/IV zero/PKCS7 → TAR) analisado: kernels main/rescue 4.9.118 e offsets derivados — **não validado em TV**, com `os`/modelo/KASLR em `TODO` honesto |
+| 🧠 **Porte JS do `fallback_kernel.py` (1.0.3)** | `kernel_engine.js` + **Capstone 5 WASM** no mesmo codebase PC/Android: scan MTD inteligente, ELF/uImage+AImage/gzip/LZMA/XZ/TAR/AES, kallsyms e `ctl_table` → **18 offsets + superroot/flags** com **paridade exata** ao Python (H536X e Semp main/rescue); 57/57 testes |
 
 ---
 
@@ -78,12 +79,12 @@ Site e documentação: **[landing/site](docs/SITE.md)** · **[quickstart](docs/Q
 
 - **PC:** Electron (`studio/electron/`), HTTP(S)/Digest, TCP persistente, scan LAN, arquivos e ferramentas opcionais do PC.
 - **Android:** Capacitor + plugin Java (`MiragemNativePlugin.java`) com HTTP nativo, TCP persistente, scan LAN, arquivos e armazenamento seguro.
-- **Núcleo compartilhado (`studio/www/core/`):** Digest/MD5 puro, multipart, portal `/plugin_install`, ECP, descoberta, manager, `u501sh` (PING/ID/STAT/GET/HEAD/READCHUNK/EXEC/PUT/QUIT), MTD read-only, ELF/uImage/AImage/TAR/gzip/xz, kallsyms, GitHub API (issue/PR/dry-run/redação), i18n.
+- **Núcleo compartilhado (`studio/www/core/`):** Digest/MD5 puro, multipart, portal `/plugin_install`, ECP, descoberta, manager, `u501sh` (PING/ID/STAT/GET/HEAD/READCHUNK/EXEC/PUT/QUIT), MTD scan read-only, GitHub API (issue/PR/dry-run/redação), i18n (1213 chaves), e **`kernel_engine.js` (porte JS completo do `fallback_kernel.py`)**: kallsyms, ELF, uImage+CRC, AImage, gzip/LZMA/XZ, TAR, AES de `update.roku`, **Capstone 5 WASM** Thumb-2 + `ctl_table` → todos os offsets e **superroot/grsec/flags** com paridade exata ao Python (H536X e Semp main/rescue).
 - **Assistente (primeira vez):** 6 passos guiados — boas-vindas/idioma, tutorial de dev mode/portal, IP + senha `rokudev` (vazia/obrigatória), instalar/atualizar o app Miragem, checar suporte (suportada → abra o app na TV e aperte o botão de root; kernel não validado → texto positivo + coleta uid 501/autoport seguro) e concluir no **Manager**. Retorno pede só IP+senha; botão **Refazer passo a passo** no Manager.
 - **Atualizações:** compara o app `dev` da TV com o `miragem-roku.zip` 1.2.0 e **instala/atualiza pelo portal**; consulta GitHub Releases e mostra aviso/link/asset quando há Studio novo (não auto-substitui o binário).
 - **Visual:** tema claro Miragem (creme/rosa-lilás/azul acinzentado), wordmark oficial `miragem` em minúsculas, ícones/splash do logo oficial no Windows e Android.
 - **Segurança:** nunca grava/flasha MTD/NVRAM/U-Boot; `PUT` só em `/tmp`; não envia firmware/dumps/chaves; token GitHub fica no armazenamento seguro do aparelho e é redigido em logs/pacotes.
-- **Build:** Windows 1.0.2 validado (NSIS + ZIP portátil); **Linux AppImage**, **macOS DMG/ZIP unsigned** (Gatekeeper) e **APK Android** via GitHub Actions (`studio-android.yml`, `studio-desktop.yml`). Testes: `cd studio && npm test` (runner `scripts/run-tests.mjs`, **50/50**).
+- **Build:** Windows 1.0.3 validado (NSIS + ZIP portátil); **Linux AppImage**, **macOS DMG/ZIP unsigned** (Gatekeeper) e **APK Android** via GitHub Actions (`studio-android.yml`, `studio-desktop.yml`). Testes: `cd studio && npm test` (runner `scripts/run-tests.mjs`, **57/57**).
 - **Senha do portal dev:** definida por você no dev mode da TV; **não há senha padrão**. O campo inicia vazio e é obrigatório para conectar/instalar; fica salvo apenas no `localStorage` do aparelho.
 
 Detalhes: [`docs/STUDIO.md`](docs/STUDIO.md) e [`studio/README.md`](studio/README.md).
@@ -120,7 +121,7 @@ Saídas: [`brightscript-re/fallback/h536x-mtd-u501/`](https://github.com/teogabr
 ## 🚀 Início rápido
 
 ### A) Pelo Miragem Studio (recomendado — ParseJSON, sem Ginga)
-1. Baixe e rode `Miragem-Studio-1.0.2-win-x64.exe` (ou o ZIP portátil) no PC; no celular, use o APK do Actions. Na primeira vez o **assistente guiado** abre sozinho.
+1. Baixe e rode `Miragem-Studio-1.0.3-win-x64.exe` (ou o ZIP portátil) no PC; no celular, use o APK do Actions. Na primeira vez o **assistente guiado** abre sozinho.
 2. No passo de dev mode, ative o modo desenvolvedor na TV e defina uma senha do portal (`rokudev`).
 3. O assistente pede IP + senha (vazia/obrigatória), instala/atualiza o `miragem-roku.zip` e verifica o suporte.
 4. Se suportada: abra o app Miragem na TV e pressione o botão de root (ParseJSON UAF); o Studio detecta root/manager e abre o **Manager**. Se o kernel ainda não for validado, o Studio explica que o Miragem funciona via uid 501, coleta o kernel/autoport com segurança e tenta o retry só com alvo/payload validado. Nas próximas vezes basta IP + senha (ou use **Refazer passo a passo** no Manager).
@@ -230,5 +231,5 @@ payload/      binários publicados por alvo (opcional)
 </p>
 
 <p align="center">
-  <a href="LICENSE">MIT</a> · <a href="SECURITY.md">Segurança</a> · <a href="docs/LEGAL.md">Legal</a> · <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.2">Release v1.0.2</a>
+  <a href="LICENSE">MIT</a> · <a href="SECURITY.md">Segurança</a> · <a href="docs/LEGAL.md">Legal</a> · <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.3">Release v1.0.3</a>
 </p>

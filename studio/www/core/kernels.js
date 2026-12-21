@@ -2,6 +2,7 @@
 // Puro JS: roda no Electron, WebView Android e testes Node.
 import { formatBytes } from './bytes.js';
 import { t } from './i18n.js';
+import { makeTargetEntry } from './kernel_engine.js';
 
 export const OFFSET_KEYS = [
   '_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues', 'rb_erase', 'current_chrooted',
@@ -230,7 +231,7 @@ function collectExtraSymbols(analysis) {
  * Gera rascunho completo no schema de kernels.json com TODO explicito no que nao for derivavel
  * so por kallsyms/coleta (offsets de struct e bloco superroot/grsec).
  */
-export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analysis = null, extraSymbols = null } = {}) {
+export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analysis = null, extraSymbols = null, full = null, opts: draftOpts = null } = {}) {
   const meta = extractKernelMeta(collection, reported);
   const kallsymsText = collection?.files?.['/proc/kallsyms']?.text || '';
   const parsed = kallsymsText ? parseKallsyms(kallsymsText) : { symbols: new Map(), count: 0, zeroCount: 0 };
@@ -241,6 +242,50 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
   }
   const symFound = findExploitSymbols(symMap);
   const evalRes = evaluateCollection({ collection, reported, kernelsDoc, extraSymbols: extra });
+  const fullCand = full || (analysis && analysis.analysis && typeof analysis.analysis.offsets === 'object' && (analysis.raw_kernel_sha256 || analysis.kernel_info) ? analysis : null);
+  if (fullCand) {
+    const o = draftOpts || {};
+    const osver = o.os_version || ([meta.os, meta.softwareBuild].filter(Boolean).join('.') || undefined);
+    const build = o.build || meta.buildInfo || meta.buildNumber || undefined;
+    const model = o.model || meta.model || 'unknown';
+    const target = makeTargetEntry(fullCand, {
+      ...o, model, os_version: osver, build, arch: o.arch || meta.arch || undefined,
+    }, 0);
+    if (meta.uname) target.uname = meta.uname.replace(/^(\S+\s+)\S+/, '$1<hostname>');
+    target._symbolEvidence = Object.fromEntries(SYMBOL_KEYS.filter((k) => target.offsets[k] && target.offsets[k] !== 'TODO').map((k) => [k, { symbol: k, addr: target.offsets[k] }]));
+    target._todo = Array.isArray(target._todos) ? target._todos.map((x) => x.why || JSON.stringify(x)) : [];
+    delete target._todos;
+    const osFull = [meta.os || '', meta.softwareBuild || ''].filter(Boolean).join('.') || target.os || 'TODO';
+    if (!target.uname) target.uname = 'TODO';
+    const draft = {
+      schema: 1,
+      updated: new Date().toISOString().slice(0, 10),
+      _draft: true,
+      _note: t('kdNote'),
+      _source: {
+        host: collection?.host || reported.host || '',
+        collectedAt: meta.collectedAt || new Date().toISOString(),
+        u501Banner: collection?.banner || '',
+        kallsyms: collection?.files?.['/proc/kallsyms'] ? { size: collection.files['/proc/kallsyms'].size, md5: collection.files['/proc/kallsyms'].md5, symbols: parsed.count } : null,
+        files: Object.fromEntries(Object.entries(collection?.files || {}).map(([p, f]) => [p, f.error ? { error: f.error } : { size: f.size, md5: f.md5 }])),
+        mtd: (collection?.mtd || []).map((m) => ({ dev: m.dev, name: m.name, size: m.size, device: m.device })),
+        kernelAnalysis: analysis ? { file: analysis.name || analysis.file || '', size: analysis.size, md5: analysis.md5, format: analysis.rootFormat || analysis.format || '', notes: (analysis.notes || []).slice(0, 20), stages: (analysis.stages || []).length } : null,
+        full: { origin: fullCand.origin || '', container: fullCand.container || '', raw_kernel_sha256: fullCand.raw_kernel_sha256 || '', base: fullCand.base || '' },
+      },
+      _validation: evalRes.matchedTarget ? {
+        matchedTargetId: evalRes.matchedTarget.id,
+        checks: evalRes.symbolValidation?.checks || [],
+        targetChecks: evalRes.match.best.checks,
+        symbolsOk: evalRes.symbolValidation?.ok,
+        supported: evalRes.supported,
+      } : { matchedTargetId: null, why: t('kdUnknownReason'), targetChecks: evalRes.match.results.map((r) => ({ id: r.target.id, checks: r.checks })) },
+      _offsetsDerived: Object.values(target.offsets || {}).every((v) => v !== 'TODO'),
+      _superrootDerived: target.superroot?.grsec_block !== 'TODO' && target.superroot?.grsec_lock !== 'TODO' && Object.keys(target.superroot?.flags || {}).length > 0,
+      targets: [target],
+    };
+    void osFull;
+    return { draft, evaluation: evalRes, symbols: symFound.found, meta, full: fullCand };
+  }
   const offsets = {};
   for (const key of OFFSET_KEYS) {
     if (SYMBOL_KEYS.includes(key)) offsets[key] = symFound.found[key] ? symFound.found[key].hex : 'TODO';
