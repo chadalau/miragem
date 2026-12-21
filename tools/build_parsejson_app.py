@@ -65,6 +65,7 @@ def copy_bin(src, name, mode=0o755):
     dst = os.path.join(BIN, name)
     if not os.path.isfile(src):
         raise SystemExit("bin ausente: %s" % src)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copyfile(src, dst)
     os.chmod(dst, mode)
 
@@ -140,6 +141,11 @@ def stage_assets():
     copy_bin(os.path.join(tools, "apps.sh"), "apps.sh", 0o755)
     copy_bin(os.path.join(tools, "miragem_bootstrap.sh"), "miragem_bootstrap.sh", 0o755)
     copy_bin(os.path.join(tools, "roku_after_root.sh"), "after_root.sh", 0o755)
+    # H536X validado (1.2.0): binarios/script antigos usados pelo app somente no alvo H536X default
+    legacy_src = os.path.join(tools, "legacy_h536x")
+    for lname, ldst in (("gx_bind_soft", "gx_bind_soft"), ("srpatch", "srpatch"),
+                        ("sroot_tool", "sroot_tool"), ("roku_after_root.sh", "after_root.sh")):
+        copy_bin(os.path.join(legacy_src, lname), os.path.join("legacy_h536x", ldst), 0o755)
     copy_bin(os.path.join(tools, "roku_detach_legacy.sh"), "detach.sh", 0o755)
     copy_bin(os.path.join(ROOT, "app", "manager.html"), "manager.html", 0o644)
     copy_bin(os.path.join(ROOT, "kernels.json"), "kernels.json", 0o644)

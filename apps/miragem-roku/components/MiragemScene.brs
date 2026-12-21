@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.1"
+    m.appVersion = "1.2.3"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
@@ -3843,6 +3843,19 @@ function copyPayloadCmd() as String
     return bridgePrefix() + "p=${d%/tmp:}; mkdir -p /tmp/appx; cp -f $p/pkg:/bin/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/rootagent_clean /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/u501sh /tmp/appx/after_root.sh 2>/dev/null; echo COPY_OK > $d/copy.log"
 end function
 
+function isLegacyH536xTarget(kt as Object) as Boolean
+    if kt = invalid then return false
+    if getStr(kt, "id") <> "h536x-15.0.4.5537" then return false
+    if getStr(kt, "kernel") <> "4.9.118" then return false
+    if Instr(1, getStr(kt, "build"), "04E05537A") = 0 then return false
+    return true
+end function
+
+function legacyPayloadCmd() as String
+    ' H536X default: usa os binarios/after_root 1.2.0 validados (sem runtime-config)
+    return bridgePrefix() + "p=${d%/tmp:}; cp -f $p/pkg:/bin/legacy_h536x/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/after_root.sh 2>/dev/null; echo LEGACY_OK > $d/legacy.log"
+end function
+
 function verifyKernelCmd() as String
     return bridgePrefix() + "{ echo ID=$(id 2>&1); echo UNAME=$(uname -a 2>&1); echo PLID=$(cat /etc/BUILD_PLID 2>/dev/null); echo BUILD=$(cat /etc/build-info 2>/dev/null); echo VERSION=$(head -n 1 /proc/version 2>/dev/null); echo MAPS; cat /proc/$PPID/maps 2>&1 | head -n 40; } > $d/kernel.txt 2>&1"
 end function
@@ -4062,6 +4075,16 @@ sub startParseJsonInstall()
         return
     end if
     m.installer.kernelTarget = kt
+    if isLegacyH536xTarget(kt) then
+        lcmd = legacyPayloadCmd()
+        applySysGot()
+        runValCmd(lcmd)
+        restoreGot(true)
+        ltmp = ReadAsciiFile("tmp:/legacy.log")
+        if ltmp = invalid then ltmp = "(sem legacy.log)"
+        print "MIRAGEM: H536X legacy 1.2.0 payload ativo: "; ltmp
+        instLogLine("H536X validado: usando binarios/after_root legacy 1.2.0 (" + clip(ltmp, 60) + ")")
+    end if
     instLogLine("Kernel suportado: " + getStr(kt, "id") + " -> GhostLock (gx_bind_soft esc)")
     gcmd = ghostLaunchCmd()
     applySysGot()

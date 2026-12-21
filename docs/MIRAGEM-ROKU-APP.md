@@ -13,10 +13,10 @@ root+superroot ativos, manager em `0.0.0.0:8090`), sem flash/MTD/update/reboot.
 Detalhes técnicos completos, evidências e limitações:
 `brightscript-re/ROKU-APP-STORE-FIX.md` e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.4):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.4/miragem-roku.zip>
-(2.536.890 B, md5 `f57d7389d30ec3e8bde63eae78fd9f77`). O **Miragem Studio
-1.0.4** (PC Windows `.exe`/portátil; APK Android e builds desktop pelos
+**Download (release v1.0.5):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.5/miragem-roku.zip>
+(3.172.534 B, md5 `536bdfe819ec38f2334d8fda66ea48f8`). O **Miragem Studio
+1.0.5** (PC Windows `.exe`/portátil; APK Android e builds desktop pelos
 workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo ZIP embutido
 — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e `docs/STUDIO.md` §4.
 i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
@@ -78,16 +78,16 @@ i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
   escalado proporcionalmente (LANCZOS), sem esticar/cortar. Foram regenerados
   `logo.png` (640x200 RGBA), `bg_fhd/bg_hd`, `icon_focus_{fhd,hd,sd}` (sem o
   texto antigo de categorias) e `splash_{fhd,hd}`; `manifest` atualizado para
-  versão 1.2.1 e subtítulo sem Tweaks.
+  versão 1.2.3 e subtítulo sem Tweaks.
 - **Build**: `python3 tools/build_parsejson_app.py --no-compile` (binários já
-  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **2.536.890
-  bytes**, MD5 **f57d7389d30ec3e8bde63eae78fd9f77**, 53 arquivos — e cópia em
+  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.172.534
+  bytes**, MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 53 arquivos — e cópia em
   `studio/www/resources/miragem-roku.zip` (mesmo md5).
 
 ## Estrutura
 
 - `apps/miragem-roku/`
-  - `manifest` (Miragem 1.2.1, ícones FHD/HD/SD, splash `#E7D2D8`)
+  - `manifest` (Miragem 1.2.3, ícones FHD/HD/SD, splash `#E7D2D8`)
   - `config.json` (manager `http://127.0.0.1:8090`, store GitHub, `lang=auto`,
     `launchId=dev`)
   - `source/main.brs` (entrypoint `roSGScreen` → `MiragemScene`; shims SGDEX)
@@ -143,8 +143,8 @@ instalação real.
 
 | Teste | Resultado |
 |---|---|
-| Instalar ZIP novo via portal Digest | OK: `Install Success`, 2.536.890 bytes, md5 `f57d7389d30ec3e8bde63eae78fd9f77`; `/nvram/incoming/dev.zip` com o mesmo md5 |
-| Compilar/carregar e lançar `dev` | OK, sem crash/debugger; `active-app=dev` "Miragem" 1.2.1 |
+| Instalar ZIP novo via portal Digest | OK: `Install Success`, 3.172.534 bytes, md5 `536bdfe819ec38f2334d8fda66ea48f8`; `/nvram/incoming/dev.zip` com o mesmo md5 |
+| Compilar/carregar e lançar `dev` | OK, sem crash/debugger; `active-app=dev` "Miragem" 1.2.3 |
 | Idioma automático | OK: log `MIRAGEM: lang auto locale='pt_BR' -> pt`; UI em PT; Ajustes mostra `Automático · detectado pt_BR → PT` / `AUTO` |
 | Override manual de idioma | OK: cyclei `AUTO→PT→EN` (UI em inglês: Home/System/Control/Store/Settings) e voltei para `AUTO` (PT), persistindo em `langMode` |
 | Migração do default antigo da loja | OK: registry antigo com `http://192.168.18.150:8800` foi ignorado/migrado; log `init ... store=https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json` |

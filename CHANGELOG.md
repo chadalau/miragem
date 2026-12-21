@@ -4,6 +4,45 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.5 — 2026-12-21
+
+### Correção do freeze H536X + H536X legacy + runtime-config para kernels novos
+- **Causa raiz do freeze na 1.0.4/1.2.1–1.2.2:** o watcher capturou
+  `/tmp/appx/after.log` na porta 2222 (`brightscript-re/STUDIO-1.0.5.md`): o
+  root/`gx_bind_soft` funcionava (`esc uid=0`), mas o **`srpatch` recompilado**
+  parava no meio da dança GhostLock de `grsec_lock` (`[ghost] ... requeue=-1
+  e=35` sem `chain trigger=0`/`ghost rc`), e ~4 s depois a TV congelava/caía
+  (watchdog). Também contribuíam: `tcfg_matches_defaults` não reconhecer o
+  `target.env` H536X (19 flags vs 25), `sroot_tool` usar ordem de `apply`
+  diferente da validada e `gx_bind_soft` separar as leituras de
+  `rq_curr`/`rq_idle` (corrida extra).
+- **Correção:** para o alvo H536X validado, o app Roku **1.2.3**
+  (`manifest build_version=3`) usa os **binários/script legacy 1.2.0** embutidos
+  em `bin/legacy_h536x/` (`gx_bind_soft` produção 1.2.0 md5
+  `99f5bbc5174afe917fd04425ad389003`, `srpatch` validado md5 `68fb42c4…`,
+  `sroot_tool` md5 `8fe1ddc5…`, `after_root.sh` 1.2.0 com
+  `--no-prim --allow-lock`). Os binários **runtime-config** (`target.env` +
+  `target_config.h`; `--no-prim` restaurado, default H536X corrigido, leitura
+  única `rq_curr+rq_idle`) continuam para alvos novos/testadores.
+- **Validado na TV H536X (boot frio sem root → app 1.2.3 → ParseJSON UAF):**
+  sem freeze; 2222 abriu ~18,8 s e 8090 ~21,7 s após Select; `after.log`:
+  `srpatch grsec_lock` → `chain trigger=0 e=0` → `OK`, `sroot_tool DONE
+  uid=0 bad=0`; `root:true`, superroot `F=0 L=0 M=0`, manager 8090, SSH 22,
+  2222/2320 abertos, `Home`/relaunch sem travar; `/nvram/incoming/dev.zip` =
+  ZIP novo (3.172.534 B, md5 `536bdfe819ec38f2334d8fda66ea48f8`).
+- **App Roku 1.2.3:** `miragem-roku.zip` **3.172.534 B** md5
+  `536bdfe819ec38f2334d8fda66ea48f8`, 58 arquivos, inclui `legacy_h536x` e o
+  caminho runtime-config/`autoApplyRoot`.
+- **Miragem Studio 1.0.5:** refinamentos de payload/runtime-config + app 1.2.3;
+  **62/62 testes** Windows/Node 24; build Windows NSIS `126.031.591 B` SHA256
+  `fe86c022…` e portátil `163.637.611 B` SHA256 `040ef28a…`; Android 1.0.5
+  (`versionCode 6`); release v1.0.5 com `miragem-roku.zip`, Studio Windows e
+  APK Android.
+- **Limitações:** o caminho **runtime-config para kernels novos continua não
+  validado em hardware** (primeiro teste pode causar panic/reboot; aviso na
+  UI/docs); H536X validado usa legacy; SquashFS/bzip2/lzo/lz4 do autoport
+  continuam com limites; root/superroot de sessão.
+
 ## v1.0.4 — 2026-12-21
 
 ### Payload GhostLock runtime-config + testadores (Studio 1.0.4 / app Roku 1.2.1)

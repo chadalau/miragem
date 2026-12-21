@@ -1,7 +1,7 @@
 # Bootstrap automático e gestão de apps (Miragem)
 
 Resumo do fluxo que o Miragem executa **quando inicia** (depois de obter root
-— pelo app Roku `Miragem 1.2.1` ParseJSON UAF em dev mode/sideload ou pelo
+— pelo app Roku `Miragem 1.2.3` ParseJSON UAF em dev mode/sideload ou pelo
 fluxo Ginga) para reativar tudo sem depender de clique manual e mantendo o
 boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
 `docs/INSTALL.md`, `docs/STUDIO.md` e `apps/miragem-roku/README.md`.
@@ -54,7 +54,7 @@ boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
    cada repo habilitado (https ou http local), baixa o pacote pelo Chromium e
    envia para `POST /api/store/package/<id>`
    (`/tmp/miragem/store/packages/<id>.zip`) antes de chamar `apps.sh install`.
-   No app Roku **`Miragem 1.2.1`** (`miragem-roku.zip`, ParseJSON UAF/`Miragem`
+   No app Roku **`Miragem 1.2.3`** (`miragem-roku.zip`, ParseJSON UAF/`Miragem`
    no slot `dev`), a aba **Loja** lê o mesmo `index.json` (com fallback
    `/api/store`), baixa com `AsyncGetToFile` e envia o ZIP binário cru via
    `AsyncPostFromFile` para o mesmo `/api/store/package/<id>`, além de

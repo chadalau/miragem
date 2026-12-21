@@ -95,9 +95,9 @@ test('payload: gera miragem-roku.zip em memoria com kernels.json/target.env/targ
   const cfg = JSON.parse(dec.decode(files['config.json']));
   assert.equal(cfg.autoApplyRoot, true); assert.equal(cfg.targetId, t.id);
   assert.ok(cfg.manager, 'config manager preservado'); assert.ok(cfg.store, 'config store preservado');
-  // app base resource contem o app 1.2.1 com runtime-config e default H536X
+  // app base resource contem o app 1.2.3 com runtime-config e default H536X
   const baseManifest = dec.decode(baseFiles['manifest']);
-  assert.match(baseManifest, /major_version=1/); assert.match(baseManifest, /minor_version=2/); assert.match(baseManifest, /build_version=1/);
+  assert.match(baseManifest, /major_version=1/); assert.match(baseManifest, /minor_version=2/); assert.match(baseManifest, /build_version=3/);
   const baseEnv = parseTargetEnv(dec.decode(baseFiles['bin/target.env']));
   assert.equal(baseEnv.id, 'h536x-15.0.4.5537');
   assert.equal(baseEnv.offsets.init_cred, '0x8092f2bc');
@@ -109,10 +109,10 @@ test('payload: gera miragem-roku.zip em memoria com kernels.json/target.env/targ
 test('test-result: sanitiza token/IP/MAC/serial, json/markdown/issue sem vazamentos', () => {
   const t = newTarget();
   const result = {
-    schema: 1, kind: 'miragem-studio-test-result', result: 'success', studioVersion: '1.0.4', appVersion: '1.2.1',
+    schema: 1, kind: 'miragem-studio-test-result', result: 'success', studioVersion: '1.0.5', appVersion: '1.2.3',
     target: { ...t, offsets: t.offsets, superroot: t.superroot },
     device: { model: 'Test TV', modelNumber: 'X1', os: '15.0.4.9999', build: 'G1G.04E09999A' },
-    payload: { name: `miragem-roku-payload-${t.id}.zip`, size: 2530000, md5: '0123456789abcdef0123456789abcdef', appVersion: '1.2.1' },
+    payload: { name: `miragem-roku-payload-${t.id}.zip`, size: 2530000, md5: '0123456789abcdef0123456789abcdef', appVersion: '1.2.3' },
     checks: { root: true, manager: true, superroot: true, ssh: true },
     phases: [{ name: 'install_app', ok: true, at: '2026-12-21T12:00:00Z' }],
     log: [
@@ -142,7 +142,7 @@ test('test-result: sanitiza token/IP/MAC/serial, json/markdown/issue sem vazamen
   assert.ok(big.prefilledUrl.length < 5000);
 });
 
-test('runtime-config C/app: target_config parser, binarios usam CFG, after_root valida primitiva, app 1.2.1 autoApplyRoot', () => {
+test('runtime-config C/app: target_config parser, binarios usam CFG, after_root valida primitiva, app 1.2.3 autoApplyRoot', async () => {
   const hdr = fs.readFileSync(path.join(STUDIO_DIR, '..', 'exploit', 'parsejson', 'target_config.h'), 'utf8');
   assert.match(hdr, /tcfg_load\(/); assert.match(hdr, /tcfg_validate\(/); assert.match(hdr, /tcfg_matches_defaults\(/);
   assert.match(hdr, /0x8092f2bcu/); assert.match(hdr, /0x8091e574u/); assert.match(hdr, /grsec_block/); assert.match(hdr, /flag\./);
@@ -154,12 +154,28 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   const srt = fs.readFileSync(path.join(STUDIO_DIR, '..', 'exploit', 'parsejson', 'sroot_tool.c'), 'utf8');
   assert.ok(srt.includes('tcfg_load')); assert.ok(srt.includes('cfg.apply'));
   const after = fs.readFileSync(path.join(STUDIO_DIR, '..', 'tools', 'roku_after_root.sh'), 'utf8');
-  assert.ok(after.includes('step grsec_lock --allow-lock')); assert.equal(after.includes('--no-prim --allow-lock'), false);
+  assert.ok(after.includes('step grsec_lock --no-prim --allow-lock'));
+  assert.equal(/step grsec_lock --allow-lock/.test(after), false, 'sem --no-prim nao pode (dobra GhostLock)');
+  assert.ok(hdr.includes('has_lock')); assert.ok(hdr.includes('c->nflags > d.nflags')); assert.ok(hdr.includes('grsec_lock != grsec_block+flag.grsec_lock'));
+  assert.ok(gxb.includes('CFG.rq_idle == CFG.rq_curr + 4'), 'H536X le curr+idle em 1 corrida');
+  assert.ok(srt.includes('!tcfg_matches_defaults(&cfg)'), 'H536X usa ordem antiga default_flags');
   const brs = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'components', 'MiragemScene.brs'), 'utf8');
-  assert.ok(brs.includes('m.appVersion = "1.2.1"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
+  assert.ok(brs.includes('m.appVersion = "1.2.3"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
   // zip base tem binarios recompilados e config runtime H536X
   const z = unzipSync(BASE_ZIP);
   assert.ok(z['bin/gx_bind_soft'] && z['bin/srpatch'] && z['bin/sroot_tool'] && z['bin/target.env'] && z['bin/target.json']);
   const envTxt = dec.decode(z['bin/target.env']);
   assert.ok(envTxt.includes('grsec_block=0x8091e518')); assert.ok(envTxt.includes('task_cred=0x510')); assert.ok(envTxt.includes('flag.grsec_lock=0x5c'));
+  const binAfter = dec.decode(z['bin/after_root.sh']);
+  assert.ok(binAfter.includes('step grsec_lock --no-prim --allow-lock'));
+  assert.equal(/step grsec_lock --allow-lock/.test(binAfter), false);
+  // H536X legacy validado (1.2.0): arquivos embutidos e selecao no app
+  for (const [name, md5] of [['gx_bind_soft','99f5bbc5174afe917fd04425ad389003'],['srpatch','68fb42c4f8d10097e0bae69b3c221862'],['sroot_tool','8fe1ddc5b90b1c0375a2f1976ade05f4']]) {
+    assert.ok(z['bin/legacy_h536x/' + name], 'legacy ' + name);
+    const { md5: md5fn } = await import('../www/core/bytes.js');
+    assert.equal(md5fn(z['bin/legacy_h536x/' + name]), md5, 'legacy md5 ' + name);
+  }
+  const legAfter = dec.decode(z['bin/legacy_h536x/after_root.sh']);
+  assert.ok(legAfter.includes('step grsec_lock --no-prim --allow-lock'));
+  assert.ok(brs.includes('isLegacyH536xTarget')); assert.ok(brs.includes('legacyPayloadCmd')); assert.ok(brs.includes('pkg:/bin/legacy_h536x'));
 });
