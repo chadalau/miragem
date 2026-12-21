@@ -1,7 +1,7 @@
 # Multi-plugin / segundo app custom na Roku TV 15.0.4.5537
 
 > **Nota histórica:** este é o registro do PoC de 2026-12-17, feito com o app
-> `Miragem 1.0.1` (414 KB). O app Roku atual é o **`Miragem 1.2.0`**
+> `Miragem 1.0.1` (414 KB). O app Roku atual é o **`Miragem 1.2.1`**
 > (`apps/miragem-roku/dist/miragem-roku.zip`, 2.514.963 B, md5
 > `00b380036951806a7f562541c56752c1`), com 5 abas (sem Tweaks), **Loja GitHub**
 > (`miragem-apps/index.json`) e idioma automático; a instalação/remoção atual

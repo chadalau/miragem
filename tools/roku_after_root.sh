@@ -3,7 +3,7 @@
 # depois do ParseJSON UAF -> GhostLock, sem depender do PC.
 #
 # 1. staging do gerenciador/SSH a partir de /tmp/appx (copia do pkg do app);
-# 2. superroot: srpatch step grsec_lock --no-prim --allow-lock + sroot_tool;
+# 2. superroot: srpatch step grsec_lock --allow-lock (valida primitiva+sysctl) + sroot_tool;
 # 3. sobe miragemd (8090) e Dropbear SSH (22); rootagent ja sobe o bindsh 2222;
 # 4. grava /tmp/appx/after.log e /tmp/appx/install.done para o app acompanhar.
 APPX=/tmp/appx
@@ -31,6 +31,7 @@ trap finish EXIT
 
 log "START uid=$(id -u 2>/dev/null) pid=$$ kernel=$(uname -r 2>/dev/null)"
 log "BUILD $(cat /etc/build-info 2>/dev/null | tr -d '\r\n ') PLID=$(cat /etc/BUILD_PLID 2>/dev/null | tr -d '\r\n ')"
+log "TARGET $(grep -E '^(id|build|kernel|os|grsec_block|grsec_lock)=' "$APPX/target.env" 2>/dev/null | tr '\n' ' ')"
 
 # --- diretorios e staging do manager -----------------------------------------
 mkdir -p /tmp/miragem/www /tmp/miragem/ssh/bin /tmp/miragem/ssh/home \
@@ -100,7 +101,7 @@ if [ -x "$APPX/srpatch" ]; then
         lockv=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null)
         [ "$lockv" = "0" ] && break
         log "SRPATCH step grsec_lock try=$((i+1))"
-        "$APPX/srpatch" step grsec_lock --no-prim --allow-lock >> "$LOG" 2>&1
+        "$APPX/srpatch" step grsec_lock --allow-lock >> "$LOG" 2>&1
         i=$((i + 1))
     done
 else

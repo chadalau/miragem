@@ -178,23 +178,44 @@ def stage_assets():
             os.chmod(shadow, 0o600)
         except Exception as e:
             print("aviso: nao gerei ssh_shadow (%s); mantenha o existente" % e)
-    # target.env a partir de kernels.json (primeiro alvo com superroot)
+    # target.env/target.json completos a partir de kernels.json (primeiro alvo com superroot)
     kj = json.load(open(os.path.join(ROOT, "kernels.json")))
     t = next((x for x in kj.get("targets", []) if x.get("superroot")), None)
     if t:
         sr = t["superroot"]
+        offs = t.get("offsets") or {}
         lines = [
+            "format=1",
             "id=%s" % t.get("id", ""),
-            "build=%s" % t.get("build", ""),
-            "kernel=%s" % t.get("kernel", ""),
+            "model=%s" % t.get("model", ""),
             "os=%s" % t.get("os", ""),
+            "build=%s" % t.get("build", ""),
+            "build_suffix=%s" % (t.get("build_suffix") or (t.get("build", "").split(".", 1)[1] if "." in t.get("build", "") else t.get("build", ""))),
+            "kernel=%s" % t.get("kernel", ""),
+            "arch=%s" % t.get("arch", ""),
             "supported=1",
             "lock_optional=%d" % (1 if sr.get("lock_optional") else 0),
             "lock=%s" % sr.get("grsec_lock", ""),
+            "grsec_block=%s" % sr.get("grsec_block", ""),
+            "grsec_lock=%s" % sr.get("grsec_lock", ""),
         ]
+        for k in ("_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
+                  "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred",
+                  "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted",
+                  "page_offset", "task_size", "thread_size"):
+            if k in offs:
+                lines.append("%s=%s" % (k, offs[k]))
+        lines.append("apply=%s" % ",".join(sr.get("apply") or []))
+        lines.append("left_enabled=%s" % ",".join(sr.get("left_enabled") or []))
+        for name, off in (sr.get("flags") or {}).items():
+            lines.append("flag.%s=%s" % (name, off))
         with open(os.path.join(BIN, "target.env"), "w") as f:
             f.write("\n".join(lines) + "\n")
         os.chmod(os.path.join(BIN, "target.env"), 0o644)
+        with open(os.path.join(BIN, "target.json"), "w") as f:
+            json.dump(t, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.chmod(os.path.join(BIN, "target.json"), 0o644)
     # payload JSON (groom N) por alvo ParseJSON; app le pkg:/parsejson_payload.hex
     bt = json.load(open(os.path.join(ROOT, "brightscript_targets.json")))
     tgt = bt["targets"][0]

@@ -5,7 +5,7 @@ O arquivo de dados é **`kernels.json`** (raiz do repositório).
 
 O Miragem roda no **Roku OS 15.0.4** por dois caminhos: em **TVs Roku com
 Ginga/DTV Play** (fluxo original) e, **sem Ginga**, pelo app Roku **ParseJSON
-UAF** (`miragem-roku.zip`, `Miragem 1.2.0`, dev mode/sideload). O registro
+UAF** (`miragem-roku.zip`, `Miragem 1.2.1`, dev mode/sideload). O registro
 começa com uma única entrada verificada: **15.0.4.5537** no **H536X / Philco
 PTV24G5YR2CP**, kernel **4.9.118 ARMv7** sem KASLR. Outras TVs no 15.0.4 entram
 como novas entradas em `kernels.json` (basta portar o GhostLock —
@@ -176,7 +176,7 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
   (`K_INIT_CRED`, `K_TCPWMEM_DATA`, ...). Trocar a tabela exige recompilar o
   RLD; ainda **não** existe um passo de build que leia `kernels.json`
   automaticamente para gerar o binário.
-- **App Roku `Miragem 1.2.0` (ParseJSON UAF):** depois do shell uid 501, o app
+- **App Roku `Miragem 1.2.1` (ParseJSON UAF):** depois do shell uid 501, o app
   confere kernel/build/OS na TV contra `kernels.json` (veja §1.3) e, em
   mismatch, **não roda o GhostLock**; sobe `u501sh` 2223 para o PC coletar/port
   com `tools/fallback_kernel.py`.

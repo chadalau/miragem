@@ -107,7 +107,7 @@ Achados mantidos como referência (leitura apenas, sem copiar segredos):
 ## 3. Catálogo da loja (`store/index.json` + `miragem-apps/index.json`)
 
 A loja usa o modelo de catálogo de repositórios `index.json` (projeto
-**miragem-apps**, sem IP local): o app Roku `Miragem 1.2.0` (aba **Loja**,
+**miragem-apps**, sem IP local): o app Roku `Miragem 1.2.1` (aba **Loja**,
 GitHub `https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json`)
 e a UI do gerenciador Ginga buscam o `index.json` de cada repo habilitado,
 baixam o pacote e enviam para o `miragemd` antes de chamar `apps.sh install`.

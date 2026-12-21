@@ -81,7 +81,7 @@ export async function checkStudioUpdate(transport, { currentVersion = APP_VERSIO
   }
 }
 
-/** Estado do app Miragem na TV vs versao embutida no ZIP (guid: MIRAGEM_APP_VERSION 1.2.0). */
+/** Estado do app Miragem na TV vs versao embutida no ZIP (guid: MIRAGEM_APP_VERSION 1.2.1). */
 export function appUpdateState({ installedApp = null, embeddedVersion = MIRAGEM_APP_VERSION } = {}) {
   const installedVersion = installedApp?.version ? String(installedApp.version) : '';
   if (!installedApp || !installedVersion) {

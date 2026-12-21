@@ -9,11 +9,13 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.0"
+    m.appVersion = "1.2.1"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
     m.debugForceDiscovery = false
+    m.autoApplyRoot = false
+    m.autoRootStarted = false
 
     m.nav = ["home", "system", "control", "store", "settings"]
     m.navIndex = 0
@@ -176,6 +178,7 @@ sub loadConfig()
     if jsonFlag(cfg, "debugSkipGhostlock") then m.debugSkipGhostlock = true
     if jsonFlag(cfg, "debugForceKernelUnsupported") then m.debugForceKernelUnsupported = true
     if jsonFlag(cfg, "debugForceDiscovery") then m.debugForceDiscovery = true
+    if jsonFlag(cfg, "autoApplyRoot") then m.autoApplyRoot = true
 
     sec = CreateObject("roRegistrySection", "Miragem")
     oldStoreDemo = false
@@ -904,6 +907,12 @@ sub processResponse(req as Object, res as Object)
         if rootOk and not m.debugForceInstaller then
             enterManagerMode()
         else
+            if m.installer.stage = "checking" and m.autoApplyRoot and not m.autoRootStarted then
+                m.autoRootStarted = true
+                print "MIRAGEM: autoApplyRoot ativo; iniciando ParseJSON UAF automaticamente"
+                startParseJsonInstall()
+                return
+            end if
             if m.installer.stage = "checking" and not m.ecpPending then
                 ' fonte redundante de alvo: ECP local (pode falhar/403 em loopback; nao bloqueia)
                 m.ecpPending = true

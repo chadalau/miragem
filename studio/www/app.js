@@ -14,6 +14,7 @@ import { buildPortReport, buildGithubIssuePayload, buildPublishFiles, bundleToJs
 import { checkStudioUpdate, appUpdateState, evaluateSupport } from './core/updates.js';
 import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep } from './core/onboarding.js';
 import { planAutoport, canSafelyRetryRoot, buildPortReportJson } from './core/autoport.js';
+import { validateDerivedTarget, buildPatchedAppZip, testResultJson, buildTestResultIssueUrl, sanitizeTestResult } from './core/payload.js';
 import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION, MIRAGEM_APP_VERSION } from './core/guides.js';
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,10 @@ const state = {
   fullUpdate: null,
   pyGenerated: null,
   pyReport: null,
+  patchedZip: null,
+  applyRunning: false,
+  applyLog: [],
+  testResult: null,
   wizardPollTimer: null,
   wizardPollBusy: false,
   returnErrorKey: '',
@@ -1278,6 +1283,245 @@ async function runFallbackKernel() {
   finally { btn.disabled = false; }
 }
 
+
+// ---------------------------------------------------------------------------
+// Payload GhostLock para kernel novo derivado (runtime target.env) + aplicar root
+// ---------------------------------------------------------------------------
+function alog(msg, level = 'info') {
+  const safe = redactForLog(msg);
+  state.applyLog.push(safe);
+  if (state.applyLog.length > 400) state.applyLog.shift();
+  log(safe, level);
+  if (state.onboarding.active) wlog(safe, level);
+}
+function currentDerivedTarget() {
+  return state.pyGenerated?.targets?.[0] || state.draft?.targets?.[0] || null;
+}
+function renderAutoportApplyUi() {
+  const info = $('autoport-apply-info');
+  const btn = $('btn-autoport-apply');
+  const saveBtn = $('btn-autoport-save-result');
+  const sendBtn = $('btn-autoport-send-result');
+  const tile = $('autoport-apply-tile');
+  const target = currentDerivedTarget();
+  const val = target ? validateDerivedTarget(target) : { ok: false, reason: '' };
+  if (info) {
+    let msg = t('autoportApplyNoTarget');
+    if (state.applyRunning) msg = t('autoportApplyRunning');
+    else if (target && val.ok) msg = t('autoportApplyReady', { model: target.model || target.id, kernel: target.kernel || '?', id: target.id || '?' });
+    else if (target) msg = t('autoportApplyBlocked', { reason: val.reason || '?' });
+    info.textContent = msg;
+  }
+  if (tile) tile.className = 'hub-tile ' + (state.testResult ? (state.testResult.result === 'success' ? 'good' : 'alert') : (target && val.ok ? 'alert' : ''));
+  if (btn) {
+    btn.classList.toggle('hidden', !(target && val.ok));
+    btn.disabled = !!state.applyRunning;
+  }
+  if (saveBtn) { saveBtn.classList.toggle('hidden', !state.testResult); saveBtn.disabled = !!state.applyRunning; }
+  if (sendBtn) { sendBtn.classList.toggle('hidden', !state.testResult); sendBtn.disabled = !!state.applyRunning; }
+}
+async function probePortStatus(port, timeoutMs = 700) {
+  try {
+    if (!transport.probePort) return false;
+    const r = await transport.probePort({ host: state.ip, port, timeoutMs });
+    return !!(r && (typeof r === 'object' ? (r.open ?? r.ok ?? true) : r));
+  } catch { return false; }
+}
+async function pollRootAfterApply(timeoutMs = 90000) {
+  const checks = { root: false, manager: false, superroot: false, ssh: false };
+  const t0 = Date.now();
+  let attempt = 0;
+  let lastLog = 0;
+  while (Date.now() - t0 < timeoutMs) {
+    attempt++;
+    try {
+      const st = await getManagerStatus(transport, state.ip, { port: 8090, timeoutMs: 2500 });
+      checks.manager = !!st.ok;
+      checks.root = !!(st.ok && st.data && st.data.root);
+      if (st.ok && st.data) {
+        if (state.device?.summary) Object.assign(state.device.summary, { managerOnline: true, root: !!st.data.root, tvsh: !!st.data.tvsh, devmode: !!st.data.devmode });
+      }
+      const sr = await getSuperroot(transport, state.ip, { port: 8090, timeoutMs: 2500 });
+      checks.superroot = !!(sr.ok && sr.data && sr.data.active);
+      if (sr.ok && state.device?.summary) Object.assign(state.device.summary, { superrootActive: !!sr.data.active });
+      if (checks.root || checks.manager || attempt % 3 === 0) checks.ssh = await probePortStatus(22, 700);
+      if (state.testResult) state.testResult.checks = { ...checks };
+      const now = Date.now();
+      if (now - lastLog >= 6000) {
+        lastLog = now;
+        alog(t('autoportApplyPoll', { n: attempt, root: String(checks.root), manager: String(checks.manager), superroot: String(checks.superroot), ssh: String(checks.ssh) }), checks.root ? 'ok' : 'dim');
+      }
+      if (checks.root && checks.manager && checks.superroot) {
+        // SSH pode levar ~1-2s extra para abrir; espera curta sem bloquear sucesso
+        if (!checks.ssh) {
+          for (let i = 0; i < 3 && !checks.ssh; i++) { await new Promise((r) => setTimeout(r, 700)); checks.ssh = await probePortStatus(22, 700); }
+          if (state.testResult) state.testResult.checks = { ...checks };
+        }
+        return checks;
+      }
+    } catch { /* continua poll */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return checks;
+}
+async function finalizeApplyResult({ result, failure = '', from = 'manager' } = {}) {
+  if (state.testResult) {
+    state.testResult.result = result;
+    state.testResult.failure = failure || '';
+    state.testResult.finishedAt = new Date().toISOString();
+    state.testResult.log = state.applyLog.slice(-240);
+    state.testResult = sanitizeTestResult(state.testResult);
+    try { lsSet('miragem.lastTestResult', JSON.stringify(state.testResult)); } catch { /* ignore */ }
+  }
+  state.applyRunning = false;
+  renderManagerHub();
+  renderWizard();
+  renderAutoportApplyUi();
+  if (result === 'success') {
+    toast(t('autoportApplySuccessToast'), 'ok');
+    alog(t('autoportApplySuccessLog'), 'ok');
+    if (from === 'wizard') {
+      markOnboardingDone(localStorage);
+      stopWizardTimers();
+      hideOnboardingUi();
+      enterManagerScreen();
+    } else {
+      refreshManager();
+      detectManagerApp({ manual: false });
+    }
+  } else {
+    const msg = `${t('autoportApplyFailToast')}${failure ? ' · ' + failure : ''}`;
+    toast(t('autoportApplyFailToast'), 'err');
+    alog(msg, 'error');
+  }
+}
+async function applyDerivedTargetRoot({ from = 'manager' } = {}) {
+  if (state.applyRunning) return;
+  const target = currentDerivedTarget();
+  const v = validateDerivedTarget(target);
+  if (!v.ok) {
+    const msg = `${t('autoportPayloadBlocked')} · ${v.reason || '?'}`;
+    log(msg, 'error'); if (from === 'wizard') wlog(msg, 'error'); toast(t('autoportPayloadBlocked'), 'err');
+    return;
+  }
+  if (!state.ip) { toast(t('detectInvalidIp'), 'err'); log(t('detectInvalidIp'), 'error'); return; }
+  if (!state.digestPass) { const msg = t('digestPassRequired'); log(msg, 'error'); if (from === 'wizard') wlog(msg, 'error'); toast(msg, 'err'); return; }
+  if (!confirm(t('autoportApplyConfirm', { model: target.model || target.id, kernel: target.kernel || '?' }))) return;
+  state.applyRunning = true;
+  state.applyLog = [];
+  state.patchedZip = null;
+  const devSum = state.device?.summary || {};
+  const devData = state.device?.device?.data || {};
+  state.testResult = {
+    schema: 1, kind: 'miragem-studio-test-result', startedAt: new Date().toISOString(), result: 'pending',
+    studioVersion: APP_VERSION, appVersion: MIRAGEM_APP_VERSION,
+    target: {
+      id: target.id || '', model: target.model || '', os: target.os || '', build: target.build || '', build_suffix: target.build_suffix || '',
+      kernel: target.kernel || '', arch: target.arch || '', offsets: { ...(target.offsets || {}) },
+      superroot: JSON.parse(JSON.stringify(target.superroot || {})),
+    },
+    device: {
+      model: devSum.model || target.model || '',
+      modelNumber: devSum.modelNumber || devData.modelNumber || '',
+      os: devSum.osFull || [devSum.osVersion, devSum.softwareBuild].filter(Boolean).join('.') || target.os || '',
+      build: devSum.buildNumber || devData.buildNumber || target.build || '',
+    },
+    payload: null, phases: [], checks: { root: false, manager: false, superroot: false, ssh: false }, log: [], failure: '',
+  };
+  const phase = (name, ok, note = '') => {
+    const rec = { name, ok: !!ok, note: String(note || ''), at: new Date().toISOString() };
+    state.testResult.phases.push(rec);
+    return rec;
+  };
+  renderManagerHub(); renderWizard(); renderAutoportApplyUi();
+  try {
+    alog(t('autoportApplyPhaseBuild', { id: target.id }), 'info');
+    let baseBytes = null;
+    try {
+      const z = await transport.readResource(MIRAGEM_ZIP_NAME);
+      if (z && z.base64) baseBytes = base64ToBytes(z.base64);
+    } catch { /* fallback state.zip */ }
+    if (!baseBytes) {
+      if (!state.zip) await loadEmbeddedZip();
+      if (state.zip?.bytes?.length) baseBytes = state.zip.bytes;
+    }
+    if (!baseBytes?.length) throw new Error(t('autoportApplyNoBaseZip'));
+    let kernelsDoc = state.kernelsDoc;
+    if (!kernelsDoc || !Array.isArray(kernelsDoc.targets)) {
+      try { const kr = await transport.readResource('kernels.json'); kernelsDoc = JSON.parse(utf8Decode(base64ToBytes(kr.base64))); state.kernelsDoc = kernelsDoc; } catch { kernelsDoc = { schema: 1, targets: [] }; }
+    }
+    const built = buildPatchedAppZip({ baseZipBytes: baseBytes, target, kernelsDoc, autoApplyRoot: true });
+    state.patchedZip = { ...built, name: `miragem-roku-payload-${target.id}.zip` };
+    state.testResult.payload = { name: state.patchedZip.name, size: built.size, md5: built.md5, changed: built.changed, appVersion: MIRAGEM_APP_VERSION };
+    phase('build_payload', true, `${built.size} B md5=${built.md5} files=${built.changed.join(',')}`);
+    alog(t('autoportApplyPayloadBuilt', { size: formatBytes(built.size), md5: built.md5, files: built.changed.join(', ') }), 'ok');
+
+    alog(t('autoportApplyPhaseInstall'), 'info');
+    const installRes = await installZipViaPortal(transport, {
+      host: state.ip, zipBytes: built.zipBytes, filename: 'miragem-roku.zip', username: state.digestUser || 'rokudev', password: state.digestPass,
+      verify: true, verifyTimeoutMs: 12000, launch: false,
+      onLog: (m, lv) => { alog(m, lv || 'info'); },
+    });
+    state.testResult.install = { ok: !!installRes.ok, status: installRes.status || 0, parsed: installRes.parsed?.kind || '', error: installRes.error || '' };
+    phase('install_app', installRes.ok, installRes.error || `status=${installRes.status || '?'}`);
+    if (!installRes.ok) {
+      await finalizeApplyResult({ result: 'failed', failure: `${t('autoportApplyInstallFail')}: ${installRes.error || '?'}`, from });
+      return;
+    }
+    alog(t('autoportApplyInstalled'), 'ok');
+
+    alog(t('autoportApplyPhaseLaunch'), 'info');
+    const launch = await ecpLaunch(transport, state.ip, 'dev', { port: 8060 });
+    state.testResult.launch = { ok: !!launch.ok, status: launch.status || 0, error: launch.error || '' };
+    phase('launch_app', launch.ok, launch.error || `status=${launch.status || '?'}`);
+    if (!launch.ok) {
+      await finalizeApplyResult({ result: 'failed', failure: `${t('autoportApplyLaunchFail')}: ${launch.error || '?'}`, from });
+      return;
+    }
+    alog(t('autoportApplyTvInstruction'), 'warn');
+
+    alog(t('autoportApplyWait'), 'info');
+    phase('wait_root', true, 'waiting manager/root/superroot/ssh');
+    const checks = await pollRootAfterApply(85000);
+    state.testResult.checks = { ...checks };
+    if (checks.root && checks.manager && checks.superroot) {
+      phase('verify_root_superroot', true, `root=${checks.root} manager=${checks.manager} superroot=${checks.superroot} ssh=${checks.ssh}`);
+      state.onboarding.autoportApplied = true;
+      await finalizeApplyResult({ result: 'success', from });
+    } else {
+      const why = t('autoportApplyTimeout', { root: String(checks.root), manager: String(checks.manager), superroot: String(checks.superroot), ssh: String(checks.ssh) });
+      phase('verify_root_superroot', false, why);
+      await finalizeApplyResult({ result: 'timeout', failure: why, from });
+    }
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    state.testResult.phases.push({ name: 'error', ok: false, note: msg, at: new Date().toISOString() });
+    await finalizeApplyResult({ result: 'failed', failure: msg, from });
+  }
+}
+async function saveTestResultJson() {
+  if (!state.testResult) { toast(t('autoportApplyNoResult'), 'warn'); return; }
+  try {
+    const text = testResultJson(state.testResult);
+    const r = await transport.saveFile({ name: 'test-result.json', mime: 'application/json', base64: bytesToBase64(utf8Encode(text)) });
+    if (r.canceled) return;
+    log(t('autoportApplyResultSaved', { path: r.path || r.name || 'test-result.json' }), 'ok');
+    toast(t('autoportApplyResultSaved', { path: r.path || r.name || 'test-result.json' }), 'ok');
+  } catch (e) { log(t('fileSaveFail', { err: e.message || e }), 'error'); toast(t('fileSaveFail', { err: e.message || e }), 'err'); }
+}
+async function sendTestResultGithub() {
+  if (!state.testResult) { toast(t('autoportApplyNoResult'), 'warn'); return; }
+  try {
+    const repoTxt = ($('gh-repo')?.value || DEFAULT_GITHUB_REPO).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
+    const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoTxt) ? repoTxt : DEFAULT_GITHUB_REPO;
+    const p = buildTestResultIssueUrl(state.testResult, { repo });
+    const r = await transport.openExternal(p.prefilledUrl);
+    if (r && r.ok === false) throw new Error(r.error || 'open failed');
+    log(t('autoportApplyResultIssueOpened', { repo }), 'ok');
+    toast(t('autoportApplyResultIssueOpened', { repo }), 'ok');
+  } catch (e) { log(t('ghOpenFailLog', { err: e.message || e }), 'error'); toast(t('ghOpenFailToast', { err: e.message || e }), 'err'); }
+}
+
 // ---------------------------------------------------------------------------
 // GITHUB
 // ---------------------------------------------------------------------------
@@ -1421,6 +1665,9 @@ function bind() {
   $('btn-app-update').onclick = () => updateMiragemApp({ from: 'manager' });
   $('btn-app-launch2').onclick = () => launchMiragemApp('manager');
   $('btn-app-check').onclick = () => detectManagerApp({ manual: true });
+  $('btn-autoport-apply').onclick = () => applyDerivedTargetRoot({ from: 'manager' });
+  $('btn-autoport-save-result').onclick = saveTestResultJson;
+  $('btn-autoport-send-result').onclick = sendTestResultGithub;
   $('btn-studio-check').onclick = () => runStudioUpdateCheck({ silent: false });
   $('btn-studio-download').onclick = downloadStudioUpdate;
   $('btn-studio-update-download').onclick = downloadStudioUpdate;
@@ -1672,6 +1919,8 @@ function renderWizardSupport() {
       parts.push(`<div class="wizard-callout ${plan.canRetryRoot ? 'ok' : (plan.derivedAll ? 'ok' : 'err')}">${esc(t(plan.messageKey))}</div>`);
       if (plan.derivedOffsets || plan.derivedAll) parts.push(`<div class="hint">${esc(t('autoportDerivedCounts', { offsets: plan.derivedOffsets, total: plan.totalOffsets, superroot: plan.derivedAll ? t('autoportYes') : t('autoportNo') }))}</div>`);
       if (plan.derivedAll && plan.staticReady) parts.push(`<div class="wizard-callout">${esc(t('autoportStaticReady'))}</div>`);
+      if (plan.derivedAll) parts.push(`<div class="wizard-callout err">${esc(t('autoportRiskWarning'))}</div>`);
+      if (plan.derivedAll && validateDerivedTarget(currentDerivedTarget()).ok) parts.push(`<div class="hint">${esc(t('autoportTestersHint'))}</div>`);
       if (plan.missing?.length) parts.push(`<div class="hint">${esc(t('autoportMissingTitle'))}</div><ul>${plan.missing.slice(0, 14).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
       parts.push(`<div class="hint">${esc(t(plan.safetyNoteKey))}</div>`);
     } else if (state.onboarding.waitingU501 || state.onboarding.autoportTried) {
@@ -1690,7 +1939,7 @@ function renderWizardSupport() {
 }
 function wizardActionsHtml() {
   const ob = state.onboarding;
-  const busy = ob.busy || ob.appBusy || ob.autoportRunning;
+  const busy = ob.busy || ob.appBusy || ob.autoportRunning || state.applyRunning;
   const group = [];
   group.push(`<button class="btn ghost sm" data-wact="back" ${ob.step <= 1 || busy ? 'disabled' : ''}>${esc(t('wizardBackBtn'))}</button>`);
   const right = [];
@@ -1715,10 +1964,16 @@ function wizardActionsHtml() {
       right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
       if (!plan || state.onboarding.waitingU501) right.push(`<button class="btn primary sm" data-wact="auto-port" ${busy ? 'disabled' : ''}>${esc(t('wizardAutoPortBtn'))}</button>`);
       if (plan) {
+        const canApply = !!(plan.derivedAll && validateDerivedTarget(currentDerivedTarget()).ok);
+        if (canApply) right.push(`<button class="btn primary sm" data-wact="apply-root" ${busy ? 'disabled' : ''}>${esc(t('autoportApplyBtn'))}</button>`);
         right.push(`<button class="btn ghost sm" data-wact="export-draft">${esc(t('wizardExportDraftBtn'))}</button>`);
         right.push(`<button class="btn ghost sm" data-wact="export-report">${esc(t('wizardExportReportBtn'))}</button>`);
-        right.push(`<button class="btn primary sm" data-wact="goto-github">${esc(t('wizardGithubBtn'))}</button>`);
+        right.push(`<button class="btn ghost sm" data-wact="goto-github">${esc(t('wizardGithubBtn'))}</button>`);
         if (plan.canRetryRoot) right.push(`<button class="btn primary sm" data-wact="retry-root" ${busy ? 'disabled' : ''}>${esc(t('wizardRetryRootBtn'))}</button>`);
+      }
+      if (state.testResult) {
+        right.push(`<button class="btn ghost sm" data-wact="save-result" ${busy ? 'disabled' : ''}>${esc(t('autoportSaveResultBtn'))}</button>`);
+        right.push(`<button class="btn ghost sm" data-wact="send-test" ${busy ? 'disabled' : ''}>${esc(t('autoportSendResultBtn'))}</button>`);
       }
       right.push(`<button class="btn ghost sm" data-wact="finish" ${busy ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
     }
@@ -1951,6 +2206,7 @@ function renderManagerHub() {
   const tileS = $('studio-update-tile');
   if (tileS) tileS.className = 'hub-tile ' + (st?.ok ? (st.available ? 'alert' : 'good') : '');
   renderStudioUpdateBanner();
+  renderAutoportApplyUi();
 }
 function renderStudioUpdateBanner() {
   const el = $('studio-update-banner'); if (!el) return;
@@ -2207,6 +2463,9 @@ async function wizardAction(action) {
   if (action === 'check-root') { await pollWizardStatus(); return; }
   if (action === 'auto-port') { await runWizardAutoport(); return; }
   if (action === 'retry-root') { await retryRootSafe(); return; }
+  if (action === 'apply-root') { await applyDerivedTargetRoot({ from: 'wizard' }); return; }
+  if (action === 'save-result') { await saveTestResultJson(); return; }
+  if (action === 'send-test') { await sendTestResultGithub(); return; }
   if (action === 'export-draft') { await exportWizardDraft(); return; }
   if (action === 'export-report') { await exportWizardReport(); return; }
   if (action === 'goto-github') { gotoGithubFromWizard(); return; }

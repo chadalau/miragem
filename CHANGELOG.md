@@ -4,6 +4,41 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.4 — 2026-12-21
+
+### Payload GhostLock runtime-config + testadores (Studio 1.0.4 / app Roku 1.2.1)
+- **C runtime-config:** novo `exploit/parsejson/target_config.h`; `gx_bind_local.c`
+  (`gx_bind_soft`), `srpatch_soft.c` (`srpatch`) e `sroot_tool.c` leem offsets,
+  `grsec_block`/`grsec_lock`, flags e `apply` de `target.env` em `/tmp/appx`,
+  com fallback H536X e **bloqueio de config incompleta/inválida/TODO**; parser
+  validado em host (aceita H536X, rejeita inválido/TODO). Binários ARM
+  recompilados (`apps/miragem-roku/bin`).
+- **App Roku 1.2.1** (`miragem-roku.zip` **2.536.890 B**, md5
+  **`f57d7389d30ec3e8bde63eae78fd9f77`**): `MiragemScene.brs` com
+  `autoApplyRoot`, aceita `bin/kernels.json` dinâmico + `bin/target.env`/
+  `bin/target.json`; fluxo ParseJSON UAF/GhostLock automático no lançamento.
+- **Studio 1.0.4 (`core/payload.js` + UI wizard/Manager):**
+  - valida o alvo derivado (sem `TODO`, coerência de faixas/grsec);
+  - **Gera payload e tenta root**: monta `miragem-roku.zip` **em memória** com
+    `kernels.json`/`target.env`/`target.json`/`config.json autoApplyRoot=true`,
+    instala via portal Digest (senha obrigatória), lança o app, acompanha
+    root/superroot/manager/SSH; se falhar/timeout salva `test-result.json` e
+    abre issue de teste no GitHub (labels `teste-de-tv,kernel-port`, redigida);
+  - **aviso de risco** (offset errado em kernel novo pode causar panic/reboot,
+    só na própria TV, sem flash/MTD/update/reboot); nunca executa com offsets
+    incompletos;
+  - i18n **1243 chaves** PT-BR/EN/ES; guia [`docs/TESTERS.md`](docs/TESTERS.md);
+  - **62/62 testes** no Windows/Node 24 (inclui payload/runtime-config/
+    test-result + paridade H536X/Semp); build Windows 1.0.4 (NSIS
+    `125.401.174 B` SHA256 `4a4266a9…`; portátil `163.005.599 B` SHA256
+    `c97e13f4…`); Android `versionName 1.0.4`/`versionCode 5`.
+- **Limitação principal:** payload compilado/validado estaticamente e parser
+  testado em host, **sem execução em TV/emulador ARM** nesta entrega; a TV
+  H536X de referência ficou intocada. Primeiro teste em kernel novo ainda tem
+  risco de panic — daí o guia de testadores/relatório/issue.
+- Site/README/docs atualizados para **v1.0.4**; assets da release com
+  `miragem-roku.zip` 1.2.1, Studio Windows 1.0.4 e APK Android.
+
 ## v1.0.3 — 2026-12-21
 
 ### Miragem Studio 1.0.3 — porte JS completo do `fallback_kernel.py`

@@ -112,13 +112,25 @@ if not t:
     print("supported=0")
     sys.exit(0)
 sr = t.get("superroot") or {}
+print("format=1")
 print("id=%s" % t.get("id", ""))
+print("model=%s" % t.get("model", ""))
 print("build=%s" % t.get("build", ""))
+print("build_suffix=%s" % (t.get("build_suffix") or (t.get("build", "").split(".", 1)[1] if "." in t.get("build", "") else t.get("build", ""))))
 print("kernel=%s" % t.get("kernel", ""))
 print("os=%s" % t.get("os", ""))
+print("arch=%s" % t.get("arch", ""))
 print("supported=%d" % (1 if sr else 0))
 print("lock_optional=%d" % (1 if sr.get("lock_optional") else 0))
 print("lock=%s" % sr.get("grsec_lock", ""))
+if sr:
+    print("grsec_block=%s" % sr.get("grsec_block", ""))
+    print("grsec_lock=%s" % sr.get("grsec_lock", ""))
+    for k in ("_stext","init_cred","tcp_wmem_data","__per_cpu_offset","runqueues","rq_curr","rq_idle","task_fs","task_nsproxy","task_real_cred","task_cred","fs_root","mnt_namespace_root","rb_erase","current_chrooted","page_offset","task_size","thread_size"):
+        if k in (t.get("offsets") or {}): print("%s=%s" % (k, t["offsets"][k]))
+    print("apply=%s" % ",".join(sr.get("apply") or []))
+    print("left_enabled=%s" % ",".join(sr.get("left_enabled") or []))
+    for k,v in (sr.get("flags") or {}).items(): print("flag.%s=%s" % (k, v))
 PYEOF
 python3 "$HERE/tvput.py" /tmp/miragem/target.env "$TENV" || { rm -f "$TENV"; echo "ERRO: envio do target.env"; exit 1; }
 rm -f "$TENV"
