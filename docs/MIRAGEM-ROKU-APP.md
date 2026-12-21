@@ -81,7 +81,7 @@ i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
   versão 1.2.3 e subtítulo sem Tweaks.
 - **Build**: `python3 tools/build_parsejson_app.py --no-compile` (binários já
   presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.172.534
-  bytes**, MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 53 arquivos — e cópia em
+  bytes**, MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 58 arquivos — e cópia em
   `studio/www/resources/miragem-roku.zip` (mesmo md5).
 
 ## Estrutura
@@ -97,7 +97,7 @@ i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
     AsyncGetToFile e AsyncPostFromFile, timeout configurável)
   - `components/MiragemRow.xml/.brs`, `components/MiragemTile.xml/.brs`
   - `images/` + `make_assets.py` + `fonts/Parisienne-Regular.ttf`
-  - `dist/miragem-roku.zip` (pacote pronto; 53 arquivos)
+  - `dist/miragem-roku.zip` (pacote pronto; 58 arquivos)
   - `README.md` (instalação/teste/limitações)
 - `docs/MIRAGEM-ROKU-APP.md` (este arquivo).
 

@@ -274,8 +274,8 @@ test('dados reais da coleta H536X (brightscript-re/fallback_test_final): 4.9.118
   const sum = summarizeCollection(col, ev);
   assert.equal(sum.kernel, '4.9.118');
   assert.equal(sum.symbols._stext, '0x80100000');
-  assert.equal(JSON.stringify(sum).includes('X020004HNG21'), false);
-  assert.equal(JSON.stringify(draft).includes('X020004HNG21'), false);
+  assert.equal(JSON.stringify(sum).includes('TESTSERIAL0001'), false);
+  assert.equal(JSON.stringify(draft).includes('TESTSERIAL0001'), false);
 });
 
 test('dump MTD real (mtd5 PC 512K, sem kernel): analise honesta nao inventa kernel', async (t) => {

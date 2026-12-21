@@ -126,7 +126,7 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
 ## Estrutura
 
 ```
-manifest                        título Miragem 1.2.0, ícones/splash, splash_color #E7D2D8
+manifest                        título Miragem 1.2.3, ícones/splash, splash_color #E7D2D8
 source/main.brs                 entrypoint (roSGScreen → MiragemScene; shims SGDEX)
 components/MiragemScene.xml/.brs UI manager + instalador (5 abas: Início, Sistema, Controle, Loja, Ajustes)
 components/MiragemRow.xml/.brs  linha de lista focável
@@ -175,8 +175,8 @@ python3 tools/build_parsejson_app.py --no-compile
 cp -f apps/miragem-roku/dist/miragem-roku.zip studio/www/resources/miragem-roku.zip
 ```
 
-Pacote atual: `apps/miragem-roku/dist/miragem-roku.zip` — **2.514.963 bytes**,
-MD5 **00b380036951806a7f562541c56752c1**, 53 arquivos (mesmo md5 em
+Pacote atual (app Roku **1.2.3**): `apps/miragem-roku/dist/miragem-roku.zip` — **3.172.534 bytes**,
+MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 58 arquivos (mesmo md5 em
 `studio/www/resources/miragem-roku.zip` e em `/nvram/incoming/dev.zip` na TV
 de teste).
 

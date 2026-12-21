@@ -16,7 +16,7 @@ const PORTAL_PASS = 'fixture-pass-123';
 const DEVICE_XML = `<?xml version="1.0" encoding="UTF-8" ?>
 <device-info>
   <udn>28002000-0000-1000-8004-a429856c43fb</udn>
-  <serial-number>X020004HNG21</serial-number>
+  <serial-number>TESTSERIAL0001</serial-number>
   <device-id>S19GD5CHNG21</device-id>
   <vendor-name>Philco</vendor-name>
   <model-name>PTV24G5YR2CP</model-name>
@@ -151,7 +151,7 @@ test('ECP XML: device-info, apps e entidades', () => {
   assert.equal(d.softwareBuild, '5537');
   assert.equal(d.buildNumber, 'G1G.04E05537A');
   assert.equal(d.developerEnabled, true);
-  assert.equal(d.serialNumber, 'X020004HNG21');
+  assert.equal(d.serialNumber, 'TESTSERIAL0001');
   assert.equal(d.uptime, 1303);
   assert.equal(d.isTv, true);
   assert.equal(d.raw['keyed-developer-id'], undefined);

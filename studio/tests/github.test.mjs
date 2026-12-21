@@ -16,7 +16,7 @@ function fixture() {
   const token = 'ghp_TESTTOKEN1234567890abcdefghijklmnop';
   const logs = [
     'coleta uid501 em 192.168.18.76:2223',
-    'serial X020004HNG21 detectado',
+    'serial TESTSERIAL0001 detectado',
     `Authorization: Bearer ${token}`,
     'kallsyms: 6 símbolos',
     `token solto ${token}`,
@@ -26,12 +26,12 @@ function fixture() {
 
 test('sanitizacao: remove host/serial/MAC/token/IP e nunca inclui firmware/dumps', () => {
   const { draft, summary, logs, token } = fixture();
-  draft._source.serial = 'X020004HNG21';
+  draft._source.serial = 'TESTSERIAL0001';
   draft._source.firmware = { base64: 'AAAA'.repeat(100) };
   const san = sanitizeForPublish({ draft, collectionSummary: summary, logLines: logs, extraSecrets: [token] });
   const draftStr = JSON.stringify(san.draft);
   assert.equal(draftStr.includes('192.0.2.10'), false);
-  assert.equal(draftStr.includes('X020004HNG21'), false);
+  assert.equal(draftStr.includes('TESTSERIAL0001'), false);
   assert.equal(draftStr.includes(token), false);
   assert.equal(draftStr.includes('AAAA'.repeat(10)), false);
   assert.equal(Object.prototype.hasOwnProperty.call(san.summary, 'host'), false);
@@ -39,7 +39,7 @@ test('sanitizacao: remove host/serial/MAC/token/IP e nunca inclui firmware/dumps
   for (const l of san.logLines) {
     assert.equal(l.includes(token), false);
     assert.equal(l.includes('192.168.18.76'), false);
-    assert.equal(l.includes('X020004HNG21'), false);
+    assert.equal(l.includes('TESTSERIAL0001'), false);
   }
   assert.ok(san.logLines.some((l) => l.includes('<ip-tv>')));
   assert.ok(san.logLines.some((l) => l.includes('[REDACTED]')));
@@ -61,7 +61,7 @@ test('relatorio markdown: alvo, simbolos, validacao, TODOs e superroot; sem segr
   assert.match(md, /Validação contra kernels\.json/);
   assert.match(md, /Alvo conhecido compatível/);
   assert.equal(md.includes(token), false);
-  assert.equal(md.includes('X020004HNG21'), false);
+  assert.equal(md.includes('TESTSERIAL0001'), false);
   assert.equal(md.includes('192.168.18.76'), false);
   // ingles
   setLocale('en');

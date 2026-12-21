@@ -216,7 +216,7 @@ test('autoport: alvo conhecido pode retry seguro; kernel desconhecido fica prepa
   const report = buildPortReportJson({ plan: planU, draft: draftU, evaluation: evU, collection: colU, analysis: { name: 'dump', kernelDetected: true }, device: { modelNumber: 'H536X', osFull: '15.0.4.9999' } });
   assert.equal(report.schema, 1); assert.equal(report.kind, 'miragem-studio-port-report');
   const js = JSON.stringify(report);
-  assert.equal(js.includes('X020004HNG21'), false);
+  assert.equal(js.includes('TESTSERIAL0001'), false);
   assert.equal(report.plan.canRetryRoot, false);
   assert.equal(js.includes('ghp_'), false);
 });

@@ -118,21 +118,21 @@ test('test-result: sanitiza token/IP/MAC/serial, json/markdown/issue sem vazamen
     log: [
       'ghp_SECRETTOKEN1234567890abcdefghijklmnop',
       'portal http://192.168.18.76:80/plugin_install',
-      'mac aa:bb:cc:dd:ee:ff serial X020004HNG21',
+      'mac aa:bb:cc:dd:ee:ff serial TESTSERIAL0001',
       'build G1G.04E09999A offsets OK',
     ],
-    token: 'ghp_SECRETTOKEN1234567890abcdefghijklmnop', password: 'fixture-pass-123', serial: 'X020004HNG21', host: '192.168.18.76',
+    token: 'ghp_SECRETTOKEN1234567890abcdefghijklmnop', password: 'fixture-pass-123', serial: 'TESTSERIAL0001', host: '192.168.18.76',
   };
   const clean = sanitizeTestResult(result);
   assert.equal(clean.token, undefined); assert.equal(clean.password, undefined); assert.equal(clean.serial, undefined); assert.equal(clean.host, undefined);
   const json = testResultJson(result);
-  for (const bad of ['ghp_SECRET', 'fixture-pass-123', 'X020004HNG21', 'aa:bb:cc:dd:ee:ff', '192.168.18.76']) assert.equal(json.includes(bad), false, bad);
+  for (const bad of ['ghp_SECRET', 'fixture-pass-123', 'TESTSERIAL0001', 'aa:bb:cc:dd:ee:ff', '192.168.18.76']) assert.equal(json.includes(bad), false, bad);
   assert.ok(json.includes('G1G.04E09999A'));
   assert.equal(JSON.parse(json).target.offsets._stext, '0x80100000');
   const md = buildTestResultMarkdown(result, { repo: 'teogabrielofc/miragem' });
   assert.match(md, /Teste de TV/); assert.match(md, /Test TV/); assert.match(md, /4\.9\.118/);
   assert.match(md, /0x80100000/); assert.match(md, /grsec_block/); assert.match(md, /Resultado:\*\* success/);
-  for (const bad of ['ghp_SECRET', 'fixture-pass-123', 'X020004HNG21', 'aa:bb:cc:dd:ee:ff', '192.168.18.76']) assert.equal(md.includes(bad), false, bad);
+  for (const bad of ['ghp_SECRET', 'fixture-pass-123', 'TESTSERIAL0001', 'aa:bb:cc:dd:ee:ff', '192.168.18.76']) assert.equal(md.includes(bad), false, bad);
   const issue = buildTestResultIssueUrl(result, { repo: 'teogabrielofc/miragem' });
   assert.match(issue.title, /^\[Teste de TV\] Test TV \/ Modelo X · 4\.9\.118/);
   assert.match(issue.prefilledUrl, /^https:\/\/github\.com\/teogabrielofc\/miragem\/issues\/new\?title=/);
