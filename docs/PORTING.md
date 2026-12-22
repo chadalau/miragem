@@ -21,7 +21,8 @@ de IA junto com o `update.roku` da **sua** TV: copie o bloco
 
 ## 0. Duas tabelas e a base `0x43e40000` (ParseJSON UAF vs GhostLock)
 
-Portar para outra TV/build envolve **duas superfícies independentes**:
+Portar para outra TV/build envolve **duas superfícies independentes** (visão
+didática do achado em [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md)):
 
 1. **GhostLock (kernel)** — `kernels.json`: `init_cred`, `tcp_wmem`,
    `runqueues`, offsets de `task_struct`/`fs_struct`, e o bloco

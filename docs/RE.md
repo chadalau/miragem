@@ -8,7 +8,8 @@ onde a conclusão é parcial, está marcado.
 > Há **dois entrypoints** no Roku OS 15.0.4: o app **Ginga/DTV Play** (Brasil,
 > ISDB-Tb) com o estágio do Chromium 104, e o app Roku **ParseJSON UAF**
 > (`miragem-roku.zip`, `Miragem 1.2.6`) em dev mode/sideload, que descobre
-> `libBrightScript`/GOT/libc em runtime e não depende de Ginga. O que este
+> `libBrightScript`/GOT/libc em runtime e não depende de Ginga. Explicação
+> detalhada do achado: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md). O que este
 > documento descreve de kernel (seções de GhostLock/offsets) é específico do
 > build acima. Para outro modelo, veja `docs/PORTING.md`.
 
@@ -239,4 +240,5 @@ Reboot controlado só foi obtido com oops deliberado (`panic_on_oops=1`,
   uid 501 (`--scan-mtd Firmware`, etc.).
 - `docs/INSTALL.md`, `docs/QUICKSTART.md` — instalação pelos dois fluxos e
   diagrama de portas; `docs/PORTING.md`, `docs/KERNELS.md`,
-  `docs/SUPERROOT.md` — port do GhostLock/superroot; `docs/STUDIO.md` — Studio.
+  `docs/SUPERROOT.md` — port do GhostLock/superroot; `docs/STUDIO.md` — Studio;
+  `docs/PARSEJSON-UAF.md` — explicação detalhada do ParseJSON UAF.

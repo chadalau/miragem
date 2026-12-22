@@ -1,0 +1,250 @@
+# ParseJSON UAF — do app BrightScript ao root + superroot
+
+Achado **use-after-free (`ParseJSON UAF`)** no parser JSON do BrightScript
+(`libBrightScript.so`) do Roku OS. Com ele, um app BrightScript comum
+(sideload via dev mode) obtém execução de comando como **uid 501** (usuário do
+app), **sem Ginga e sem canal de TV**. Depois, o **GhostLock** (exploit de
+kernel) leva a **root + superroot** na build validada.
+
+> **Escopo:** o caminho completo foi validado na **H536X / Philco
+> PTV24G5YR2CP** (Roku OS **15.0.4.5537**, build `G1G.04E05537A`, Linux
+> **4.9.118** ARMv7 sem KASLR). Endereços citados abaixo são **referência da
+> build testada**, não valores hardcoded no app. Outras builds/TVs exigem
+> validação. Pesquisa feita na própria TV; sem flash/MTD/U-Boot/update.
+
+## 1. Resumo
+
+```
+ParseJSON UAF (uid 501)
+  -> objeto falso roString/roByteArray (leitura/escrita no processo)
+  -> descoberta dinâmica: classes -> base ELF do libBrightScript
+  -> GOT strtod -> libc -> system (DT_GNU_HASH)
+  -> SetEntry na GOT + Val(cmd) = system(cmd)   [uid 501, GOT restaurada]
+  -> GhostLock (corrida futex/rt_mutex PI, offsets por build)
+  -> root + chroot escape + superroot (srpatch/sroot_tool)
+  -> miragemd 8090 + SSH 22 + shell 2222
+```
+
+O UAF **sozinho dá uid 501, não root**. O root vem do GhostLock, que depende
+de offsets específicos do kernel/build (`kernels.json`). O caminho ParseJSON
+UAF funciona com um app Roku normal (`ParseJSON`, `roByteArray`, `Val` são
+APIs puras de BrightScript) — sem `.brsc` forjado, console de debug ou Ginga.
+
+## 2. A vulnerabilidade em detalhe
+
+### 2.1 Tabela de interning e a string vazia
+
+O parser JSON (`cljsonparser.c` em `libBrightScript.so`) mantém uma tabela de
+*interning* de strings. Ao procurar uma string existente, o lookup compara
+comprimento (`len`), hash e conteúdo via `memcmp(entrada->ptr, token, len)`.
+
+Para uma string **vazia**, `len = 0`; `memcmp(..., 0)` não compara nenhum byte
+e, portanto, **casa com qualquer entrada antiga de tamanho 0**, mesmo que o
+ponteiro dela já tenha sido liberado. O resultado é um ponteiro *stale* que
+volta a ser entregue como string válida.
+
+### 2.2 Trigger mínimo
+
+```json
+{"a":"","a":1,"a":""}
+```
+
+1. O primeiro `""` cria um `roString` vazio e o registra na tabela de
+   interning.
+2. `"a":1` substitui o valor da chave `a`; o `roString` vazio é liberado
+   (`free`), mas a entrada de tamanho 0 continua apontando para o chunk morto.
+3. O `""` final encontra a entrada antiga, incrementa o refcount e devolve o
+   **ponteiro liberado** (`roString` fantasma).
+
+No dump/teardown, o destrutor zera `dataPtr`/`len` no chunk liberado, mas os
+campos de classe/domínio permanecem — útil para as etapas seguintes. Sem
+controle de heap, o AA liberado depois pode cair em double-free/SIGSEGV; com
+grooming, o chunk é reocupado por bytes que o atacante escolhe.
+
+### 2.3 Heap grooming e objeto falso
+
+Na H536X 15.0.4.5537 o `roString` ocupa um chunk de **0x28 bytes** e tem o
+layout (offsets da build testada):
+
+| Campo | Offset | Uso |
+|---|---|---|
+| classe | `+0x08` | ponteiro para a classe `roString` |
+| domain | `+0x14` | domínio do componente |
+| data ptr | `+0x18` | ponteiro dos bytes da string |
+| len | `+0x1c` | comprimento |
+
+O processo do app roda glibc **2.38** com
+`GLIBC_TUNABLES=glibc.malloc.tcache_count=0` (tcache desligado) e arena
+non-main; o grooming usa bins/fastbin e pré-alocações (no caminho real:
+`N=256` no payload de tabela/fallback, `N=1024` no drain do split dinâmico,
+além de pré-hold de 4096 strings de 30 B). Reutilizando o chunk liberado com
+o buffer de uma string JSON controlada, nasce um **objeto falso**:
+
+- **fake `roString`**: `dataPtr + len` dão **leitura arbitrária** de memória
+  (ex.: `type(v)="String"`, `Len`, `Val`/impressão);
+- **fake `roByteArray`**: campos `buf=+0x18`, `size=+0x1c`,
+  `lastUsed=+0x20`, lock inline `+0x28..+0x30`. Os métodos viram primitivas:
+  `GetSignedLong(idx)` lê um `u32` em `buf + 4*idx` e `SetEntry(idx, b)`
+  grava 1 byte em `buf + idx` (via `ifArraySet`).
+
+Isso já é **read/write de memória dentro do processo do app**. O JSON rejeita
+`\u0000`, então os campos do objeto falso precisam ter os 4 bytes não-zero; o
+app valida classes/ELF/GOT/libc antes de qualquer escrita e falha de forma
+segura (ou usa a tabela `brightscript_targets.json` como fallback, se houver
+alvo compatível).
+
+## 3. Da primitiva ao código (descoberta dinâmica em runtime)
+
+O app **não depende de offsets fixos** para o ParseJSON UAF. A cadeia
+implementada em BrightScript (`MiragemScene.brs`, funções `dyn*`) faz:
+
+1. **Leak de classe (`dynLeak`):** payload `discovery_class.json` + split-UAF
+   e lote de 64 `roByteArray` de 9 B; `GetSignedLong(2)` vaza os 3 bytes
+   altos do ponteiro de classe (`classHigh3`).
+2. **Reader reutilizável (`dynSetupReader`):** split-UAF com drain `N=1024` e
+   `bigkey` único por parse cria um fake `roString` reutilizável; o
+   `dataPtr` é trocado sem novo `ParseJSON`.
+3. **Página de classes:** varredura de 4 em 4 bytes acha `roString` e
+   `roByteArray` **pelo nome**; o ponteiro de nome leva à base ELF do
+   `libBrightScript.so` descendo páginas.
+4. **Fake `roByteArray` full-overwrite:** cria janelas de leitura de até
+   ~16 MB (`lastUsed=0x00ffffff`) para o `libBrightScript` e para a libc.
+5. **ELF32/ARM em BRS:** lê `PT_DYNAMIC`, `DT_SYMTAB/STRTAB`, `DT_REL`/
+   `DT_JMPREL` (`R_ARM_JUMP_SLOT`/`R_ARM_GLOB_DAT`), resolve o nome `strtod`
+   no `dynstr` e encontra a **GOT de `strtod`**. `Val("1")` força o binding
+   lazy e lê o endereço real de `strtod`.
+6. **libc + `system`:** desce páginas a partir de `strtod` até o ELF da libc,
+   lê `PT_DYNAMIC` e faz lookup de `"system"` via **`DT_GNU_HASH`**
+   (`dynsym`/`dynstr`, `st_value + load_bias`). Não há delta hardcoded.
+7. **GOT e execução:** `SetEntry` grava os 4 bytes de `system` na GOT de
+   `strtod`; `Val(cmd)` passa a chamar `system(cmd)` como **uid 501**. A GOT é
+   restaurada imediatamente após cada comando e o reader split é limpo antes
+   do próximo parse (`dynCleanupReader`).
+
+Valores observados na **build testada (H536X 15.0.4.5537)** — somente
+referência/diagnóstico, não constantes do exploit dinâmico:
+
+| Item | Valor de referência |
+|---|---|
+| base `libBrightScript.so` | `0x43e40000` |
+| classe `roString` / `roByteArray` | `0x43eaf0e4` / `0x43eaf440` |
+| GOT `strtod` | `0x43ea462c` |
+| delta `system - strtod` (libc 2.38 desta build) | `0x5d78` |
+| `classHigh3` observado | `0x43eaf0` |
+
+A base do `libBrightScript` é pré-linkada nesta build, mas a libc tem ASLR por
+processo; o app descobre a base da libc e o `system` em runtime. A tabela
+[`brightscript_targets.json`](../brightscript_targets.json) é **opcional** e
+sobrevive apenas como fallback validado.
+
+## 4. Do uid 501 ao root + superroot
+
+### 4.1 GhostLock (kernel)
+
+Com o shell uid 501, o app executa os binários do GhostLock. O primitivo é o
+**GhostLock (CVE-2026-43499)**: corrida em futex/`rt_mutex` PI no kernel
+**4.9.118** (`FUTEX_CMP_REQUEUE_PI`), que deixa um `pi_blocked_on` apontando
+para um `rt_waiter` já morto e chega em `rt_mutex_dequeue() -> rb_erase()`.
+Cada "dança" (~1 s) escreve `value` em `target` e, se `value != 0`, também
+`target-4` em `value` (por isso alvos com vizinho descartável e validações
+prévias).
+
+Offsets são **por build** e ficam em [`kernels.json`](../kernels.json). Na
+H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
+`tcp_wmem_data=0x8098750c`, `runqueues=0x808bb1c0`,
+`rb_erase=0x802ea430`, `current_chrooted=0x801e86c8`,
+`task_fs=0x44c`, `task_real_cred=0x4cc`, `task_cred=0x510`,
+`init_fs=0x80937014`, `grsec_block=0x8091e518`,
+`grsec_lock=0x8091e574` (18 offsets no total).
+
+### 4.2 Root, escape do chroot e superroot
+
+- `task->cred`/`task->real_cred = init_cred` dão root;
+- `task->fs = init_fs` escapa do chroot do plugin;
+- `srpatch step grsec_lock --no-prim --allow-lock` desliga `grsec_lock` com
+  uma corrida GhostLock;
+- `sroot_tool` faz `clone(CLONE_FS)` + `unshare(CLONE_FS)` (recalcula
+  `chrooted` contra `init_fs`) e escreve `0` via sysctl nas 12 flags do bloco
+  `apply` (`chroot_findtask`, `chroot_deny_mount`, `chroot_caps`,
+  `chroot_deny_sysctl`, etc.). Resultado resumido como **F/L/M=0**
+  (`findtask=0`, `lock=0`, `deny_mount=0`, ...); `tpe=1` fica ligado de
+  propósito;
+- sobem `miragemd` na **8090**, Dropbear SSH root na **22** e shell legado
+  **2222**.
+
+### 4.3 Caminho validado vs. runtime-config
+
+- **H536X validado:** o app **1.2.6** seleciona automaticamente os binários
+  **legacy 1.2.0** em
+  [`apps/miragem-roku/bin/legacy_h536x/`](../apps/miragem-roku/bin/legacy_h536x/)
+  (`gx_bind_soft`, `srpatch`, `sroot_tool`, `after_root.sh` com
+  `--no-prim --allow-lock`). É o caminho do boot frio validado.
+- **Outros kernels/testadores:** o payload **runtime-config**
+  (`bin/target.env` + `target_config.h`) usa os offsets/superroot derivados e
+  é **experimental**: offset errado pode causar **panic/reboot**. Arquivo
+  incompleto/inválido bloqueia a escrita (rc 9/10).
+- **Kernel não reconhecido:** o app **não executa GhostLock**; sobe o
+  `u501sh` na porta **2223** (uid 501, somente leitura) para coleta/autoport
+  com [`tools/fallback_kernel.py`](../tools/fallback_kernel.py).
+
+## 5. Estado atual e validação
+
+- **Alvo de referência:** H536X / Philco **PTV24G5YR2CP**, Roku OS
+  **15.0.4.5537** (`G1G.04E05537A`), kernel **Linux 4.9.118** ARMv7, sem
+  KASLR.
+- **Boot frio validado:** root + superroot (`F/L/M=0`), `miragemd` **8090**,
+  SSH root **22** e shell **2222** ativos; GOT restaurada após os comandos;
+  Home/relançamento sem travar.
+- **App Roku Miragem 1.2.6:** instalado/validado na TV com root ativo
+  (instalador ParseJSON UAF/Ginga + manager + Loja; slot screensaver/tema
+  ativo migrado para slot oculto seguro, ex. `696778`).
+- **Miragem Studio 1.0.8:** PC Electron + Android Capacitor, mesmo codebase,
+  **PT-BR/EN/ES**, assistente guiado em 6 passos, autoport JS com **Capstone
+  WASM** (paridade H536X e Semp offline), coleta uid 501 somente leitura e
+  payload runtime-config com aviso de risco. **65/65 testes** no
+  Windows/Node 24 (no CI Linux os testes de paridade sem fixtures pulam).
+- **Release:** [v1.0.8](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.8)
+  (`miragem-roku.zip` 1.2.6, Studio 1.0.8 Windows/Android e builds Linux/macOS
+  pelos workflows).
+
+## 6. Limitações e escopo honesto
+
+- A descoberta dinâmica/ParseJSON UAF foi validada **apenas na H536X
+  15.0.4.5537**. Outras builds/TVs precisam de teste: layout do parser,
+  classes, heap/allocator, libc e presença de `DT_GNU_HASH` podem variar.
+  O app valida antes de escrever e bloqueia se não reconhecer, mas isso não
+  garante suporte automático a outra build.
+- **Semp S42R:** apenas **análise offline** (`update.roku` + paridade
+  JS/Python); **não validada em TV** (`os`/modelo/KASLR em `TODO`).
+- **Runtime-config para kernel novo é experimental:** pode causar
+  **panic/reboot**; destinado a testadores na própria TV. O H536X usa o
+  caminho legacy 1.2.0 validado.
+- **Root/superroot são de sessão:** reboot perde root/superroot/manager/SSH;
+  overlays, retag e estado em `/tmp`/RAM não persistem. Sem flash, MTD,
+  U-Boot ou update de firmware.
+- **Precisa de dev mode/sideload** (portal `:80` com senha definida pelo
+  usuário) ou do app já instalado. Não é "qualquer Roku": sem dev mode/sem
+  app instalável não há entrypoint autônomo de rede/arquivo.
+- **O UAF sozinho dá uid 501, não root.** Root/superroot vêm do GhostLock com
+  offsets específicos da build; offset errado pode causar panic/corrupção.
+- **Roku OS 16.0 não foi validado** (o 16.0 também remove a cadeia de
+  certificados usada no fluxo Ginga). Não há promessa para firmware futuro.
+- **Escopo legal/ético:** pesquisa na própria TV, sem burlar DRM, sem
+  firmware/dumps/chaves/credenciais no repositório. Exemplos usam `TV`/`<ip>`,
+  nunca IP/serial/senha reais. O fluxo Ginga/DTV Play foi preservado e é
+  alternativa em TVs com Ginga; este documento cobre o caminho ParseJSON UAF
+  (uid 501), distinto do foothold Ginga/Chromium (uid 500).
+
+## 7. Referências no repositório
+
+- [`README.md`](../README.md) — visão geral, releases, compatibilidade e avisos.
+- [`docs/INSTALL.md`](INSTALL.md) — instalação pelos dois fluxos e artefatos.
+- [`docs/TESTERS.md`](TESTERS.md) — testadores de kernel novo e risco do runtime-config.
+- [`docs/STUDIO.md`](STUDIO.md) — Studio (PC/Android), wizard, autoport, payload e segurança.
+- [`docs/KERNELS.md`](KERNELS.md) — schema de `kernels.json`, offsets, `superroot` e seleção de alvo.
+- [`docs/PORTING.md`](PORTING.md) — portar GhostLock/superroot e descoberta dinâmica do ParseJSON UAF.
+- [`docs/RE.md`](RE.md) — engenharia reversa, limites do kernel/GhostLock, superroot/grsecurity.
+- [`exploit/parsejson/`](../exploit/parsejson/) — fontes C do GhostLock/superroot do caminho ParseJSON (`gx_bind_local.c`, `srpatch_soft.c`, `sroot_tool.c`, `target_config.h`, `rootagent_clean.c`, `u501sh.c`); app em [`apps/miragem-roku/`](../apps/miragem-roku/) (inclui `bin/legacy_h536x/`).
+- [`kernels.json`](../kernels.json) — offsets/superroot do GhostLock por build; [`brightscript_targets.json`](../brightscript_targets.json) — layout de referência/fallback do ParseJSON UAF (opcional).
+- [`tools/fallback_kernel.py`](../tools/fallback_kernel.py) — coleta/autoport uid 501; [`tools/build_parsejson_app.py`](../tools/build_parsejson_app.py) — build do app.
+- Relatórios de laboratório (`brightscript-re/*.md`, fora do repo público) são evidências internas das rodadas; a documentação e o estado atuais estão neste repo.

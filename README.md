@@ -224,6 +224,7 @@ payload/      binários publicados por alvo (opcional)
 | [`docs/TESTERS.md`](docs/TESTERS.md) | Guia de testadores em TVs/kernels novos: risco, fluxo do Studio, coleta, retry, `test-result.json` e issue |
 | [`docs/MIRAGEM-ROKU-APP.md`](docs/MIRAGEM-ROKU-APP.md) | App Roku 1.2.6: instalador/manager/loja/idioma/logo e testes |
 | [`docs/PORTING.md`](docs/PORTING.md) · [`docs/KERNELS.md`](docs/KERNELS.md) | Portar kernel/GhostLock, schema `kernels.json`, autoport uid 501 |
+| [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) | ParseJSON UAF explicado: bug do interning de strings, objetos falsos `roString`/`roByteArray`, descoberta dinâmica e GhostLock até root/superroot |
 | [`docs/SUPERROOT.md`](docs/SUPERROOT.md) | Superroot/grsecurity, multi-plugin/NDK, ZIP/DLNA |
 | [`docs/SSH.md`](docs/SSH.md) | Dropbear SSH/SCP/SFTP, senha/chave, legacy 2222/2323 |
 | [`docs/SITE.md`](docs/SITE.md) | Site/API/gerador, build e deploy |
