@@ -88,6 +88,7 @@
               </div>
             </div>
             <div class="hint" data-i18n="connectHint">A detecção é somente leitura: /query/device-info, /query/apps, GET /plugin_install com Digest, 8090/api/status e /api/superroot + teste de portas.</div>
+            <div class="hint" data-i18n="connectMobileAppsHint">Se /query/apps responder HTTP 403, ative na TV Configurações → Sistema → Configurações avançadas do sistema → Controle por aplicativos móveis (Control by mobile apps) → Acesso à rede (Network access) → Ativado (Enabled); em versões antigas: External control → Network access → Enabled/Default; alguns modelos: Mobile app control. É separado do dev mode/portal Digest (senha rokudev); /query/device-info pode continuar respondendo.</div>
           </div>
 
           <div class="card">
@@ -470,6 +471,7 @@
               <li data-i18n="wizardWelcomeBullet1"></li>
               <li data-i18n="wizardWelcomeBullet2"></li>
               <li data-i18n="wizardWelcomeBullet3"></li>
+              <li data-i18n="wizardWelcomeBullet4"></li>
             </ul>
             <div class="hint" data-i18n="wizardWelcomeNote"></div>
           </div>
@@ -484,6 +486,7 @@
           <li data-i18n="wizardDevStep2"></li>
           <li data-i18n="wizardDevStep3"></li>
           <li data-i18n="wizardDevStep4"></li>
+          <li data-i18n="wizardDevStep5"></li>
         </ol>
         <div class="wizard-callout" data-i18n="wizardDevNote"></div>
       </section>
@@ -503,6 +506,7 @@
         <div id="wiz-scan-results" class="scan-results"></div>
         <div id="wiz-connect-status" class="wizard-callout hidden"></div>
         <div class="hint" data-i18n="wizardConnectPassHint"></div>
+        <div class="hint" data-i18n="connectMobileAppsHint"></div>
       </section>
       <section class="wizard-step" data-wstep="4">
         <h1 data-i18n="wizardInstallTitle">Instale ou atualize o app Miragem</h1>

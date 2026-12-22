@@ -1,4 +1,4 @@
-# Guia de testadores — kernel novo com Miragem Studio 1.0.10
+# Guia de testadores — kernel novo com Miragem Studio 1.0.11
 
 Objetivo: testar o **GhostLock runtime-config** em TVs Roku diferentes, sem
 editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
@@ -13,10 +13,26 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 
 ## Fluxo no PC/Android
 
-1. Abra o **Miragem Studio 1.0.10**, conecte na TV (IP + senha do portal dev
+> **Antes de conectar (evita HTTP 403 em `/query/apps`):** na TV, ative
+> **Settings → System → Advanced system settings → Control by mobile apps →
+> Network access → Enabled** (em versões/aparelhos antigos: **External control
+> → Network access → Enabled/Default**; alguns modelos: **Mobile app control**;
+> em português: Configurações → Sistema → Configurações avançadas do sistema →
+> Controle por aplicativos móveis → Acesso à rede → Ativado). É **separado do
+> dev mode/portal Digest (senha `rokudev`)**: sem isso, `GET /query/apps` pode
+> responder 403 e `keypress`/`launch` ECP podem falhar, mesmo com
+> `/query/device-info` funcionando. O `POST /plugin_install` (portal 80) pode
+> continuar instalando, mas o Studio avisa que não consegue confirmar/listar o
+> app nem lançar pelo ECP até ativar a opção (ou abra o app Miragem manualmente
+> na TV). O assistente inclui esse passo e segue com aviso quando `device-info`
+> funciona.
+
+1. Abra o **Miragem Studio 1.0.11**, conecte na TV (IP + senha do portal dev
    definida por você no dev mode; o campo começa vazio e não há senha padrão)
    e conclua o assistente até a TV estar com o app **Miragem 1.2.8** no slot
-   `dev` (ou use o Manager).
+   `dev` (ou use o Manager). Se `/query/apps` responder 403, ative
+   **Control by mobile apps** e use “Verificar novamente”; a instalação pelo
+   portal pode ter funcionado mesmo assim.
 2. No passo 5 (kernel não validado), o Studio coleta uid 501, faz o scan
    MTD read-only, analisa o kernel (kallsyms/Thumb-2/ctl_table) e deriva os 18
    offsets + `superroot` (`grsec_block`, `grsec_lock`, flags, `apply`). Se
@@ -93,6 +109,11 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
   da build; se a descoberta falhar, o app mostra fallback/bloqueio sem escrever.
 - Não há flash/MTD write/update/reboot pelo Studio; root/superroot somem no
   reboot.
-- Testes unitários no Windows: `npm test` (65/65, inclui paridade H536X/Semp e
+- Testes unitários no Windows: `npm test` (inclui paridade H536X/Semp e
   geração de zip/runtime-config/test-result; sem fixtures reais os 2 testes de
-  paridade pulam).
+  paridade pulam; também cobre ECP 403 em `/query/apps` e paridade i18n
+  PT/EN/ES).
+- Se `GET /query/apps` retornar 403 e `POST /launch/dev` falhar, confira
+  **Control by mobile apps → Network access → Enabled** na TV e abra o app
+  Miragem manualmente; o restante do fluxo (portal Digest/coleta/autoport) é
+  separado e não exige essa opção.

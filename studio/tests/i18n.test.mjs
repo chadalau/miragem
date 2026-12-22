@@ -39,6 +39,22 @@ test('i18n: placeholders {vars} sao identicos entre idiomas', () => {
   }
 });
 
+test('i18n: mensagens de HTTP 403 em /query/apps explicam Control by mobile apps nos 3 idiomas', () => {
+  const keys = ['connectMobileAppsHint', 'chkAppsLabel', 'chkAppsOk', 'chkAppsOff', 'chkAppsForbidden', 'chkEcpForbidden', 'chkMiragemForbidden', 'appsForbidden403', 'appsListForbidden', 'verifyAppsForbidden', 'ecp403Short', 'portalLogAppsForbidden', 'portalLogAppNotConfirmedForbidden', 'wizardWelcomeBullet4', 'wizardDevStep5', 'wizardAppStatusForbidden', 'wizardAppStatusPortalOkForbidden', 'wizardAppsForbiddenHint', 'wizardLogAppsForbidden', 'appUpdateLogPortalOkUnverified', 'appUpdateToastDoneUnverified', 'mgrHubAppForbidden'];
+  for (const loc of ['pt-BR', 'en', 'es']) {
+    setLocale(loc);
+    for (const k of keys) assert.ok(hasKey(k, loc), `${loc}.${k}`);
+    assert.match(t('chkAppsForbidden'), /403/);
+    assert.match(t('chkAppsForbidden'), /Control by mobile apps|Control por apps móviles/);
+    assert.match(t('chkAppsForbidden'), /plugin_install/);
+    assert.match(t('chkAppsForbidden'), /dev mode|portal/i);
+    assert.match(t('wizardDevStep5'), /Control by mobile apps|Control por apps móviles/);
+    assert.match(t('wizardAppsForbiddenHint'), /\/launch\/dev/);
+    assert.match(t('appsForbidden403'), /403/);
+  }
+  setLocale('pt-BR');
+});
+
 test('i18n: interpolacao, plural (tn) e fallback', () => {
   setLocale('pt-BR');
   assert.equal(t('scanFoundOne', { n: 1, s: '1.0' }), 'Scan concluído: 1 host em 1.0 s');

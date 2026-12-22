@@ -7,7 +7,7 @@ import {
   checkStudioUpdate, appUpdateState, evaluateSupport,
 } from '../www/core/updates.js';
 import {
-  ONBOARDING_KEY, isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep, validIp,
+  ONBOARDING_KEY, isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep, canContinueAppStep, validIp,
 } from '../www/core/onboarding.js';
 import { planAutoport, canSafelyRetryRoot, offsetsDerived, buildPortReportJson } from '../www/core/autoport.js';
 import { buildKernelDraft, validateDraftAgainstKernels, evaluateCollection } from '../www/core/kernels.js';
@@ -41,7 +41,7 @@ test('versoes: parse, compare e normalizacao de tag', () => {
   assert.equal(normalizeVersionTag('v1.0.2'), '1.0.2');
   assert.equal(normalizeVersionTag('release-1.2.3'), '1.2.3');
   assert.equal(normalizeVersionTag('x'), '');
-  assert.equal(APP_VERSION, '1.0.10');
+  assert.equal(APP_VERSION, '1.0.11');
   assert.equal(MIRAGEM_APP_VERSION, '1.2.8');
 });
 
@@ -164,6 +164,13 @@ test('onboarding: primeira vez x retorno, mark/reset e validacao do passo 3', ()
   assert.equal(canConnectStep({ ip: '192.168.18.76', password: 'p', online: false }).errorKey, 'wizardConnectOffline');
   assert.equal(canConnectStep({ ip: '192.168.18.76', password: 'p', online: true, portalReachable: true, portalAuthOk: false }).errorKey, 'wizardConnectWrongPass');
   assert.equal(canConnectStep({ ip: '192.168.18.76', password: 'p', online: true, portalReachable: true, portalAuthOk: true }).ok, true);
+  // passo 4: current segue; 403 (/query/apps) vira aviso e nao bloqueia; erro/atualizacao pendente bloqueia
+  assert.equal(canContinueAppStep(null), false);
+  assert.equal(canContinueAppStep({ state: 'missing', needsUpdate: true }), false);
+  assert.equal(canContinueAppStep({ state: 'error', needsUpdate: true }), false);
+  assert.equal(canContinueAppStep({ state: 'current', needsUpdate: false }), true);
+  assert.equal(canContinueAppStep({ state: 'forbidden', needsUpdate: false, forbidden: true }), true);
+  assert.equal(canContinueAppStep({ state: 'forbidden', needsUpdate: true, forbidden: true }), false);
 });
 
 test('autoport: alvo conhecido pode retry seguro; kernel desconhecido fica prepared e NUNCA autoriza GhostLock', () => {
@@ -223,7 +230,7 @@ test('autoport: alvo conhecido pode retry seguro; kernel desconhecido fica prepa
 
 test('runner de testes: package.json usa scripts/run-tests.mjs (nao descobre scripts/test-tv.mjs no CI)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(STUDIO_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.0.10');
+  assert.equal(pkg.version, '1.0.11');
   assert.equal(pkg.scripts.test, 'node scripts/run-tests.mjs');
   const runner = fs.readFileSync(path.join(STUDIO_DIR, 'scripts/run-tests.mjs'), 'utf8');
   assert.match(runner, /tests\/\*\.test\.mjs|\.test\.mjs/);

@@ -1,7 +1,7 @@
 // discovery.js - descoberta da TV: ECP/device-info, portal dev, manager, superroot, SSH/shells, scan LAN.
 import { base64ToBytes, latin1Decode } from './bytes.js';
 import { t } from './i18n.js';
-import { getDeviceInfo, getApps, maskSerial } from './ecp.js';
+import { getDeviceInfo, getApps, maskSerial, isEcpForbidden } from './ecp.js';
 import { probePortal, isMiragemApp } from './portal.js';
 import { getManagerStatus, getSuperroot, managerBase } from './manager.js';
 
@@ -112,6 +112,10 @@ export async function probeDevice(transport, host, {
     serialMasked: d ? maskSerial(d.serialNumber) : '',
     developerEnabled: d ? !!d.developerEnabled : null,
     ecpOk: device.ok,
+    ecpForbidden: isEcpForbidden(device),
+    ecpAppsOk: !!apps.ok,
+    ecpAppsStatus: Number(apps.status) || 0,
+    ecpAppsForbidden: isEcpForbidden(apps),
     portalReachable: !!portal.reachable,
     portalAuthOk: !!portal.ok,
     portalSkipped: !!portal.skipped,
@@ -152,15 +156,23 @@ function buildChecks({ summary, device, portal, manager, superroot, shells, apps
   const yn = (v) => String(!!v);
   c.push({
     id: 'ecp', label: t('chkEcpLabel'),
-    status: device.ok ? 'ok' : 'off',
+    status: device.ok ? 'ok' : (isEcpForbidden(device) ? 'warn' : 'off'),
     detail: device.ok
       ? t('chkEcpOk', { model: device.data.modelNumber || device.data.modelName || '', os: `${device.data.softwareVersion}.${device.data.softwareBuild}`, build: device.data.buildNumber || '' })
-      : t('chkEcpOff', { port: ports.ecp, err: device.error || t('mgrStatusOfflineWord') }),
+      : (isEcpForbidden(device) ? t('chkEcpForbidden', { port: ports.ecp }) : t('chkEcpOff', { port: ports.ecp, err: device.error || t('mgrStatusOfflineWord') })),
   });
   c.push({
     id: 'devmode', label: t('chkDevmodeLabel'),
     status: device.ok ? (device.data.developerEnabled ? 'ok' : 'warn') : 'off',
     detail: device.ok ? (device.data.developerEnabled ? t('chkDevmodeOk') : t('chkDevmodeOff')) : t('chkDevmodeNa'),
+  });
+  const appsForbidden = isEcpForbidden(apps);
+  c.push({
+    id: 'ecpApps', label: t('chkAppsLabel'),
+    status: apps.ok ? 'ok' : (appsForbidden ? 'warn' : (device.ok ? 'warn' : 'off')),
+    detail: apps.ok
+      ? t('chkAppsOk', { n: apps.apps.length })
+      : (appsForbidden ? t('chkAppsForbidden') : t('chkAppsOff', { err: apps.error || apps.status || t('mgrStatusOfflineWord') })),
   });
   c.push({
     id: 'portal', label: t('chkPortalLabel', { port: ports.portal }),
@@ -202,10 +214,10 @@ function buildChecks({ summary, device, portal, manager, superroot, shells, apps
   });
   c.push({
     id: 'miragem', label: t('chkMiragemLabel'),
-    status: summary.miragemInstalled ? 'ok' : (apps.ok ? 'warn' : 'off'),
+    status: summary.miragemInstalled ? 'ok' : (appsForbidden ? 'warn' : (apps.ok ? 'warn' : 'off')),
     detail: summary.miragemInstalled
       ? t('chkMiragemOk', { id: summary.miragemApp.id, name: summary.miragemApp.name, version: summary.miragemApp.version })
-      : (apps.ok ? t('chkMiragemMissing') : t('chkMiragemOff')),
+      : (appsForbidden ? t('chkMiragemForbidden') : (apps.ok ? t('chkMiragemMissing') : t('chkMiragemOff'))),
   });
   return c;
 }

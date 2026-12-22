@@ -17,16 +17,40 @@ Detalhes técnicos completos, evidências e limitações:
 `brightscript-re/STORE-SLOT-BUG.md`, `brightscript-re/STORE-SLOT-BUG2.md`,
 `brightscript-re/STORE-SLOT-BUG3.md`, `brightscript-re/PRIVACY-APP.md` e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.10):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/miragem-roku.zip>
-(3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`, app **Miragem 1.2.8**).
-O **Miragem Studio 1.0.10** (PC Windows `.exe`/portátil; APK Android e builds
+**Download (release v1.0.11):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/miragem-roku.zip>
+(3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`, app **Miragem 1.2.8** — inalterado na 1.0.11).
+O **Miragem Studio 1.0.11** (PC Windows `.exe`/portátil; APK Android e builds
 desktop pelos workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo
 ZIP embutido — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e
 `docs/STUDIO.md` §4. i18n PT-BR/EN/ES no Studio; no app Roku o idioma é
 automático pela TV (`GetCurrentLocale`: `pt*` → PT, outro → EN).
 
-## Correção 1.2.8 / Studio 1.0.10 — Miragem Privacy em repo próprio + hook de remoção
+## Correção 1.0.11 / Studio 1.0.11 — issue #2: HTTP 403 em `/query/apps` (Control by mobile apps)
+
+- **Issue #2 (RJohnsonPGH):** `/query/apps` pode retornar **HTTP 403** quando
+  **Control by mobile apps** não está em `Enabled`; documentado em
+  README/QUICKSTART/INSTALL §3.3/STUDIO §0/TESTERS/SITE/landing e neste repo
+  (caminho `Settings → System → Advanced system settings → Control by mobile
+  apps → Network access → Enabled`, variantes `External control`/`Mobile app
+  control`, PT: Controle por aplicativos móveis → Acesso à rede → Ativado).
+  É separado do dev mode/portal Digest; `POST /plugin_install` pode continuar
+  funcionando, mas listar/confirmar apps, `keypress` e `launch` ECP podem
+  falhar (o `/query/device-info` pode responder).
+- **Studio 1.0.11:** `core/ecp.js` marca `forbidden` em 403; `core/discovery.js`
+  adiciona card de apps/controle por apps móveis com aviso acionável;
+  `core/portal.js` preserva o sucesso do portal e sinaliza
+  `appsForbidden`/`launchForbidden`; `core/onboarding.js` permite avançar no
+  passo 4 em 403; `app.js`/`index.html`/wizard/logs/toasts localizados;
+  `scripts/test-tv.mjs` reporta `apps.forbidden`; i18n **1268 chaves** PT/EN/ES;
+  testes `portal-discovery`/`i18n`/`updates-onboarding`; **67/67** Windows.
+- **App Roku 1.2.8 inalterado** (`miragem-roku.zip` 3.178.802 B, md5
+  `b4d4e68f995f111526a05cca1ef8adcc`, SHA256 `8124adb74dc913ee3a3b1bada4c0b88fc240b5e82aeec975afe25ea21aa7b750`); Studio **1.0.11** (Android `versionCode
+  12`/`1.0.11`); build Windows 1.0.11 em `release-v1.0.11/` (NSIS `126.042.147`
+  B SHA256 `6e72b868a2cf67e2724d69251dd3153e1e36c4cb431b8a3a4074d9c726a352cc`; portátil `163.649.587` B SHA256 `5dc349dc6502b11a24edb8181015dcf5b733238758e6c9b438ebc2b7b94ba7f0`).
+  Detalhes no `CHANGELOG.md` v1.0.11.
+
+## Correção 1.2.8 / Studio 1.0.10 (histórico) — Miragem Privacy em repo próprio + hook de remoção
 
 - **Miragem Privacy 1.0.2** saiu do repo principal: fonte, `privacy.sh`, build,
   doc, testes e pacote agora em [github.com/teogabrielofc/miragem-privacy](https://github.com/teogabrielofc/miragem-privacy)

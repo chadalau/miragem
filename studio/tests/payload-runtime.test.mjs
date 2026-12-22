@@ -109,7 +109,7 @@ test('payload: gera miragem-roku.zip em memoria com kernels.json/target.env/targ
 test('test-result: sanitiza token/IP/MAC/serial, json/markdown/issue sem vazamentos', () => {
   const t = newTarget();
   const result = {
-    schema: 1, kind: 'miragem-studio-test-result', result: 'success', studioVersion: '1.0.10', appVersion: '1.2.8',
+    schema: 1, kind: 'miragem-studio-test-result', result: 'success', studioVersion: '1.0.11', appVersion: '1.2.8',
     target: { ...t, offsets: t.offsets, superroot: t.superroot },
     device: { model: 'Test TV', modelNumber: 'X1', os: '15.0.4.9999', build: 'G1G.04E09999A' },
     payload: { name: `miragem-roku-payload-${t.id}.zip`, size: 2530000, md5: '0123456789abcdef0123456789abcdef', appVersion: '1.2.8' },

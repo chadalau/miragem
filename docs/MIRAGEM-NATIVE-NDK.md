@@ -6,7 +6,7 @@
 > No **app Roku `Miragem 1.2.8`** atual, a aba **Loja** puxa do GitHub
 > (`miragem-apps/index.json`) e instala/remove o Miragem NDK e outros apps
 > pelo manager (sem Tweaks), com idioma automático PT/EN; o **Miragem Studio
-> 1.0.10** (PC/Android, PT-BR/EN/ES) faz a instalação do app Roku e o
+> 1.0.11** (PC/Android, PT-BR/EN/ES) faz a instalação do app Roku e o
 > autoport/coleta. Este documento mantém os achados do PoC original
 > (incluindo o caminho `dev`/GOT e o PoC 282116).
 

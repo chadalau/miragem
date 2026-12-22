@@ -79,13 +79,18 @@ export function ecpBase(host, port = 8060) {
   return `http://${host}:${port}`;
 }
 
+/** true quando o ECP respondeu 403 (ex.: "Control by mobile apps" desativado/limitado). */
+export function isEcpForbidden(res) {
+  return !!res && (res.forbidden === true || Number(res.status) === 403);
+}
+
 export async function getDeviceInfo(transport, host, { port = 8060, timeoutMs = 4000 } = {}) {
   const url = `${ecpBase(host, port)}/query/device-info`;
   const t0 = Date.now();
   try {
     const r = await httpSend(transport, { url, timeoutMs });
     const text = responseText(r);
-    if (r.status !== 200) return { ok: false, status: r.status, error: `HTTP ${r.status}`, text: text.slice(0, 300), ms: Date.now() - t0, url };
+    if (r.status !== 200) return { ok: false, status: r.status, forbidden: r.status === 403, error: `HTTP ${r.status}`, text: text.slice(0, 300), ms: Date.now() - t0, url };
     const data = parseDeviceInfo(text);
     return { ok: true, status: r.status, data, ms: Date.now() - t0, url };
   } catch (e) {
@@ -99,8 +104,8 @@ export async function getApps(transport, host, { port = 8060, timeoutMs = 5000 }
   try {
     const r = await httpSend(transport, { url, timeoutMs });
     const text = responseText(r);
-    if (r.status !== 200) return { ok: false, status: r.status, error: `HTTP ${r.status}`, text: text.slice(0, 300), ms: Date.now() - t0 };
-    return { ok: true, status: r.status, apps: parseApps(text), raw: text, ms: Date.now() - t0 };
+    if (r.status !== 200) return { ok: false, status: r.status, forbidden: r.status === 403, error: `HTTP ${r.status}`, text: text.slice(0, 300), ms: Date.now() - t0, url };
+    return { ok: true, status: r.status, apps: parseApps(text), raw: text, ms: Date.now() - t0, url };
   } catch (e) {
     return { ok: false, error: e.message || String(e), ms: Date.now() - t0 };
   }
@@ -109,8 +114,8 @@ export async function getApps(transport, host, { port = 8060, timeoutMs = 5000 }
 export async function getActiveApp(transport, host, { port = 8060, timeoutMs = 4000 } = {}) {
   try {
     const r = await httpSend(transport, { url: `${ecpBase(host, port)}/query/active-app`, timeoutMs });
-    if (r.status !== 200) return { ok: false, status: r.status, error: `HTTP ${r.status}` };
-    return { ok: true, data: parseActiveApp(responseText(r)) };
+    if (r.status !== 200) return { ok: false, status: r.status, forbidden: r.status === 403, error: `HTTP ${r.status}` };
+    return { ok: true, status: r.status, data: parseActiveApp(responseText(r)) };
   } catch (e) {
     return { ok: false, error: e.message || String(e) };
   }
@@ -122,7 +127,7 @@ export async function ecpKeypress(transport, host, key, { port = 8060, timeoutMs
   const url = `${ecpBase(host, port)}/keypress/${encodeURIComponent(key)}`;
   try {
     const r = await httpSend(transport, { method: 'POST', url, headers: { 'Content-Length': '0' }, timeoutMs });
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, key, url };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, forbidden: r.status === 403, key, url };
   } catch (e) {
     return { ok: false, error: e.message || String(e), key };
   }
@@ -132,7 +137,7 @@ export async function ecpKeydown(transport, host, key, { port = 8060, timeoutMs 
   if (!/^[A-Za-z0-9_.-]{1,40}$/.test(String(key))) return { ok: false, error: t('ecpErrInvalidKey') };
   try {
     const r = await httpSend(transport, { method: 'POST', url: `${ecpBase(host, port)}/keydown/${encodeURIComponent(key)}`, headers: { 'Content-Length': '0' }, timeoutMs });
-    return { ok: r.status >= 200 && r.status < 300, status: r.status };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, forbidden: r.status === 403 };
   } catch (e) { return { ok: false, error: e.message || String(e) }; }
 }
 
@@ -140,7 +145,7 @@ export async function ecpKeyup(transport, host, key, { port = 8060, timeoutMs = 
   if (!/^[A-Za-z0-9_.-]{1,40}$/.test(String(key))) return { ok: false, error: t('ecpErrInvalidKey') };
   try {
     const r = await httpSend(transport, { method: 'POST', url: `${ecpBase(host, port)}/keyup/${encodeURIComponent(key)}`, headers: { 'Content-Length': '0' }, timeoutMs });
-    return { ok: r.status >= 200 && r.status < 300, status: r.status };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, forbidden: r.status === 403 };
   } catch (e) { return { ok: false, error: e.message || String(e) }; }
 }
 
@@ -150,7 +155,7 @@ export async function ecpLaunch(transport, host, id, { port = 8060, timeoutMs = 
   const url = `${ecpBase(host, port)}/launch/${encodeURIComponent(id)}`;
   try {
     const r = await httpSend(transport, { method: 'POST', url, headers: { 'Content-Length': '0' }, timeoutMs });
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, id };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, forbidden: r.status === 403, id };
   } catch (e) {
     return { ok: false, error: e.message || String(e), id };
   }

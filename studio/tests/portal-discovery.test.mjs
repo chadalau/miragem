@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { md5, utf8Encode } from '../www/core/bytes.js';
 import { parseDigestChallenge } from '../www/core/digest.js';
-import { parseDeviceInfo, parseApps, getDeviceInfo, getApps, getActiveApp, ecpKeypress, ecpLaunch } from '../www/core/ecp.js';
+import { parseDeviceInfo, parseApps, getDeviceInfo, getApps, getActiveApp, ecpKeypress, ecpLaunch, isEcpForbidden } from '../www/core/ecp.js';
 import { probeDevice, scanSubnet, rebuildChecks, deriveSubnet } from '../www/core/discovery.js';
 import { probePortal, parsePortalResponse, installZipViaPortal } from '../www/core/portal.js';
 import { getManagerStatus, getSuperroot, getSysinfo, getDiag, managerRemote, pollManagerStatus } from '../www/core/manager.js';
@@ -68,15 +68,21 @@ async function createMockRoku() {
     nonce: 'nonce-' + Math.random().toString(36).slice(2),
     challenges: 0, authFailures: 0, getsAuth: 0, uploads: [], keys: [], launched: [], active: null,
     root: true, portalHtml: '<html><body><title>Roku Plugin Installation</title>Application Received. Check for Update if needed.</body></html>',
-    autoAddApp: true, managerCalls: 0, remoteCalls: [],
+    autoAddApp: true, managerCalls: 0, remoteCalls: [], appsStatus: 0, launchStatus: 0,
     apps: [{ id: 'tvinput.hdmi1', name: 'Xbox', type: 'tvin' }, { id: '693751', name: 'Playlet', type: 'appl', version: '0.47.2' }],
   };
   const ecpServer = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     if (req.method === 'GET' && u.pathname === '/query/device-info') { res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end(DEVICE_XML); return; }
-    if (req.method === 'GET' && u.pathname === '/query/apps') { res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end(appsXml(state.apps)); return; }
+    if (req.method === 'GET' && u.pathname === '/query/apps') {
+      if (state.appsStatus) { res.writeHead(state.appsStatus, { 'Content-Type': 'text/plain' }); res.end('ECP command not allowed in Limited mode.'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end(appsXml(state.apps)); return;
+    }
     if (req.method === 'GET' && u.pathname === '/query/active-app') { res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end(`<active-app><app id="${state.active || ''}">${state.active || 'Home'}</app></active-app>`); return; }
-    if (req.method === 'POST' && u.pathname.startsWith('/launch/')) { const id = decodeURIComponent(u.pathname.slice(8)); state.launched.push(id); state.active = id; res.writeHead(204); res.end(); return; }
+    if (req.method === 'POST' && u.pathname.startsWith('/launch/')) {
+      if (state.launchStatus) { res.writeHead(state.launchStatus, { 'Content-Type': 'text/plain' }); res.end('ECP command not allowed'); return; }
+      const id = decodeURIComponent(u.pathname.slice(8)); state.launched.push(id); state.active = id; res.writeHead(204); res.end(); return;
+    }
     if (req.method === 'POST' && u.pathname.startsWith('/keypress/')) { const k = decodeURIComponent(u.pathname.slice(10)); state.keys.push(k); res.writeHead(200); res.end(); return; }
     res.writeHead(404); res.end('not found');
   });
@@ -208,6 +214,90 @@ test('descoberta: probeDevice com ECP+portal Digest+manager+superroot+apps (port
     const bad = await probePortal(t, '127.0.0.1', { portalPort: mock.ports.portalPort, password: 'errada' });
     assert.equal(bad.ok, false); assert.equal(bad.status, 401);
   } finally { await mock.close(); }
+});
+
+test('ECP 403 em /query/apps: device-info segue OK, checks localizados (PT/EN/ES) e portal/instalacao continuam', async () => {
+  const mock = await createMockRoku();
+  mock.state.appsStatus = 403;
+  try {
+    const t = nodeTransport();
+    const apps = await getApps(t, '127.0.0.1', { port: mock.ports.ecpPort });
+    assert.equal(apps.ok, false);
+    assert.equal(apps.status, 403);
+    assert.equal(apps.forbidden, true);
+    assert.equal(isEcpForbidden(apps), true);
+
+    const dev = await probeDevice(t, '127.0.0.1', { ports: mock.probePorts, digestPass: PORTAL_PASS });
+    assert.equal(dev.ok, true);
+    assert.equal(dev.summary.ecpOk, true);
+    assert.equal(dev.summary.developerEnabled, true);
+    assert.equal(dev.summary.ecpAppsForbidden, true);
+    assert.equal(dev.summary.ecpAppsStatus, 403);
+    assert.equal(dev.summary.miragemInstalled, false);
+    const checks = Object.fromEntries(dev.checks.map((c) => [c.id, c]));
+    assert.equal(checks.ecp.status, 'ok');
+    assert.equal(checks.ecpApps.status, 'warn');
+    assert.match(checks.ecpApps.detail, /403/);
+    assert.match(checks.ecpApps.detail, /Control by mobile apps/);
+    assert.match(checks.ecpApps.detail, /dev mode|portal/i);
+    assert.equal(checks.miragem.status, 'warn');
+    assert.match(checks.miragem.detail, /403/);
+    assert.match(checks.miragem.detail, /Control by mobile apps/);
+
+    setLocale('en');
+    const en = Object.fromEntries(rebuildChecks(dev, mock.probePorts).map((c) => [c.id, c]));
+    assert.equal(en.ecpApps.status, 'warn');
+    assert.match(en.ecpApps.detail, /403/);
+    assert.match(en.ecpApps.detail, /Control by mobile apps/);
+    assert.match(en.ecpApps.detail, /dev mode/);
+    setLocale('es');
+    const es = Object.fromEntries(rebuildChecks(dev, mock.probePorts).map((c) => [c.id, c]));
+    assert.equal(es.ecpApps.status, 'warn');
+    assert.match(es.ecpApps.detail, /403/);
+    assert.match(es.ecpApps.detail, /Control por apps móviles/);
+    assert.match(es.miragem.detail, /403/);
+    setLocale('pt-BR');
+
+    mock.state.launchStatus = 403;
+    const lr = await ecpLaunch(t, '127.0.0.1', 'dev', { port: mock.ports.ecpPort });
+    assert.equal(lr.ok, false);
+    assert.equal(lr.status, 403);
+    assert.equal(lr.forbidden, true);
+    assert.equal(isEcpForbidden(lr), true);
+    mock.state.launchStatus = 0;
+
+    const zip = new Uint8Array(2048).fill(9);
+    const logs = [];
+    const res = await installZipViaPortal(t, {
+      host: '127.0.0.1', zipBytes: zip, filename: 'miragem-roku.zip', password: PORTAL_PASS,
+      portalPort: mock.ports.portalPort, ecpPort: mock.ports.ecpPort, managerPort: mock.ports.managerPort,
+      onLog: (m, lv) => logs.push([lv, m]), verifyTimeoutMs: 2500,
+    });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.appVerified, false);
+    assert.equal(res.appsForbidden, true);
+    assert.equal(res.parsed.status, 'success');
+    assert.equal(res.launched, true);
+    assert.ok(logs.some(([, m]) => /403/.test(m) && /Control by mobile apps/.test(m)));
+    assert.ok(logs.some(([, m]) => /portal respondeu HTTP 200|resposta do portal|Application Received/i.test(m)));
+
+    mock.state.launchStatus = 403;
+    const logs2 = [];
+    const res2 = await installZipViaPortal(t, {
+      host: '127.0.0.1', zipBytes: zip, filename: 'miragem-roku.zip', password: PORTAL_PASS,
+      portalPort: mock.ports.portalPort, ecpPort: mock.ports.ecpPort, managerPort: mock.ports.managerPort,
+      onLog: (m, lv) => logs2.push([lv, m]), verifyTimeoutMs: 2500,
+    });
+    assert.equal(res2.ok, true, res2.error);
+    assert.equal(res2.launched, false);
+    assert.equal(res2.launchForbidden, true);
+    assert.ok(logs2.some(([, m]) => /403/.test(m) && /Control by mobile apps/.test(m)));
+  } finally {
+    setLocale('pt-BR');
+    mock.state.appsStatus = 0;
+    mock.state.launchStatus = 0;
+    await mock.close();
+  }
 });
 
 test('portal: parsePortalResponse classifica sucesso, Invalid action, Compilation Failed e Check for Update', () => {

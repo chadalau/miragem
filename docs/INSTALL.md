@@ -1,4 +1,4 @@
-# Instalação — Miragem v1.0.10 (ParseJSON UAF + Ginga/DTV Play)
+# Instalação — Miragem v1.0.11 (ParseJSON UAF + Ginga/DTV Play)
 
 Para o caminho mais curto, com os downloads e o resumo dos dois fluxos, veja
 **[`QUICKSTART.md`](QUICKSTART.md)**.
@@ -9,7 +9,7 @@ legado na **2222**):
 
 | Método | Entrypoint | Pré-requisitos | Quando usar |
 |---|---|---|---|
-| **ParseJSON UAF — app Roku `miragem-roku.zip` (`Miragem 1.2.8`)** | app Roku unificado no slot **`dev`** (dev mode/sideload pelo portal 80) — instalado pelo **Miragem Studio** (PC/Android) ou manualmente | Roku OS **15.0.4**, dev mode/portal `:80` (Digest, **senha definida pelo usuário — sem padrão**) e PC/Android na LAN (o Studio) | TVs com dev mode/sideload, **inclusive fora do Brasil ou sem Ginga**; depois do sideload o root é self-contained (não depende dos servidores 471xx) |
+| **ParseJSON UAF — app Roku `miragem-roku.zip` (`Miragem 1.2.8`)** | app Roku unificado no slot **`dev`** (dev mode/sideload pelo portal 80) — instalado pelo **Miragem Studio** (PC/Android) ou manualmente | Roku OS **15.0.4**, dev mode/portal `:80` (Digest, **senha definida pelo usuário — sem padrão**), **`Control by mobile apps` = Enabled** (ECP; separado do dev mode/portal) e PC/Android na LAN (o Studio) | TVs com dev mode/sideload, **inclusive fora do Brasil ou sem Ginga**; depois do sideload o root é self-contained (não depende dos servidores 471xx) |
 | **Ginga/DTV Play (preservado)** | app Ginga/DTV Play (USB em `ginga/installed/` / Antena TV) **ou** `/installer` no navegador + PC com `tools/start_servers.sh` (`auto_root.py`, `gx_bind.rld`, `rootagent7`) | TV com **Ginga/ISDB-Tb** (Brasil), PC Linux com Python 3 na mesma LAN; **não** precisa de dev mode | TVs com Ginga sem dev mode/sideload, ou escolha do usuário; o fluxo original continua igual |
 
 O **objetivo do Miragem** é o mesmo nos dois caminhos (exceto o kernel, que é por
@@ -32,22 +32,37 @@ root/superroot são **por boot** e não há flash/MTD/U-Boot/update.
 > `tools/ssh_setup.sh --password` ou `sh /nvram/miragem/ssh/start.sh
 > --set-password` (só o hash SHA-512 fica em `/nvram/miragem/ssh/shadow`).
 
+> **Controle por apps móveis (ECP) — separado do dev mode e do portal Digest:**
+> na TV, ative **Settings → System → Advanced system settings → Control by
+> mobile apps → Network access → Enabled** (em versões/aparelhos antigos:
+> **External control → Network access → Enabled/Default**; alguns modelos:
+> **Mobile app control**; na TV em português: Configurações → Sistema →
+> Configurações avançadas do sistema → Controle por aplicativos móveis →
+> Acesso à rede → Ativado). Sem isso (ou em `Limited`/`Default`/`Disabled`),
+> o ECP pode responder **HTTP 403** em `/query/apps` e rejeitar `keypress`,
+> `launch` e `query/icon`, mesmo com `GET /query/device-info` respondendo. O
+> `POST /plugin_install` (portal Digest, porta 80) é separado e pode continuar
+> funcionando, mas o Studio não lista/confirma apps nem usa o controle
+> remoto/launch ECP até ativar a opção. Se o launch ECP ficar bloqueado, abra o
+> app `Miragem` manualmente na TV.
+
 ---
 
-## 1. Release v1.0.10 — downloads e artefatos
+## 1. Release v1.0.11 — downloads e artefatos
 
-Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.10>
+Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.11>
 (fallback: <https://github.com/teogabrielofc/miragem/releases/latest>)
 
-| Item | Link direto (v1.0.10) / origem | Observação |
+| Item | Link direto (v1.0.11) / origem | Observação |
 |---|---|---|
-| **App Roku `miragem-roku.zip`** (`Miragem 1.2.8`) | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/miragem-roku.zip> | app Roku unificado (instalador ParseJSON UAF/Ginga + manager + Loja); 3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`; o Studio traz cópia embutida |
-| **Miragem Studio 1.0.10 — Windows instalador** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/Miragem-Studio-1.0.10-win-x64.exe> | instalador NSIS (PC) |
-| **Miragem Studio 1.0.10 — Windows portátil** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/Miragem-Studio-1.0.10-win-x64-portable.zip> | ZIP da pasta `win-unpacked` (PC) |
-| **Miragem Studio 1.0.10 — Android APK (debug)** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/Miragem-Studio-1.0.10-android-debug.apk> | APK gerado pelo workflow `studio-android.yml` |
+| **App Roku `miragem-roku.zip`** (`Miragem 1.2.8`) | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/miragem-roku.zip> | app Roku unificado (instalador ParseJSON UAF/Ginga + manager + Loja); 3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`; o Studio traz cópia embutida |
+| **Miragem Studio 1.0.11 — Windows instalador** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/Miragem-Studio-1.0.11-win-x64.exe> | instalador NSIS (PC) |
+| **Miragem Studio 1.0.11 — Windows portátil** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/Miragem-Studio-1.0.11-win-x64-portable.zip> | ZIP da pasta `win-unpacked` (PC) |
+| **Miragem Studio 1.0.11 — Android APK (debug)** | <https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/Miragem-Studio-1.0.11-android-debug.apk> | APK gerado pelo workflow `studio-android.yml` |
 | **Builds desktop Linux/macOS** | workflows [`studio-desktop.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-desktop.yml) e página de releases/Actions | AppImage Linux, DMG/ZIP macOS **unsigned** (abrir liberando no Gatekeeper; sem assinatura Apple) |
 | **Pacote USB do fluxo Ginga** | `/gerador` do site ou `site/index.html` | gerador local no navegador; não é asset da release |
 
+> **Correção 1.0.11 (issue #2):** `GET /query/apps` **HTTP 403** por **Control by mobile apps** desligado agora está documentado (inclui §3.3) e tratado no Studio 1.0.11 (card/aviso acionável, portal Digest preservado, wizard não bloqueia, `test-tv.mjs` `apps.forbidden`, i18n 1268 chaves); app Roku 1.2.8 inalterado; **67/67** testes Windows. Veja `docs/STUDIO.md` §0 e `docs/QUICKSTART.md`.
 > **Correção 1.0.10:** **Miragem Privacy** virou repositório/release próprios ([github.com/teogabrielofc/miragem-privacy](https://github.com/teogabrielofc/miragem-privacy), v1.0.2: LinkDB persistente no NVRAM real via bind alias, firewall/hosts de sessão, backup/restore); removido do repo principal. `tools/apps.sh` (app Roku **1.2.8**/Studio **1.0.10**) ganhou hook de remoção que restaura o LinkDB real+overlay; **65/65** testes Windows. Veja `docs/PRIVACY.md` e `brightscript-re/PRIVACY-LINKDB-PERSIST.md`.
 > **Correção 1.0.9:** novo app **Miragem Privacy 1.0.1** (Dumb TV: bloqueia ACR/telemetria/anúncios/voz/update automático; mantém apps/casting/ECP/SSH; `docs/PRIVACY.md`, `miragem-privacy.zip` 337.930 B md5 `29fa309b906dea231dded4dfdbd1e142`) e correção do `apps.sh` para app BrightScript/SceneGraph em slot oculto de tema/screensaver (`SDKLauncherSupported=1`; App Roku **1.2.7**/Studio **1.0.9**, 69/69 testes). Validado na H536X; veja `brightscript-re/PRIVACY-APP.md`.
 > **Correção 1.0.8:** slot screensaver/tema ativo (ex.: `5534` Relógio analógico) é restaurado pelo Roku; o `apps.sh` agora só considera seguro theme/screensaver oculto (`m.hidden=1`) e o `reapply` **migra** o app de slot volátil para um slot oculto seguro (Auto → `696778`), preservando pacote/registro e restaurando o original. App Roku **1.2.6**/Studio **1.0.8**. Validado na TV H536X: Doom migrado `5534 -> 696778` live/launch/Home, 5534 restaurado ao relógio, estável após ocioso; root/superroot ativos. Detalhes `brightscript-re/STORE-SLOT-BUG3.md`.
@@ -143,20 +158,31 @@ não é catálogo de tweaks). Detalhes e limitações:
 1. Na TV: ative o **dev mode** e defina/lembre a **senha do portal dev**
    (Digest, porta 80, realm `rokudev`). O gate de dev mode é nativo no LinkDB
    (`Developer/Agree` + `Developer/Installer`; veja `docs/RE.md` §3).
-2. Baixe o Studio da release `v1.0.10` (Windows `.exe`/portátil; Android APK
+2. Ainda na TV, ative **Settings → System → Advanced system settings →
+   Control by mobile apps → Network access → Enabled** (em versões antigas:
+   **External control → Network access → Enabled/Default**; alguns modelos:
+   **Mobile app control**). É separado do dev mode/portal Digest e evita
+   **HTTP 403** em `/query/apps` e falhas de `keypress`/`launch` ECP.
+3. Baixe o Studio da release `v1.0.11` (Windows `.exe`/portátil; Android APK
    pelo workflow `studio-android.yml`). Abra o app.
-3. Conecte a TV pelo IP ou scan LAN (`8060`/`8090`); os cards mostram
-   ECP/dev mode/portal Digest/manager/superroot/SSH/shells/app no slot `dev`
-   (serial/device-id mascarados).
-4. Digite a **senha do portal dev** no campo que inicia **vazio**; ela é
+4. Conecte a TV pelo IP ou scan LAN (`8060`/`8090`); os cards mostram
+   ECP/device-info, dev mode, **controle por apps móveis/ECP (`/query/apps`)**,
+   portal Digest, manager/superroot, SSH/shells e app no slot `dev`
+   (serial/device-id mascarados). Se `/query/apps` responder 403, o card/aviso
+   mostra o caminho para ativar **Control by mobile apps**.
+5. Digite a **senha do portal dev** no campo que inicia **vazio**; ela é
    obrigatória para conectar/instalar e fica salva apenas no `localStorage` do
    seu aparelho (`miragem.digestPass`) — o Studio não tem senha padrão.
-5. Em **Instalar Miragem**, use o ZIP embutido (`miragem-roku.zip` 1.2.8) ou
+6. Em **Instalar Miragem**, use o ZIP embutido (`miragem-roku.zip` 1.2.8) ou
    selecione outro arquivo/ZIP da release. O **dry-run** testa o Digest sem
    enviar o ZIP. A instalação faz `POST /plugin_install` multipart com Digest,
    confere `/query/apps` (`id=dev`), chama `POST /launch/dev` e faz poll de
-   `/api/status` até `root=true`.
-6. O app abre o manager; a instalação/remoção de apps da Loja usa o manager
+   `/api/status` até `root=true`. Com `/query/apps` em 403, o portal pode
+   instalar normalmente (são separados), mas a confirmação/lista e o
+   launch/keypress ECP podem falhar até ativar **Control by mobile apps**; o
+   Studio avisa e segue com o resultado do portal, orientando abrir o app
+   manualmente na TV se necessário.
+7. O app abre o manager; a instalação/remoção de apps da Loja usa o manager
    8090 e os helpers do `install_manager.sh` (veja §3 acima). O Studio também
    tem manager/ECP, coleta/dump MTD **somente leitura** via `u501sh` (2223),
    análise de kernel/draft e envio de issue/PR ao GitHub com dry-run/redação.
@@ -171,6 +197,15 @@ curl -X POST http://<tv>:8060/launch/dev
 
 Se o portal reportar `Install Failure: Compilation Failed`, ele pode remover
 `/nvram/incoming/dev.zip`; restaure o backup ou reenvie um pacote válido.
+
+Se `/query/apps` responder **HTTP 403** (e/ou `POST /launch/dev` falhar), não é
+a senha do portal: ative na TV **Settings → System → Advanced system settings
+→ Control by mobile apps → Network access → Enabled** (versões antigas:
+**External control → Network access → Enabled/Default**; alguns modelos:
+**Mobile app control**). O `POST /plugin_install` pelo portal Digest (80) pode
+ter funcionado mesmo assim; para confirmar/lista via ECP e para o launch/teclado
+remoto, ative a opção (ou abra o app `Miragem` manualmente na TV). Veja também
+§3.3.
 
 Em kernel/build desconhecido o app sobe `/tmp/appx/u501sh 2223` (somente
 leitura) e não roda GhostLock. No PC:
@@ -196,6 +231,15 @@ os 18 offsets + superroot batem exato com `kernels.json`. A **Semp S42R**
 offsets estáticos derivados, mas **não validada em TV** (`os`/modelo/KASLR em
 `TODO`). Detalhes em `docs/PORTING.md`, `docs/KERNELS.md`,
 `docs/SUPERROOT.md` e `brightscript-re/KERNEL-AUTOPORT-CONT.md`.
+
+### 3.3 Troque `HTTP 403` em `/query/apps` (sintoma comum)
+
+| Sintoma | Causa | Correção |
+|---|---|---|
+| `GET /query/apps` retorna **403**; `GET /query/device-info` ainda responde; no Studio o card de apps/controle remoto mostra aviso | **Control by mobile apps** desabilitado/limitado (`Disabled`/`Limited`/`Default`) — não é dev mode nem senha do portal | Na TV: **Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled** (versões antigas: **External control → Network access → Enabled/Default**; alguns modelos: **Mobile app control**; em português: Configurações → Sistema → Configurações avançadas do sistema → Controle por aplicativos móveis → Acesso à rede → Ativado). Re-detecte no Studio. O portal Digest/`POST /plugin_install` é separado e pode continuar instalando; confirme/liste apps e use launch/teclado ECP depois de ativar — se o launch ECP seguir bloqueado, abra o app Miragem manualmente na TV. |
+
+O `studio/scripts/test-tv.mjs` também reporta `apps.forbidden`/aviso quando
+`/query/apps` responde 403 (útil para diagnosticar sem abrir o Studio).
 
 ---
 

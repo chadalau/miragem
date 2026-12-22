@@ -198,13 +198,13 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 - **App Roku Miragem 1.2.8:** instalado/validado na TV com root ativo
   (instalador ParseJSON UAF/Ginga + manager + Loja; slot screensaver/tema
   ativo migrado para slot oculto seguro, ex. `696778`).
-- **Miragem Studio 1.0.10:** PC Electron + Android Capacitor, mesmo codebase,
+- **Miragem Studio 1.0.11:** PC Electron + Android Capacitor, mesmo codebase,
   **PT-BR/EN/ES**, assistente guiado em 6 passos, autoport JS com **Capstone
   WASM** (paridade H536X e Semp offline), coleta uid 501 somente leitura e
-  payload runtime-config com aviso de risco. **65/65 testes** no
+  payload runtime-config com aviso de risco. **67/67 testes** no
   Windows/Node 24 (no CI Linux os testes de paridade sem fixtures pulam).
-- **Release:** [v1.0.10](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.10)
-  (`miragem-roku.zip` 1.2.8, Studio 1.0.10 Windows/Android e builds Linux/macOS
+- **Release:** [v1.0.11](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.11)
+  (`miragem-roku.zip` 1.2.8, Studio 1.0.11 Windows/Android e builds Linux/macOS
   pelos workflows).
 
 ## 6. Limitações e escopo honesto

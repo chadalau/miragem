@@ -57,7 +57,7 @@ const out = {
   manager: { online: !!res.manager?.ok, root: !!summary.root, tvsh: !!summary.tvsh, devmode: !!summary.devmode, version: summary.managerVersion || '' },
   superroot: { online: !!res.superroot?.ok, active: !!summary.superrootActive, target: summary.superrootTarget || '', findtask: summary.superrootFindtask, lock: summary.superrootLock, supported: summary.superrootSupported },
   shells: { ssh: res.shells?.ssh?.open || false, legacyShell: res.shells?.legacyShell?.open || false, u501: res.shells?.u501?.open || false, legacyAgent: res.shells?.legacyAgent?.open || false },
-  apps: { ok: !!res.apps?.ok, count: res.apps?.apps?.length || 0, miragemInstalled: !!summary.miragemInstalled, miragem: res.miragemApp || null },
+  apps: { ok: !!res.apps?.ok, forbidden: res.apps?.status === 403, status: res.apps?.status || 0, error: res.apps?.error || '', count: res.apps?.apps?.length || 0, miragemInstalled: !!summary.miragemInstalled, miragem: res.miragemApp || null },
   readOnly: true, logs,
 };
 
@@ -77,6 +77,7 @@ if (args.json) {
       console.log(`[${mark}] ${c.label}: ${c.detail}`);
     }
     console.log(`apps: ${out.apps.count} (Miragem: ${out.apps.miragemInstalled ? 'id=' + out.apps.miragem.id + ' "' + out.apps.miragem.name + '" v' + out.apps.miragem.version : t('appsListNone')})`);
+    if (out.apps.forbidden) console.log(`aviso: ${t('appsListForbidden')}`);
     console.log(`shells: ssh22=${out.shells.ssh} 2222=${out.shells.legacyShell} u501(2223)=${out.shells.u501} 2323=${out.shells.legacyAgent}`);
     if (!out.manager.online && !out.superroot.online) console.log('nota: manager 8090 offline/root inativo — teste seguiu apenas com ECP/portal (read-only).');
     if (!hasPassword) console.log('nota: teste do portal dev (Digest) pulado por falta de senha; informe --password ou ROKU_PORTAL_PASS para testa-lo.');

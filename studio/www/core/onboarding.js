@@ -42,6 +42,12 @@ export function wizardStepMeta(step) {
   return { number: n, total: WIZARD_TOTAL_STEPS, ...keys[n], progress: Math.round((n / WIZARD_TOTAL_STEPS) * 100) };
 }
 
+/** Passo 4 (app): pode seguir quando o app esta atual ou quando /query/apps respondeu 403 (nao verificavel). */
+export function canContinueAppStep(appState) {
+  if (!appState || appState.needsUpdate) return false;
+  return appState.state === 'current' || appState.state === 'forbidden' || appState.forbidden === true;
+}
+
 /** Validacao do passo 3 (conectar): IP valido + senha obrigatoria (sem senha padrao). */
 export function validIp(ip) {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip || '').trim());

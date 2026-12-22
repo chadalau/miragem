@@ -3,7 +3,7 @@ import { md5, formatBytes } from './bytes.js';
 import { t } from './i18n.js';
 import { httpSend, httpDigest, responseText } from './http.js';
 import { buildMultipart } from './multipart.js';
-import { ecpLaunchDev, getApps } from './ecp.js';
+import { ecpLaunchDev, getApps, isEcpForbidden } from './ecp.js';
 import { getManagerStatus, pollManagerStatus } from './manager.js';
 
 export function portalBase(host, port = 80) {
@@ -116,7 +116,7 @@ export async function installZipViaPortal(transport, {
   };
   const stage = (s) => { try { onStage(s); } catch { /* ignore */ } };
   const checkAbort = () => { if (signal && signal.aborted) { const e = new Error(t('portalErrCancelled')); e.cancelled = true; throw e; } };
-  const result = { ok: false, dryRun, logs, stages: [], multipart: null, portal: null, parsed: null, appVerified: false, app: null, launched: false, manager: null, error: '' };
+  const result = { ok: false, dryRun, logs, stages: [], multipart: null, portal: null, parsed: null, appVerified: false, appsForbidden: false, app: null, launched: false, launchForbidden: false, manager: null, error: '' };
   const pass = password == null ? '' : String(password);
   try {
     if (!host) throw new Error(t('portalErrNoHost'));
@@ -183,20 +183,25 @@ export async function installZipViaPortal(transport, {
           found = apps.apps.find((a) => a.id === 'dev') || apps.apps.find((a) => /miragem/i.test(a.name));
           if (found) { log(t('portalLogAppsFound', { id: found.id, name: found.name, version: found.version }), 'ok'); break; }
           log(t('portalLogAppsWaiting'), 'dim');
+        } else if (isEcpForbidden(apps)) {
+          result.appsForbidden = true;
+          log(t('portalLogAppsForbidden'), 'warn');
+          break;
         } else {
           log(t('portalLogAppsFail', { err: apps.error || apps.status }), 'dim');
         }
         await new Promise((r) => setTimeout(r, 1000));
       }
       if (found) { result.appVerified = true; result.app = found; }
-      else { log(t('portalLogAppNotConfirmed'), 'warn'); }
+      else { log(t(result.appsForbidden ? 'portalLogAppNotConfirmedForbidden' : 'portalLogAppNotConfirmed'), 'warn'); }
     }
 
     if (launch) {
       stage('launch'); result.stages.push('launch');
       const lr = await ecpLaunchDev(transport, host, { port: ecpPort, timeoutMs: 5000 });
       result.launched = !!lr.ok;
-      log(lr.ok ? t('portalLogLaunchOk') : t('portalLogLaunchFail', { err: lr.error || lr.status }), lr.ok ? 'ok' : 'error');
+      result.launchForbidden = isEcpForbidden(lr);
+      log(lr.ok ? t('portalLogLaunchOk') : t('portalLogLaunchFail', { err: isEcpForbidden(lr) ? t('ecp403Short') : (lr.error || lr.status) }), lr.ok ? 'ok' : 'error');
     }
 
     if (verify) {

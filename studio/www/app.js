@@ -2,7 +2,7 @@
 import transport from './native.js';
 import { t, tn, setLocale, getLocale, detectLocale, applyStaticTranslations, LOCALES, STORAGE_KEY } from './core/i18n.js';
 import { base64ToBytes, bytesToBase64, utf8Encode, utf8Decode, md5, formatBytes } from './core/bytes.js';
-import { getDeviceInfo, getApps, getActiveApp, ecpKeypress, ecpLaunch, maskSerial } from './core/ecp.js';
+import { getDeviceInfo, getApps, getActiveApp, ecpKeypress, ecpLaunch, maskSerial, isEcpForbidden } from './core/ecp.js';
 import { probeDevice, rebuildChecks, scanSubnet, deriveSubnet, DEFAULT_PORTS, managerUrl, listApps } from './core/discovery.js';
 import { installZipViaPortal } from './core/portal.js';
 import { getManagerStatus, getSuperroot, getSysinfo, getDiag, pollManagerStatus } from './core/manager.js';
@@ -12,7 +12,7 @@ import { analyzeKernelBytesAsync, analyzeSymbolsText, looksLikeSymbolsText, sani
 import { initKernelEngine, analyzeBlobRecursive, inspectUpdateRoku, looksLikeTarBytes, scanMtdKernel, writePortOutputs } from './core/kernel_engine.js';
 import { buildPortReport, buildGithubIssuePayload, buildPublishFiles, bundleToJson, sendToGithub, fetchFromTransport, sanitizeForPublish } from './core/github.js';
 import { checkStudioUpdate, appUpdateState, evaluateSupport } from './core/updates.js';
-import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep } from './core/onboarding.js';
+import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep, canContinueAppStep } from './core/onboarding.js';
 import { planAutoport, canSafelyRetryRoot, buildPortReportJson } from './core/autoport.js';
 import { validateDerivedTarget, buildPatchedAppZip, testResultJson, buildTestResultIssueUrl, sanitizeTestResult } from './core/payload.js';
 import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION, MIRAGEM_APP_VERSION } from './core/guides.js';
@@ -30,6 +30,11 @@ function kv(k, v, cls = '') {
 }
 function kvHtml(k, html, cls = '') {
   return `<div class="kv ${cls}"><div class="k">${esc(k)}</div><div class="v">${html}</div></div>`;
+}
+function ecpErrText(r) {
+  if (isEcpForbidden(r)) return t('ecp403Short');
+  if (r && typeof r === 'object') return r.error || (r.status ? String(r.status) : '?');
+  return String(r ?? '?');
 }
 function lsGet(key, def = '') { try { return localStorage.getItem(key) ?? def; } catch { return def; } }
 function lsSet(key, val) { try { localStorage.setItem(key, String(val)); } catch { /* ignore */ } }
@@ -367,10 +372,13 @@ function makeQuickChecks(res) {
   const d = res.device?.ok ? res.device.data : null;
   const apps = res.apps || { ok: false, apps: [] };
   const miragem = res.miragemApp;
+  const appsForbidden = isEcpForbidden(apps);
+  const ecpForbidden = isEcpForbidden(res.device);
   return [
-    { label: t('chkEcpLabel'), status: res.device?.ok ? 'ok' : 'off', detail: res.device?.ok ? t('chkEcpOk', { model: d?.modelNumber || '', os: `${d?.softwareVersion}.${d?.softwareBuild}`, build: d?.buildNumber || '' }) : (res.device?.error || t('mgrStatusOfflineWord')) },
+    { label: t('chkEcpLabel'), status: res.device?.ok ? 'ok' : (ecpForbidden ? 'warn' : 'off'), detail: res.device?.ok ? t('chkEcpOk', { model: d?.modelNumber || '', os: `${d?.softwareVersion}.${d?.softwareBuild}`, build: d?.buildNumber || '' }) : (ecpForbidden ? t('chkEcpForbidden', { port: 8060 }) : (res.device?.error || t('mgrStatusOfflineWord'))) },
     { label: t('chkDevmodeLabel'), status: d ? (d.developerEnabled ? 'ok' : 'warn') : 'off', detail: d ? (d.developerEnabled ? t('chkDevmodeOk') : t('chkDevmodeOff')) : t('chkDevmodeNa') },
-    { label: t('chkMiragemLabel'), status: miragem ? 'ok' : (apps.ok ? 'warn' : 'off'), detail: miragem ? t('chkMiragemOk', { id: miragem.id, name: miragem.name, version: miragem.version }) : (apps.ok ? t('chkMiragemMissing') : t('chkMiragemOff')) },
+    { label: t('chkAppsLabel'), status: apps.ok ? 'ok' : (appsForbidden ? 'warn' : (res.device?.ok ? 'warn' : 'off')), detail: apps.ok ? t('chkAppsOk', { n: apps.apps.length }) : (appsForbidden ? t('chkAppsForbidden') : t('chkAppsOff', { err: apps.error || apps.status || t('mgrStatusOfflineWord') })) },
+    { label: t('chkMiragemLabel'), status: miragem ? 'ok' : (appsForbidden ? 'warn' : (apps.ok ? 'warn' : 'off')), detail: miragem ? t('chkMiragemOk', { id: miragem.id, name: miragem.name, version: miragem.version }) : (appsForbidden ? t('chkMiragemForbidden') : (apps.ok ? t('chkMiragemMissing') : t('chkMiragemOff'))) },
   ];
 }
 function renderDetection(res) {
@@ -402,7 +410,8 @@ function renderDetection(res) {
   badges.push(`<span class="pill ${s.managerOnline ? 'ok' : 'off'}">${esc(t('badgeManager', { state: s.managerOnline ? t('bOn') : t('bOff') }))}</span>`);
   badges.push(`<span class="pill ${s.root ? 'ok' : 'warn'}">${esc(t('badgeRoot', { state: s.root ? t('bOnCapRoot') : t('bOffCapRoot') }))}</span>`);
   badges.push(`<span class="pill ${s.superrootActive ? 'ok' : 'warn'}">${esc(t('badgeSuperroot', { state: s.superrootActive ? t('bOnCapRoot') : t('bOffCapRoot') }))}</span>`);
-  badges.push(`<span class="pill ${s.miragemInstalled ? 'ok' : 'warn'}">${esc(t('badgeMiragem', { state: s.miragemInstalled ? t('bInstalled', { v: s.miragemApp?.version || '' }) : t('bNotDetected') }))}</span>`);
+  badges.push(`<span class="pill ${s.miragemInstalled ? 'ok' : 'warn'}">${esc(t('badgeMiragem', { state: s.miragemInstalled ? t('bInstalled', { v: s.miragemApp?.version || '' }) : (s.ecpAppsForbidden ? t('bNotVerified403') : t('bNotDetected')) }))}</span>`);
+  if (s.ecpAppsForbidden || s.ecpForbidden) badges.push(`<span class="pill warn">${esc(t('bAppsForbidden'))}</span>`);
   badges.push(`<span class="pill ${s.sshOpen ? 'ok' : 'off'}">${esc(t('badgeSsh', { state: s.sshOpen ? t('bOpen') : t('bClosed') }))}</span>`);
   $('hero-badges').innerHTML = badges.join('');
   const dRaw = res.device?.data;
@@ -469,7 +478,9 @@ async function doDetect({ quick = false } = {}) {
         host: ip, online: dev.ok || apps.ok, model: d ? `${d.modelNumber} / ${d.modelName}` : '', modelNumber: d?.modelNumber || '',
         friendlyName: d?.friendlyDeviceName || '', vendor: d?.vendorName || '', osVersion: d?.softwareVersion || '', softwareBuild: d?.softwareBuild || '',
         buildNumber: d?.buildNumber || '', osFull: d ? `${d.softwareVersion}.${d.softwareBuild}` : '', serialMasked: d ? maskSerial(d.serialNumber) : '',
-        developerEnabled: d ? !!d.developerEnabled : null, ecpOk: dev.ok, portalReachable: false, portalAuthOk: false, digestRealm: '',
+        developerEnabled: d ? !!d.developerEnabled : null, ecpOk: dev.ok, ecpForbidden: isEcpForbidden(dev),
+        ecpAppsOk: !!apps.ok, ecpAppsStatus: Number(apps.status) || 0, ecpAppsForbidden: isEcpForbidden(apps),
+        portalReachable: false, portalAuthOk: false, digestRealm: '',
         managerOnline: false, root: false, tvsh: false, devmode: false, superrootActive: false, miragemInstalled: !!miragemApp,
         miragemApp, u501Active: false, sshOpen: false, rootShellAvailable: false,
       };
@@ -717,13 +728,25 @@ async function verifyAppAndLaunch() {
   ilog(t('verifyAppLogChecking', { ip }), 'dim');
   try {
     const apps = await listApps(transport, ip, { port: 8060 });
-    if (!apps.ok) { ilog(t('verifyAppLogFail', { err: apps.error || apps.status }), 'error'); toast(t('verifyAppToastFail'), 'err'); return; }
-    const app = apps.apps.find((a) => a.id === 'dev') || apps.miragem;
-    if (app) ilog(t('verifyAppFound', { id: app.id, name: app.name, version: app.version }), 'ok');
-    else ilog(t('verifyAppNotFound'), 'warn');
+    let app = null;
+    if (!apps.ok) {
+      if (isEcpForbidden(apps)) {
+        ilog(t('verifyAppsForbidden'), 'warn');
+        toast(t('ecp403Short'), 'warn');
+      } else {
+        ilog(t('verifyAppLogFail', { err: ecpErrText(apps) }), 'error');
+        toast(t('verifyAppToastFail'), 'err');
+        return;
+      }
+    } else {
+      app = apps.apps.find((a) => a.id === 'dev') || apps.miragem;
+      if (app) ilog(t('verifyAppFound', { id: app.id, name: app.name, version: app.version }), 'ok');
+      else ilog(t('verifyAppNotFound'), 'warn');
+    }
     const lr = await ecpLaunch(transport, ip, app?.id || 'dev', { port: 8060 });
-    ilog(lr.ok ? t('verifyAppLaunchOk', { id: app?.id || 'dev' }) : t('verifyAppLaunchFail', { err: lr.error || lr.status }), lr.ok ? 'ok' : 'error');
+    ilog(lr.ok ? t('verifyAppLaunchOk', { id: app?.id || 'dev' }) : t('verifyAppLaunchFail', { err: ecpErrText(lr) }), lr.ok ? 'ok' : 'error');
     if (lr.ok) toast(t('verifyAppToastOk'), 'ok');
+    else if (isEcpForbidden(lr)) toast(t('ecp403Short'), 'err');
   } catch (e) { ilog(t('verifyAppLogError', { err: e.message || e }), 'error'); }
 }
 async function gingaCheckRepo() {
@@ -816,7 +839,12 @@ function renderManager() {
 function renderApps(apps) {
   const box = $('apps-list');
   if (!apps) return;
-  if (!apps.ok) { box.innerHTML = `<div class="empty">${esc(t('appsOffline', { err: apps.error || '' }))}</div>`; $('apps-tag').textContent = t('mgrTagOffline'); return; }
+  if (!apps.ok) {
+    const forbidden = isEcpForbidden(apps);
+    box.innerHTML = `<div class="empty">${esc(forbidden ? t('appsForbidden403') : t('appsOffline', { err: apps.error || '' }))}</div>`;
+    $('apps-tag').textContent = forbidden ? t('appsForbiddenTag') : t('mgrTagOffline');
+    return;
+  }
   $('apps-tag').textContent = t('appsTagCount', { n: apps.apps.length });
   const miragem = apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name));
   box.innerHTML = apps.apps.map((a) => `<div class="app-row ${miragem && a.id === miragem.id ? 'miragem' : ''}"><div><div class="an">${esc(a.name || '?')}</div><div class="ai">${esc(t('appsRowMeta', { id: a.id, type: a.type, version: a.version }))}</div></div><button class="btn ghost sm" data-launch="${esc(a.id)}">${esc(t('appsLaunchBtn'))}</button></div>`).join('') || `<div class="empty">${esc(t('appsTagNoApps'))}</div>`;
@@ -1737,21 +1765,21 @@ function bind() {
     const ip = $('ip-input').value.trim() || state.ip;
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) { toast(t('launchInvalidIp'), 'err'); return; }
     const r = await ecpKeypress(transport, ip, b.dataset.key, { port: 8060 });
-    mlog(r.ok ? t('ecpKeyOk', { key: b.dataset.key }) : t('ecpKeyFail', { key: b.dataset.key, err: r.error || r.status }), r.ok ? 'ok' : 'error');
-    if (!r.ok) toast(t('ecpKeyToastFail', { key: b.dataset.key }), 'err');
+    mlog(r.ok ? t('ecpKeyOk', { key: b.dataset.key }) : t('ecpKeyFail', { key: b.dataset.key, err: ecpErrText(r) }), r.ok ? 'ok' : 'error');
+    if (!r.ok) toast(isEcpForbidden(r) ? t('ecp403Short') : t('ecpKeyToastFail', { key: b.dataset.key }), 'err');
   });
   $('btn-launch').onclick = async () => {
     const id = $('launch-id').value.trim(); const ip = $('ip-input').value.trim() || state.ip;
     if (!id) { toast(t('launchEmptyToast'), 'err'); return; }
     const r = await ecpLaunch(transport, ip, id, { port: 8060 });
-    mlog(r.ok ? t('ecpLaunchOk', { id }) : t('ecpLaunchFail', { id, err: r.error || r.status }), r.ok ? 'ok' : 'error');
-    toast(r.ok ? t('ecpLaunchToastOk', { id }) : t('ecpLaunchToastFail'), r.ok ? 'ok' : 'err');
+    mlog(r.ok ? t('ecpLaunchOk', { id }) : t('ecpLaunchFail', { id, err: ecpErrText(r) }), r.ok ? 'ok' : 'error');
+    toast(r.ok ? t('ecpLaunchToastOk', { id }) : (isEcpForbidden(r) ? t('ecp403Short') : t('ecpLaunchToastFail')), r.ok ? 'ok' : 'err');
   };
   $('btn-active-app').onclick = async () => {
     const ip = $('ip-input').value.trim() || state.ip;
     const r = await getActiveApp(transport, ip, { port: 8060 });
     if (r.ok) { mlog(t('ecpActiveOk', { json: JSON.stringify(r.data) }), 'ok'); toast(t('ecpActiveToastOk', { name: r.data.name || r.data.id || '?' }), 'ok'); }
-    else { mlog(t('ecpActiveFail', { err: r.error || r.status }), 'error'); toast(t('ecpActiveToastFail'), 'err'); }
+    else { mlog(t('ecpActiveFail', { err: ecpErrText(r) }), 'error'); toast(isEcpForbidden(r) ? t('ecp403Short') : t('ecpActiveToastFail'), 'err'); }
   };
   $('btn-list-apps').onclick = async () => {
     const ip = $('ip-input').value.trim() || state.ip;
@@ -1761,15 +1789,21 @@ function bind() {
       if (!state.device) state.device = { host: ip, summary: {}, shells: {} };
       state.device.apps = apps;
       renderApps(apps);
-      mlog(apps.ok ? t('appsListOk', { n: apps.apps.length, miragem: apps.miragem ? `id=${apps.miragem.id} v${apps.miragem.version}` : t('appsListNone') }) : t('appsListFail', { err: apps.error || apps.status }), apps.ok ? 'ok' : 'error');
+      if (!apps.ok && isEcpForbidden(apps)) {
+        mlog(t('appsListForbidden'), 'warn');
+        toast(t('ecp403Short'), 'warn');
+      } else {
+        mlog(apps.ok ? t('appsListOk', { n: apps.apps.length, miragem: apps.miragem ? `id=${apps.miragem.id} v${apps.miragem.version}` : t('appsListNone') }) : t('appsListFail', { err: ecpErrText(apps) }), apps.ok ? 'ok' : 'error');
+      }
     } catch (e) { mlog(t('appsListErr', { err: e.message || e }), 'error'); }
   };
   $('apps-list').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-launch]'); if (!b) return;
     const ip = $('ip-input').value.trim() || state.ip;
     const r = await ecpLaunch(transport, ip, b.dataset.launch, { port: 8060 });
-    mlog(r.ok ? t('ecpLaunchOk', { id: b.dataset.launch }) : t('ecpLaunchFail', { id: b.dataset.launch, err: r.error || r.status }), r.ok ? 'ok' : 'error');
+    mlog(r.ok ? t('ecpLaunchOk', { id: b.dataset.launch }) : t('ecpLaunchFail', { id: b.dataset.launch, err: ecpErrText(r) }), r.ok ? 'ok' : 'error');
     if (r.ok) toast(t('appsListToastOk'), 'ok');
+    else if (isEcpForbidden(r)) toast(t('ecp403Short'), 'err');
   });
   $('btn-clear-manager-log').onclick = () => clearSectionLog('manager-log');
 
@@ -1893,12 +1927,15 @@ function renderWizardAppStatus() {
   const au = state.onboarding.appState;
   if (!au) { box.innerHTML = `<div>${esc(t('wizardAppChecking'))}</div>`; return; }
   let msg = t('wizardAppChecking');
+  const forbidden = au.state === 'forbidden' || au.forbidden === true;
   if (au.state === 'current') msg = t('wizardAppStatusCurrent', { version: au.installedVersion });
   else if (au.state === 'missing') msg = t('wizardAppStatusMissing', { embedded: au.embeddedVersion });
   else if (au.state === 'outdated') msg = t('wizardAppStatusOutdated', { installed: au.installedVersion, embedded: au.embeddedVersion });
   else if (au.state === 'mismatch') msg = t('wizardAppStatusMismatch', { installed: au.installedVersion, embedded: au.embeddedVersion });
+  else if (forbidden) msg = t(au.portalOk ? 'wizardAppStatusPortalOkForbidden' : 'wizardAppStatusForbidden');
   else if (au.state === 'error') msg = t('appsListFail', { err: au.error || '?' });
   box.innerHTML = `<h3>${esc(t('mgrHubAppTitle'))}</h3><p>${esc(msg)}</p>` +
+    (forbidden ? `<div class="wizard-callout">${esc(t('wizardAppsForbiddenHint'))}</div>` : '') +
     (au.needsUpdate ? `<div class="hint">${esc(t('wizardInstallDesc'))}</div>` : '') +
     (state.onboarding.appBusy ? `<div class="hint">${esc(t('wizardAppUpdating'))}</div>` : '');
 }
@@ -1948,11 +1985,12 @@ function wizardActionsHtml() {
   else if (ob.step === 3) right.push(`<button class="btn primary" data-wact="connect" ${busy ? 'disabled' : ''}>${esc(ob.busy ? t('wizardConnectChecking') : t('wizardConnectBtn'))}</button>`);
   else if (ob.step === 4) {
     const au = ob.appState;
-    const label = au?.needsUpdate ? (au.state === 'missing' ? t('wizardAppInstallBtn') : t('wizardAppUpdateBtn')) : t('mgrHubAppReinstallBtn');
+    const forbidden = au && (au.state === 'forbidden' || au.forbidden === true);
+    const label = forbidden ? t('wizardAppInstallBtn') : (au?.needsUpdate ? (au.state === 'missing' ? t('wizardAppInstallBtn') : t('wizardAppUpdateBtn')) : t('mgrHubAppReinstallBtn'));
     right.push(`<button class="btn ghost sm" data-wact="app-recheck" ${busy ? 'disabled' : ''}>${esc(t('wizardAppRecheckBtn'))}</button>`);
     right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
     right.push(`<button class="btn primary sm" data-wact="app-update" ${busy ? 'disabled' : ''}>${esc(label)}</button>`);
-    const ready = !!(au && !au.needsUpdate && au.state === 'current');
+    const ready = canContinueAppStep(au);
     right.push(`<button class="btn primary" data-wact="next" ${(!ready || busy) ? 'disabled' : ''}>${esc(t('wizardNextBtn'))}</button>`);
   } else if (ob.step === 5) {
     if (ob.support?.supported) {
@@ -2049,6 +2087,7 @@ async function wizardConnect() {
     saveConnection(ip, 'rokudev', pass);
     renderDetection(res);
     wlog(t('wizardLogConnectOk', { model: res.summary.model || res.summary.modelNumber || ip, os: res.summary.osFull || '?', build: res.summary.buildNumber || '?' }), 'ok');
+    if (res.summary.ecpAppsForbidden) wlog(t('wizardLogAppsForbidden'), 'warn');
     state.onboarding.connectMessageKey = '';
     state.onboarding.step = 4;
     renderWizard();
@@ -2071,6 +2110,19 @@ async function checkWizardAppState({ autoInstall = false } = {}) {
   try {
     const apps = await listApps(transport, state.ip, { port: 8060 });
     if (!apps.ok) {
+      if (isEcpForbidden(apps)) {
+        if (state.device) { state.device.apps = apps; if (state.device.summary) Object.assign(state.device.summary, { ecpAppsOk: false, ecpAppsStatus: 403, ecpAppsForbidden: true }); }
+        renderApps(apps);
+        state.appUpdate = { state: 'forbidden', needsUpdate: false, forbidden: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: apps.error || 'HTTP 403' };
+        state.onboarding.appState = state.appUpdate;
+        wlog(t('wizardLogAppsForbidden'), 'warn');
+        renderManagerHub(); renderWizard();
+        if (autoInstall && !state.onboarding.autoInstallTried && firstTry) {
+          state.onboarding.autoInstallTried = true;
+          await updateMiragemApp({ from: 'wizard' });
+        }
+        return;
+      }
       state.appUpdate = { state: 'error', needsUpdate: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: apps.error || apps.status };
       state.onboarding.appState = state.appUpdate;
       wlog(t('appsListFail', { err: apps.error || apps.status }), 'warn');
@@ -2121,14 +2173,24 @@ async function updateMiragemApp({ from = 'manager' } = {}) {
     renderInstallStatusGrid();
     if (res.ok) {
       const apps = await listApps(transport, state.ip, { port: 8060 });
-      if (apps.ok) { if (state.device) state.device.apps = apps; renderApps(apps); }
-      const miragem = apps.ok ? (apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name)) || null) : null;
-      state.appUpdate = appUpdateState({ installedApp: miragem, embeddedVersion: MIRAGEM_APP_VERSION });
-      state.onboarding.appState = state.appUpdate;
-      log(t('appUpdateLogDone', { installed: state.appUpdate.installedVersion || res.app?.version || '?' }), 'ok');
-      if (from === 'wizard') { wlog(t('wizardAppUpdateDone'), 'ok'); }
-      else { toast(t('appUpdateToastDone'), 'ok'); }
-      if (state.device?.summary) Object.assign(state.device.summary, { miragemInstalled: !!miragem, miragemApp: miragem });
+      if (state.device) state.device.apps = apps;
+      renderApps(apps);
+      if (isEcpForbidden(apps)) {
+        state.appUpdate = { state: 'forbidden', needsUpdate: false, forbidden: true, portalOk: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: apps.error || 'HTTP 403' };
+        state.onboarding.appState = state.appUpdate;
+        log(t('appUpdateLogPortalOkUnverified'), 'warn');
+        if (from === 'wizard') wlog(t('wizardAppStatusPortalOkForbidden'), 'warn');
+        else toast(t('appUpdateToastDoneUnverified'), 'warn');
+        if (state.device?.summary) Object.assign(state.device.summary, { ecpAppsOk: false, ecpAppsStatus: 403, ecpAppsForbidden: true, miragemInstalled: false, miragemApp: null });
+      } else {
+        const miragem = apps.ok ? (apps.apps.find((a) => a.id === 'dev' || /miragem/i.test(a.name)) || null) : null;
+        state.appUpdate = appUpdateState({ installedApp: miragem, embeddedVersion: MIRAGEM_APP_VERSION });
+        state.onboarding.appState = state.appUpdate;
+        log(t('appUpdateLogDone', { installed: state.appUpdate.installedVersion || res.app?.version || '?' }), 'ok');
+        if (from === 'wizard') { wlog(t('wizardAppUpdateDone'), 'ok'); }
+        else { toast(t('appUpdateToastDone'), 'ok'); }
+        if (state.device?.summary) Object.assign(state.device.summary, { miragemInstalled: !!miragem, miragemApp: miragem });
+      }
     } else {
       log(t('appUpdateLogFail', { err: res.error || '?' }), 'error');
       if (from === 'manager') toast(t('appUpdateToastFail', { err: res.error || '?' }), 'err');
@@ -2151,6 +2213,18 @@ async function detectManagerApp({ manual = false } = {}) {
   try {
     const apps = await listApps(transport, state.ip, { port: 8060 });
     if (!apps.ok) {
+      if (isEcpForbidden(apps)) {
+        if (!state.device) state.device = { host: state.ip, summary: {}, checks: [], shells: {} };
+        state.device.apps = apps;
+        if (state.device.summary) Object.assign(state.device.summary, { ecpAppsOk: false, ecpAppsStatus: 403, ecpAppsForbidden: true });
+        renderApps(apps);
+        state.appUpdate = { state: 'forbidden', needsUpdate: false, forbidden: true, installedVersion: '', embeddedVersion: MIRAGEM_APP_VERSION, error: apps.error || 'HTTP 403' };
+        state.onboarding.appState = state.appUpdate;
+        mlog(t('appsListForbidden'), 'warn');
+        if (manual) toast(t('ecp403Short'), 'warn');
+        renderManagerHub();
+        return;
+      }
       if (manual) { toast(t('appsListFail', { err: apps.error || apps.status }), 'warn'); mlog(t('appsListFail', { err: apps.error || apps.status }), 'warn'); }
       return;
     }
@@ -2172,8 +2246,9 @@ async function detectManagerApp({ manual = false } = {}) {
 async function launchMiragemApp(where = 'manager') {
   const r = await ecpLaunch(transport, state.ip, 'dev', { port: 8060 });
   const log = where === 'wizard' ? wlog : mlog;
-  log(r.ok ? t('ecpLaunchOk', { id: 'dev' }) : t('ecpLaunchFail', { id: 'dev', err: r.error || r.status }), r.ok ? 'ok' : 'error');
-  if (r.ok) toast(t('appsListToastOk'), 'ok'); else toast(t('ecpLaunchToastFail'), 'err');
+  log(r.ok ? t('ecpLaunchOk', { id: 'dev' }) : t('ecpLaunchFail', { id: 'dev', err: ecpErrText(r) }), r.ok ? 'ok' : 'error');
+  if (r.ok) toast(t('appsListToastOk'), 'ok');
+  else toast(isEcpForbidden(r) ? t('ecp403Short') : t('ecpLaunchToastFail'), 'err');
   return r;
 }
 function renderManagerHub() {
@@ -2185,13 +2260,14 @@ function renderManagerHub() {
     else if (au.state === 'missing') appMsg = t('mgrHubAppMissing', { embedded: au.embeddedVersion });
     else if (au.state === 'outdated') appMsg = t('mgrHubAppOutdated', { installed: au.installedVersion, embedded: au.embeddedVersion });
     else if (au.state === 'mismatch') appMsg = t('mgrHubAppMismatch', { installed: au.installedVersion, embedded: au.embeddedVersion });
+    else if (au.state === 'forbidden' || au.forbidden === true) appMsg = t('mgrHubAppForbidden');
     else if (au.state === 'error') appMsg = t('appsListFail', { err: au.error || '?' });
   }
   info.textContent = appMsg;
   const tileApp = $('app-update-tile');
-  if (tileApp) tileApp.className = 'hub-tile ' + (au ? (au.needsUpdate ? 'alert' : 'good') : '');
+  if (tileApp) tileApp.className = 'hub-tile ' + (au ? ((au.needsUpdate || au.state === 'forbidden') ? 'alert' : 'good') : '');
   const btnApp = $('btn-app-update');
-  if (btnApp) btnApp.textContent = t(au?.needsUpdate ? (au.state === 'missing' ? 'wizardAppInstallBtn' : 'mgrHubAppUpdateBtn') : 'mgrHubAppReinstallBtn');
+  if (btnApp) btnApp.textContent = t(au?.state === 'forbidden' || au?.forbidden ? 'wizardAppInstallBtn' : (au?.needsUpdate ? (au.state === 'missing' ? 'wizardAppInstallBtn' : 'mgrHubAppUpdateBtn') : 'mgrHubAppReinstallBtn'));
 
   const st = state.studioUpdate;
   const infoS = $('studio-update-info');
@@ -2452,7 +2528,7 @@ async function wizardAction(action) {
   if (action === 'next') {
     if (ob.step === 1) { ob.step = 2; renderWizard(); return; }
     if (ob.step === 2) { ob.step = 3; renderWizard(); return; }
-    if (ob.step === 4) { if (!ob.appState || ob.appState.needsUpdate) return; await enterStep5(); return; }
+    if (ob.step === 4) { if (!canContinueAppStep(ob.appState)) return; await enterStep5(); return; }
     if (ob.step === 5) { finishWizard(); return; }
     return;
   }

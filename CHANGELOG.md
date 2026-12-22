@@ -4,6 +4,55 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.11 — 2026-12-22
+
+### Issue #2 — HTTP 403 em `/query/apps`: “Control by mobile apps” documentado + tratamento no Studio
+- **Issue:** [#2](https://github.com/teogabrielofc/miragem/issues/2) (RJohnsonPGH):
+  `/query/apps` retorna 403 por padrão quando **Control by mobile apps** não
+  está em `Enabled`, e isso não era mencionado no quickstart/outros guias.
+- **Documentação:** `README.md` (pré-requisito no topo, quickstart, troubleshooting),
+  `docs/QUICKSTART.md`, `docs/INSTALL.md` (§3.3 “Troque HTTP 403 em
+  `/query/apps`”), `docs/STUDIO.md` (§0 pré-requisito + comportamento),
+  `docs/TESTERS.md`, `docs/SITE.md`, `studio/README.md` e `site/landing.html`
+  (PT/EN/ES) agora explicam: na TV ative **Settings → System → Advanced system
+  settings → Control by mobile apps → Network access → Enabled** (variantes:
+  `External control → Network access`, `Mobile app control`; PT:
+  Configurações → Sistema → Configurações avançadas do sistema → Controle por
+  aplicativos móveis → Acesso à rede → Ativado). O 403 é **separado do dev
+  mode/portal Digest (porta 80, senha `rokudev`)**: `POST /plugin_install`
+  pode continuar funcionando, mas listar/confirmar apps, `keypress` e `launch`
+  ECP podem falhar; se o launch ECP seguir bloqueado, abra o app Miragem
+  manualmente na TV. `/query/device-info` pode responder normalmente.
+- **Studio 1.0.11:** `core/ecp.js` marca `forbidden: true` em 403
+  (`getDeviceInfo`, `getApps`, `getActiveApp`, `keypress/keydown/keyup`,
+  `launch`); `core/discovery.js` adiciona card **Controle por apps móveis (ECP
+  /query/apps)** e card do app Miragem em `warn` com orientação acionável
+  (`ecpAppsForbidden`, `ecpAppsStatus`); `core/portal.js` para a verificação
+  de `/query/apps` em 403 sem marcar falha no portal (`result.appsForbidden`/
+  `launchForbidden`, `ok` preservado de `Application Received`); `core/onboarding.js`
+  `canContinueAppStep()` permite avançar no passo 4 quando o app está atual ou
+  `/query/apps` está 403; `app.js`/`index.html` mostram badges/logs/toasts e
+  dicas no wizard; `scripts/test-tv.mjs` reporta `apps.forbidden/status/error`.
+  i18n **PT-BR/EN/ES = 1268 chaves** idênticas (placeholders preservados).
+- **Testes:** `tests/portal-discovery.test.mjs` (mock ECP `/query/apps` e
+  `/launch` 403 + portal Digest continuando), `tests/i18n.test.mjs` (textos de
+  403/Control by mobile apps nos 3 idiomas), `tests/updates-onboarding.test.mjs`
+  (`canContinueAppStep` current/forbidden/erro/pendente). Windows/Node 24:
+  **67/67**; Linux (sem fixture Semp): 66 pass + 1 skip. `build_site --check`,
+  `build.mjs` e `check_site.mjs` OK.
+- **Versões/artefatos:** app Roku **1.2.8 é o mesmo** (`miragem-roku.zip`
+  3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`, SHA256 `8124adb74dc913ee3a3b1bada4c0b88fc240b5e82aeec975afe25ea21aa7b750`; sem mudança no app Roku);
+  **Studio 1.0.11** (Android `versionCode 12`/`1.0.11`); build Windows
+  instalador NSIS `126.042.147 B` SHA256 `6e72b868a2cf67e2724d69251dd3153e1e36c4cb431b8a3a4074d9c726a352cc`, portátil `163.649.587 B`
+  SHA256 `5dc349dc6502b11a24edb8181015dcf5b733238758e6c9b438ebc2b7b94ba7f0`; `win-unpacked` 384.745.207 B, `app.asar` 9.622.652 B
+  SHA256 `e32ddb04723b97707a36f09271bf74b8660a5a1e10109d2e62c61885b78152ab`; artefatos em `release-v1.0.11/`.
+- **TV:** não tocada nesta correção; segue no estado anterior (root/superroot
+  ativos, Miragem 1.2.8, Privacy 1.0.1 ativo com LinkDB real persistido, Doom
+  em `696778`, input `tvinput.hdmi1`). Sem flash/MTD/update/reboot.
+- **Observação:** a issue não foi comentada pelo Commander (o dono comenta);
+  `/query/apps` 403 também pode aparecer em `Limited`/`Default`; a lista de
+  variantes de menu por modelo/versão está documentada em `docs/INSTALL.md`.
+
 ## v1.0.10 — 2026-12-22
 
 ### Miragem Privacy 1.0.2 em repositório próprio (LinkDB persistente no NVRAM real) + app Roku 1.2.8 / Studio 1.0.10
