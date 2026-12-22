@@ -210,7 +210,7 @@ o app do instalador estiver aberto; reiniciar a TV apaga root/shell/manager
 O Miragem é feito para TVs Roku no **Roku OS 15.0.4**, por dois caminhos
 independentes do kernel: **com Ginga/DTV Play** (entrypoint original, Brasil)
 ou **sem Ginga**, pelo app **ParseJSON UAF** (`miragem-roku.zip` no slot `dev`,
-dev mode/sideload; `Miragem 1.2.7`). O que é compartilhado entre os aparelhos:
+dev mode/sideload; `Miragem 1.2.8`). O que é compartilhado entre os aparelhos:
 
 | Parte | Compartilhado? |
 |---|---|

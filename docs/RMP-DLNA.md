@@ -17,7 +17,7 @@ Com isso `useDLNA()`/`isUSBOnly()` viram false/true e a UI nunca mostra
 servidores de mídia. Não é uma configuração de usuário nem um registry: é o
 manifesto do pacote.
 
-> O root + superroot necessários aqui vêm do app Roku **`Miragem 1.2.7`**
+> O root + superroot necessários aqui vêm do app Roku **`Miragem 1.2.8`**
 > (ParseJSON UAF, dev mode/sideload) ou do fluxo **Ginga**; o gerenciador e a
 > API (`127.0.0.1:8090`) são os mesmos. O app Roku tem 5 abas (sem Tweaks),
 > Loja GitHub e idioma automático; o Studio (PC/Android) instala por portal

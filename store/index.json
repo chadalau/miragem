@@ -41,25 +41,6 @@
       "author": "Miragem",
       "experimental": true,
       "requires_root": true
-    },
-    {
-      "id": "privacy",
-      "name": "Miragem Privacy",
-      "subtitle": "Dumb TV: bloqueia ACR, telemetria, anúncios, voz e updates automáticos",
-      "description": "App separado de privacidade/hardening (BrightScript/SceneGraph + agente root via /api/tweaks/run): bloqueia ACR/DAI, rastreio de anúncios, logs/telemetria, analytics, voz e atualizações automáticas do Roku OS com firewall (IPv4+IPv6), hosts/DNS local e ajustes LinkDB. Mantém apps de streaming, Loja, casting/AirPlay/HomeKit, DIAL, SSDP, mDNS, ECP 8060, manager 8090, SSH 22 e shell 2222. Tudo em sessão/RAM; nada de firmware/MTD/flash. Use slot oculto seguro e remova para restaurar o original.",
-      "warning": "Requer root+superroot ativos (sessão). Root/superroot, firewall e hosts são RAM e resetam no reboot; reabra o app (ou Miragem + este app) após reativar root+superroot. Teste em janela de manutenção: o restore mexe em mounts (/etc/hosts) e já coincidiu com reboot durante a validação; mantenha o Miragem à mão para reativar root. Não use em TV de terceiros sem autorização; o manager 8090 já expõe API local de root.",
-      "version": "1.0.1",
-      "kind": "app",
-      "package": "miragem-privacy.zip",
-      "url": "packages/miragem-privacy.zip",
-      "size": 337930,
-      "md5": "29fa309b906dea231dded4dfdbd1e142",
-      "target": "auto",
-      "target_hint": "slot oculto seguro (ex.: 709724/696684/696832/55545); remove restaura o tema/screensaver original do slot",
-      "entry": "source/main.brs",
-      "author": "Miragem",
-      "experimental": false,
-      "requires_root": true
     }
   ],
   "notes": "Apps ruins/experimentais (PoC), sem DRM/assinatura/firmware. Root+superroot sao obrigatorios e de sessao (resetam no reboot). YouTube: use o app Playlet ja instalado (693751). Nada de flash/MTD/U-Boot. Repositorio: https://github.com/teogabrielofc/miragem-apps Repositorio da loja: https://github.com/teogabrielofc/miragem-apps (index.json em https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json). | 2026-12-20: app Roku unificado instalador(Ginga/ParseJSON UAF)+manager em apps/miragem-roku (build: tools/build_parsejson_app.py); fallback uid501/kernel: tools/fallback_kernel.py; ver brightscript_targets.json e docs/PORTING.md."

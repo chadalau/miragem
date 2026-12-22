@@ -174,7 +174,7 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 
 ### 4.3 Caminho validado vs. runtime-config
 
-- **H536X validado:** o app **1.2.7** seleciona automaticamente os binários
+- **H536X validado:** o app **1.2.8** seleciona automaticamente os binários
   **legacy 1.2.0** em
   [`apps/miragem-roku/bin/legacy_h536x/`](../apps/miragem-roku/bin/legacy_h536x/)
   (`gx_bind_soft`, `srpatch`, `sroot_tool`, `after_root.sh` com
@@ -195,16 +195,16 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 - **Boot frio validado:** root + superroot (`F/L/M=0`), `miragemd` **8090**,
   SSH root **22** e shell **2222** ativos; GOT restaurada após os comandos;
   Home/relançamento sem travar.
-- **App Roku Miragem 1.2.7:** instalado/validado na TV com root ativo
+- **App Roku Miragem 1.2.8:** instalado/validado na TV com root ativo
   (instalador ParseJSON UAF/Ginga + manager + Loja; slot screensaver/tema
   ativo migrado para slot oculto seguro, ex. `696778`).
-- **Miragem Studio 1.0.9:** PC Electron + Android Capacitor, mesmo codebase,
+- **Miragem Studio 1.0.10:** PC Electron + Android Capacitor, mesmo codebase,
   **PT-BR/EN/ES**, assistente guiado em 6 passos, autoport JS com **Capstone
   WASM** (paridade H536X e Semp offline), coleta uid 501 somente leitura e
   payload runtime-config com aviso de risco. **65/65 testes** no
   Windows/Node 24 (no CI Linux os testes de paridade sem fixtures pulam).
-- **Release:** [v1.0.9](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.9)
-  (`miragem-roku.zip` 1.2.7, Studio 1.0.9 Windows/Android e builds Linux/macOS
+- **Release:** [v1.0.10](https://github.com/teogabrielofc/miragem/releases/tag/v1.0.10)
+  (`miragem-roku.zip` 1.2.8, Studio 1.0.10 Windows/Android e builds Linux/macOS
   pelos workflows).
 
 ## 6. Limitações e escopo honesto

@@ -286,6 +286,37 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
         [ "$(linkdb_get "$1")" = "$2" ]
     }
 
+    privacy_remove_linkdb() { # $1=app id: restaura LinkDB real+overlay do Miragem Privacy sem tocar hosts/overlay
+        _prid="$1"
+        [ "$_prid" = "privacy" ] || return 0
+        [ -f /nvram/miragem/privacy/backup/linkdb.tsv ] || return 0
+        _prsh=/nvram/miragem/privacy/privacy.sh
+        _prtmp=""
+        if [ ! -f "$_prsh" ] || ! grep -q "linkdb-restore" "$_prsh" 2>/dev/null; then
+            _prpk="$PKG_DIR/$_prid.zip"
+            if [ -f "$_prpk" ]; then
+                _prtmp="/tmp/miragem/privacy-remove-$$.sh"
+                if unzip -p "$_prpk" data/privacy.sh > "$_prtmp" 2>/dev/null && grep -q "linkdb-restore" "$_prtmp" 2>/dev/null; then
+                    _prsh="$_prtmp"
+                else
+                    rm -f "$_prtmp" 2>/dev/null || true
+                    _prtmp=""
+                fi
+            fi
+        fi
+        if [ -z "$_prsh" ] || [ ! -f "$_prsh" ]; then
+            log "aviso: remove $_prid: privacy.sh com linkdb-restore ausente; LinkDB real nao restaurado pelo hook"
+            return 0
+        fi
+        if sh "$_prsh" linkdb-restore >/dev/null 2>&1; then
+            log "remove $_prid: LinkDB real+overlay restaurado (linkdb-restore)"
+        else
+            log "aviso: remove $_prid: linkdb-restore falhou; LinkDB pode permanecer aplicado no NVRAM real"
+        fi
+        [ -n "$_prtmp" ] && rm -f "$_prtmp" 2>/dev/null || true
+        return 0
+    }
+
     ensure_db_overlay() {
         mkdir -p "$SESS" 2>/dev/null || return 1
         if mounted_at "$DB_REAL"; then
@@ -1805,6 +1836,7 @@ GOTEOF
         _bk="$BK_DIR/$_id"
         ensure_plugin_overlay >/dev/null 2>&1 || true
         ensure_db_overlay >/dev/null 2>&1 || true
+        privacy_remove_linkdb "$_id"
         # attr json em /tmp/ipc/plugins costuma ser reescrito pelo merge do
         # manifest no launch; guarda o caminho para devolver o original no remove
         _afile_restore="$(attr_file_of "$_rt" 2>/dev/null || true)"

@@ -4,6 +4,72 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.10 — 2026-12-22
+
+### Miragem Privacy 1.0.2 em repositório próprio (LinkDB persistente no NVRAM real) + app Roku 1.2.8 / Studio 1.0.10
+- **App movido para repositório próprio:** `teogabrielofc/miragem-privacy`
+  (<https://github.com/teogabrielofc/miragem-privacy>, commit inicial `2a0d3bd`, release **v1.0.2**
+  <https://github.com/teogabrielofc/miragem-privacy/releases/tag/v1.0.2>) — repositório do app principal fica mais enxuto (sem
+  `apps/miragem-privacy/`, `tools/privacy.sh`, `tools/build_privacy_app.py`,
+  teste do app, pacote local e entrada `privacy` no `store/index.json`).
+  `docs/PRIVACY.md` vira ponteiro/link para o novo repo; o catálogo remoto
+  `miragem-apps` continua listando o app (commit `736c93e`, `privacy` 1.0.2).
+- **Miragem Privacy 1.0.2:** `miragem-privacy.zip` **339.865 B**, md5
+  `8da7fbccab5254f98c8d0b543b83d425`, SHA256 `9750563443ffd85401a05bd98fcd0c99398e72790bba78ca20879bcac4beb469` (16 arquivos, `build_version=2`).
+  - **LinkDB agora é persistente no NVRAM real** (`/nvram/system.conf.db`,
+    yaffs `/dev/mtdblock3`): `privacy.sh` cria um bind alias simples de
+    `/nvram` em `/tmp/miragem/privacy/nvram-real` (bind simples não propaga o
+    bind filho `/nvram/system.conf.db` do overlay do `apps.sh`), valida
+    `yaffs`/`/dev/mtdblock3` pelo `mountinfo`, grava e confere as 11 chaves no
+    **arquivo real** com `/bin/linkdbedit` e também na cópia overlay da sessão;
+    desmonta só o alias no `trap EXIT` — não desmonta overlay/`/etc/hosts`.
+    Backup original em `/nvram/miragem/privacy/backup/linkdb.tsv` (lido do DB
+    real, preservado em reaplicações, validado antes de usar); `restore`
+    devolve real+overlay aos valores originais; `status` traz `overlay_ok`,
+    `real_ok`, `persisted`, `overlay_matched`, `real_matched`, `real_access`.
+  - Firewall IPv4+IPv6 (72 regras) e hosts/DNS (16 domínios) continuam de
+    sessão/RAM; LinkDB (ACR/DAI/AdID/voz/HbbTV/BT auto-update) sobrevive a
+    reboot. O script persiste cópia em `/nvram/miragem/privacy/privacy.sh`.
+  - **Validado na TV H536X:** alias real = yaffs `/dev/mtdblock3` inode 514
+    (overlay = tmpfs inode 32609); `linkdb-apply` gravou 11/11 no real e no
+    overlay, backup original preservado, idempotente; leitura pelo alias após
+    remontar confirmou persistência real sem reboot; `linkdb-restore` devolveu
+    real+overlay aos originais (idempotente) e reapply final deixou 11/11
+    ativos (`persisted=true`, rechecagem com uptime ~2841 s); firewall/hosts
+    permaneceram ativos; anotada oscilação transitória de um daemon Roku
+    reescrevendo `Bluetooth/AuxDataAutoUpdate` (reaplicação idempotente
+    corrigiu). **Sem reboot** (proibido); persistência pós-reboot real foi
+    provada lendo o arquivo yaffs real.
+- **Correção/hook no `tools/apps.sh`** (md5 `f59b543935f8ed10837a27442501c18f`,
+  incluído no app Roku **1.2.8** `build_version=8`): `cmd_remove` chama
+  `privacy_remove_linkdb` antes de apagar meta/pacote; para `id=privacy`, se
+  houver backup LinkDB, executa `linkdb-restore` do
+  `/nvram/miragem/privacy/privacy.sh` persistido (ou extraído de
+  `data/privacy.sh` do ZIP) sem desmontar hosts/overlay, garantindo que
+  remover o app não deixe as flags no NVRAM real. Validado estaticamente
+  (`sh -n`/revisão; não removido app em uso na TV).
+- **App Roku 1.2.8 + Studio 1.0.10** (`versionCode 11`): `miragem-roku.zip`
+  **3.178.802 B**, md5 `b4d4e68f995f111526a05cca1ef8adcc`, SHA256 `8124adb74dc913ee3a3b1bada4c0b88fc240b5e82aeec975afe25ea21aa7b750`; suíte **65/65**
+  Windows/Node 24 (teste do Privacy saiu junto com o app para o repo próprio);
+  build Windows 1.0.10 instalador NSIS `126.039.339 B` SHA256 `aaa53e58043ba4257225cfcd3dfa9cf03d077a9b6cf7a397d472c10d745c60c4`,
+  portátil `163.643.601 B` SHA256 `1aed58096a14bb3268698db9c0ab644735dbe3bcd38ad1162b73a9614c14d0af`; `win-unpacked` 384.717.974 B,
+  `app.asar` 9.595.419 B SHA256 `268e507d94b2cc349514a6c9478d299f2e82beacfd49362798da5ef15aeae8a0`; artefatos em
+  `release-v1.0.10/`.
+- **TV H536X no fechamento:** root/superroot ativos, sem reboot desde a
+  recuperação (~uptime 2841 s no teste do Privacy); firewall/hosts/LinkDB
+  ativos no app Privacy instalado em `709724` (pacote 1.0.1 na TV; 1.0.2
+  publicado no repo novo/Loja); Doom `live:true` em `696778`; Miragem em `dev`
+  atualizado para 1.2.8 via portal Digest; input `tvinput.hdmi1` (Xbox).
+  `privacy.sh` novo e LinkDB real persistente validados na TV; pendente apenas
+  reinstalar o app Privacy 1.0.2 na TV se desejado (mesmo slot).
+- **Limitações:** LinkDB real persiste até usar “Desativar e restaurar” ou
+  remover o app com o hook do `apps.sh` 1.2.8+; firewall/hosts/DNS/root
+  continuam de sessão. Restore completo ainda mexe em mounts de `/etc/hosts`
+  e já coincidiu com reboot na validação (use janela de manutenção); DNS/SNI
+  em texto claro não cobre DoH/ECH/IP fixo; sem teste físico de AirPlay/HomeKit
+  com iPhone; sem flash/MTD/firmware/DRM. Runtime-config de kernel novo segue
+  experimental e Semp S42R só offline.
+
 ## v1.0.9 — 2026-12-22
 
 ### Novo app Miragem Privacy 1.0.1 (“Dumb TV”) + app Roku 1.2.7 / Studio 1.0.9

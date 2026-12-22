@@ -1,7 +1,7 @@
 # Miragem — app/canal Roku (SceneGraph + BrightScript) — instalador + manager
 
 **Status (atualizado 2026-12-22):** app unificado **instalador + manager** em
-BrightScript/SceneGraph (**1.2.7**), com dois métodos de root (**ParseJSON UAF**
+BrightScript/SceneGraph (**1.2.8**), com dois métodos de root (**ParseJSON UAF**
 no app dev e **Ginga** preservado), manager com cinco abas (**Início, Sistema,
 Controle, Loja, Ajustes**), **Loja de apps puxando do GitHub**
 (`miragem-apps/index.json`) com instalação/remoção real pelo manager,
@@ -17,16 +17,39 @@ Detalhes técnicos completos, evidências e limitações:
 `brightscript-re/STORE-SLOT-BUG.md`, `brightscript-re/STORE-SLOT-BUG2.md`,
 `brightscript-re/STORE-SLOT-BUG3.md`, `brightscript-re/PRIVACY-APP.md` e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.9):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.9/miragem-roku.zip>
-(3.179.144 B, md5 `975a95355df0e9de7b20bc606e61b916`, app **Miragem 1.2.7**).
-O **Miragem Studio 1.0.9** (PC Windows `.exe`/portátil; APK Android e builds
+**Download (release v1.0.10):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.10/miragem-roku.zip>
+(3.178.802 B, md5 `b4d4e68f995f111526a05cca1ef8adcc`, app **Miragem 1.2.8**).
+O **Miragem Studio 1.0.10** (PC Windows `.exe`/portátil; APK Android e builds
 desktop pelos workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo
 ZIP embutido — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e
 `docs/STUDIO.md` §4. i18n PT-BR/EN/ES no Studio; no app Roku o idioma é
 automático pela TV (`GetCurrentLocale`: `pt*` → PT, outro → EN).
 
-## Correção 1.2.7 / Studio 1.0.9 — app SDK em slot oculto + Miragem Privacy 1.0.1
+## Correção 1.2.8 / Studio 1.0.10 — Miragem Privacy em repo próprio + hook de remoção
+
+- **Miragem Privacy 1.0.2** saiu do repo principal: fonte, `privacy.sh`, build,
+  doc, testes e pacote agora em [github.com/teogabrielofc/miragem-privacy](https://github.com/teogabrielofc/miragem-privacy)
+  (release [v1.0.2](https://github.com/teogabrielofc/miragem-privacy/releases/tag/v1.0.2), `miragem-privacy.zip` 339.865 B md5
+  `8da7fbccab5254f98c8d0b543b83d425`). `apps/miragem-privacy/`, `tools/privacy.sh`,
+  `tools/build_privacy_app.py`, teste local e entrada do `store/index.json`
+  foram removidos; `docs/PRIVACY.md` aponta para o repo novo. LinkDB do app
+  agora persiste no NVRAM real (bind alias de `/nvram`, backup/restore);
+  firewall/hosts/DNS seguem de sessão.
+- **`tools/apps.sh`** (md5 `f59b543935f8ed10837a27442501c18f`): hook
+  `privacy_remove_linkdb` em `cmd_remove` executa `linkdb-restore` do
+  `/nvram/miragem/privacy/privacy.sh` persistido (ou extraído de
+  `data/privacy.sh` do ZIP) antes de apagar meta/pacote, sem desmontar
+  hosts/overlay; remover o app não deixa flags órfãs no NVRAM real. App Roku
+  **1.2.8** (`build_version=8`) leva o script novo; Studio **1.0.10** (Android
+  `versionCode 11`/`1.0.10`).
+- **Testes/build:** **65/65** testes Windows/Node 24; build Windows 1.0.10 em
+  `release-v1.0.10/` (NSIS `126.039.339` B, portátil `163.643.601` B);
+  `miragem-roku.zip` **3.178.802 B**, md5 `b4d4e68f995f111526a05cca1ef8adcc`, SHA256 `8124adb74dc913ee3a3b1bada4c0b88fc240b5e82aeec975afe25ea21aa7b750`.
+  Catálogo `miragem-apps` commit `736c93e` com `privacy` 1.0.2. Relatório:
+  `brightscript-re/PRIVACY-LINKDB-PERSIST.md`.
+
+## Correção 1.2.7 / Studio 1.0.9 (histórico) — app SDK em slot oculto + Miragem Privacy 1.0.1
 
 **Correção `apps.sh`:** app BrightScript/SceneGraph (não-NDK) instalado em slot
 oculto de tema/screensaver herdava `SDKLauncherSupported=0` do tema original e
@@ -275,7 +298,7 @@ overlay.
 ## Estrutura
 
 - `apps/miragem-roku/`
-  - `manifest` (Miragem 1.2.7, ícones FHD/HD/SD, splash `#E7D2D8`)
+  - `manifest` (Miragem 1.2.8, ícones FHD/HD/SD, splash `#E7D2D8`)
   - `config.json` (manager `http://127.0.0.1:8090`, store GitHub, `lang=auto`,
     `launchId=dev`)
   - `source/main.brs` (entrypoint `roSGScreen` → `MiragemScene`; shims SGDEX)
