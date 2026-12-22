@@ -1,4 +1,4 @@
-# Guia de testadores — kernel novo com Miragem Studio 1.0.7
+# Guia de testadores — kernel novo com Miragem Studio 1.0.8
 
 Objetivo: testar o **GhostLock runtime-config** em TVs Roku diferentes, sem
 editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
@@ -13,9 +13,9 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 
 ## Fluxo no PC/Android
 
-1. Abra o **Miragem Studio 1.0.7**, conecte na TV (IP + senha do portal dev
+1. Abra o **Miragem Studio 1.0.8**, conecte na TV (IP + senha do portal dev
    definida por você no dev mode; o campo começa vazio e não há senha padrão)
-   e conclua o assistente até a TV estar com o app **Miragem 1.2.5** no slot
+   e conclua o assistente até a TV estar com o app **Miragem 1.2.6** no slot
    `dev` (ou use o Manager).
 2. No passo 5 (kernel não validado), o Studio coleta uid 501, faz o scan
    MTD read-only, analisa o kernel (kallsyms/Thumb-2/ctl_table) e deriva os 18
@@ -29,7 +29,7 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
    - instala no slot `dev` via portal Digest (senha obrigatória);
    - lança o app e acompanha `/api/status`, `/api/superroot`, Manager e SSH
      (até 85 s).
-4. O app Roku 1.2.5 inicia o ParseJSON UAF/GhostLock automaticamente
+4. O app Roku 1.2.6 inicia o ParseJSON UAF/GhostLock automaticamente
    (`autoApplyRoot`); se ele não iniciar sozinho, na TV abra **Miragem →
    Iniciar (ParseJSON UAF)** e não saia do app durante o GhostLock.
 5. Sucesso esperado: root + Manager 8090 + superroot ativo + SSH 22; o Studio
@@ -46,7 +46,7 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
   `srpatch` e `sroot_tool` usam offsets/flags do alvo; arquivo ausente =
   H536X default; arquivo presente incompleto/inválido/fora de faixa/`supported!=1`
   **recusa escrever** (código 9/10).
-- O `miragem-roku.zip` base (1.2.5) já leva `target.env` H536X e
+- O `miragem-roku.zip` base (1.2.6) já leva `target.env` H536X e
   `bin/target.json`; o Studio só troca/adiciona o alvo novo.
 - `srpatch` valida o endereço com leitura sysctl vs primitiva GhostLock antes
   de escrever `grsec_lock`; `sroot_tool` aplica `apply` via sysctl após o
@@ -59,15 +59,17 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 - O `after_root.sh` usa **`srpatch step grsec_lock --no-prim --allow-lock`**
   (uma corrida GhostLock; `--no-prim` evita um `kread2` extra que dobrava a
   corrida).
-- **H536X validado = legacy 1.2.0:** o app Roku (1.2.3+; atual **1.2.5**,
+- **H536X validado = legacy 1.2.0:** o app Roku (1.2.3+; atual **1.2.6**,
   `build_version=5`) seleciona automaticamente `bin/legacy_h536x/` para o alvo
   `h536x-15.0.4.5537` (`build 04E05537A`, kernel 4.9.118): `gx_bind_soft`
   produção 1.2.0 (md5 `99f5bbc5...`), `srpatch` validado (md5 `68fb42c4...`),
   `sroot_tool` (md5 `8fe1ddc5...`) e `after_root.sh` 1.2.0
   (`--no-prim --allow-lock`). O runtime-config fica para alvos novos.
-  No app 1.2.5, `after_root.sh` também persiste `/nvram/miragem/apps.sh` e roda
+  No app 1.2.6, `after_root.sh` também persiste `/nvram/miragem/apps.sh` e roda
   `apps.sh reapply` (e o app chama `POST /api/apps/reapply`) para reaplicar os
-  apps do registro após reboot/root.
+  apps do registro após reboot/root; se o slot for screensaver/tema visível
+  (sem `m.hidden=1`, ex. `5534`), o reapply migra para slot oculto seguro
+  (`696778`).
 - Captura do freeze residual (app 1.2.2): `after.log` parava em
   `[ghost] ... requeue=-1 e=35` sem `chain trigger`; com o `srpatch` validado
   o mesmo requeue completa `[ghost] chain trigger=0 e=0`.

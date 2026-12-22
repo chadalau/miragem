@@ -23,6 +23,10 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(apps.includes('app_is_applied'), 'install/status/remove devem detectar se o attr vivo e o app ou o slot original homonimo');
   assert.ok(apps.includes('nao esta aplicado nesta sessao'), 'remove deve pular restore quando o app nao esta aplicado');
   assert.ok(apps.includes('cmd_reapply'), 'apps.sh deve reaplicar apps do registro');
+  assert.ok(apps.includes('attr_file_volatile'), 'deve detectar slot screensaver/tema ativo (Roku restaura o original)');
+  assert.ok(apps.includes('meta_slot_volatile'), 'reapply deve checar volatilidade pelo backup/meta do slot');
+  assert.ok(apps.includes('migrado slot'), 'reapply deve migrar app de slot volatil para slot oculto seguro');
+  assert.ok(apps.includes('screensaver/tema ativo'), 'install deve recusar slot screensaver/tema ativo');
   for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
     const ar = read(f);
     assert.ok(ar.includes('apps.sh reapply'), f + ' deve chamar apps.sh reapply apos o root');
@@ -36,11 +40,11 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.5: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
+test('app Roku 1.2.6: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=5'));
+  assert.ok(manifest.includes('build_version=6'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.5"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.6"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));

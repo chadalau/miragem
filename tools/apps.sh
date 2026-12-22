@@ -712,6 +712,31 @@ NDKWATCH
         return 1
     }
 
+    attr_file_volatile() { # $1=attr json path ; true se slot original e theme/screensaver visivel/ativo
+        # O Roku restaura/sincroniza o plugin original quando o screensaver/tema
+        # ativo roda (ex.: Relogio analogico 5534): zip/attr voltam ao original.
+        # Slots ocultos (m.hidden=1) sao os seguros para retag.
+        _avf="$1"
+        [ -f "$_avf" ] || return 1
+        grep -q '"m\.hidden":"1"' "$_avf" 2>/dev/null && return 1
+        grep -Eq '"m\._c\.(has_screensaver|has_theme)":"1"' "$_avf" 2>/dev/null || return 1
+        return 0
+    }
+
+    slot_attr_volatile() { # $1=slot
+        _sav="$(attr_file_of "$1" 2>/dev/null || true)"
+        [ -n "$_sav" ] && [ -f "$_sav" ] && attr_file_volatile "$_sav"
+    }
+
+    meta_slot_volatile() { # $1=app id $2=slot
+        _msv_bk="$BK_DIR/$1/original.attr.json"
+        if [ -f "$_msv_bk" ]; then
+            attr_file_volatile "$_msv_bk" && return 0
+            return 1
+        fi
+        slot_attr_volatile "$2"
+    }
+
     is_safe_slot() {
         _sid="$1"
         is_protected_slot "$_sid" && return 1
@@ -721,6 +746,8 @@ NDKWATCH
         _th="$(plugin_field "$_sid" m._c.has_theme)"
         _ss="$(plugin_field "$_sid" m._c.has_screensaver)"
         [ "$_th" = "1" ] || [ "$_ss" = "1" ] || return 1
+        _hid="$(plugin_field "$_sid" m.hidden)"
+        [ "$_hid" = "1" ] || return 1
         return 0
     }
 
@@ -1118,7 +1145,7 @@ GOTEOF
             _library=0
             if [ -n "$_libs" ] || [ -n "$_slibs" ]; then _library=1; fi
             _safe=0
-            if [ "$_protected" = "0" ] && [ "$_library" = "0" ]; then
+            if [ "$_protected" = "0" ] && [ "$_library" = "0" ] && [ "$_hid" = "1" ]; then
                 if [ "$_kind" = "theme" ] || [ "$_kind" = "screensaver" ]; then _safe=1; fi
             fi
             _rec=0
@@ -1441,6 +1468,9 @@ GOTEOF
         fi
         if is_protected_slot "$_src" && [ "${MIRAGEM_FORCE_SLOT:-0}" != "1" ]; then
             tv_die "slot '$_src' e protegido/sistema (ROM ou critico); use MIRAGEM_FORCE_SLOT=1 se realmente quiser"
+        fi
+        if slot_attr_volatile "$_src" && [ "${MIRAGEM_ALLOW_VOLATILE_SLOT:-0}" != "1" ]; then
+            tv_die "slot '$_src' e screensaver/tema ativo (o Roku restaura o original); use Automatico ou um slot oculto seguro"
         fi
         _used="$(find_used_slot "$_src" "$_id" 2>/dev/null || true)"
         [ -z "$_used" ] || tv_die "slot '$_src' ja esta em uso pelo app $_used"
@@ -1851,7 +1881,31 @@ GOTEOF
                     [ "$_aid" = "miragem" ] && continue
                 fi
                 _good=0; _already="false"
-                if [ -n "$_rt" ] && live_has_id "$_rt" && app_is_applied "$_mf" "$_rt"; then
+                if meta_slot_volatile "$_aid" "$_slot"; then
+                    # Slot theme/screensaver ativo/visivel (ex.: 5534 Relogio
+                    # analogico): o Roku restaura zip/attr quando o screensaver
+                    # roda. Migra para um slot oculto seguro preservando o pacote.
+                    log "reapply $_aid: slot $_slot volatil (screensaver/tema ativo); migrando para slot seguro"
+                    _mig_ok=0
+                    if [ -f "$PKG_DIR/$_aid.zip" ]; then
+                        mkdir -p /tmp/miragem/store/packages 2>/dev/null || true
+                        cp -f "$PKG_DIR/$_aid.zip" "/tmp/miragem/store/packages/$_aid.zip" 2>/dev/null && _mig_ok=1 || true
+                    fi
+                    if [ "$_mig_ok" = "1" ] && ( cmd_remove "$_aid" ) > "$_outf" 2>&1; then
+                        _newslot="$(auto_slot "$_aid" 2>/dev/null || true)"
+                        if [ -z "$_newslot" ] || [ "$_newslot" = "$_slot" ]; then
+                            log "reapply $_aid: nenhum slot oculto seguro livre (atual $_slot)"
+                        elif ( cmd_install "$_aid" "$_newslot" ) > "$_outf" 2>&1 && grep -q '"ok":true' "$_outf" 2>/dev/null; then
+                            _good=1
+                            log "reapply $_aid: migrado slot $_slot -> $_newslot"
+                            _slot="$_newslot"
+                        else
+                            log "reapply $_aid: falha ao migrar para $_newslot: $(tr '\n' ' ' < "$_outf" 2>/dev/null | cut -c1-240)"
+                        fi
+                    else
+                        log "reapply $_aid: falha ao preparar migracao (pacote ausente/remove)"
+                    fi
+                elif [ -n "$_rt" ] && live_has_id "$_rt" && app_is_applied "$_mf" "$_rt"; then
                     _good=1; _already="true"
                 else
                     if ( cmd_install "$_aid" "$_slot" ) > "$_outf" 2>&1; then

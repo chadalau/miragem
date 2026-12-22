@@ -182,8 +182,8 @@ const transport = {
   },
   async appInfo() {
     if (electron) return invoke('appInfo', {});
-    if (cap) { try { return await cap.appInfo({}); } catch { return { platform: 'android', version: '1.0.7' }; } }
-    return { platform: 'web', version: '1.0.7', os: navigator.platform || 'web' };
+    if (cap) { try { return await cap.appInfo({}); } catch { return { platform: 'android', version: '1.0.8' }; } }
+    return { platform: 'web', version: '1.0.8', os: navigator.platform || 'web' };
   },
   async startServers(params) {
     if (!electron) throw new Error('iniciar servidores locais esta disponivel apenas no app de PC');

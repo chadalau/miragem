@@ -82,7 +82,7 @@ boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
      (ordem: `miragem` primeiro), detectando com `app_is_applied` se o attr vivo
      é o app instalado ou o slot original homônimo (ex.: `5534` relógio após
      reboot); chamado pelo `after_root.sh` (ao subir root/superroot/manager) e
-     por `POST /api/apps/reapply` (o app 1.2.5 chama ao abrir no manager com
+     por `POST /api/apps/reapply` (o app 1.2.6 chama ao abrir no manager com
      root online). Também está disponível no modo PC (`apps.sh reapply`).
 
 ## Onde fica cada coisa (TV)
@@ -183,9 +183,15 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - **Persistência de sessão x reboot:** overlays/retag/NDK são RAM-only. Depois
   de reboot/power-cycle ou queda de root, os slots voltam aos apps originais;
   ao reativar root pelo app Miragem (root→manager), `after_root.sh` chama
-  `apps.sh reapply` e o app 1.2.5 chama `/api/apps/reapply`, restaurando Doom e
-  demais apps do registro nos mesmos slots/IDs (sem duplicar); o `remove`
-  continua devolvendo os originais.
+  `apps.sh reapply` e o app 1.2.6 chama `/api/apps/reapply`, restaurando os
+  apps do registro nos mesmos slots/IDs (sem duplicar); o `remove` continua
+  devolvendo os originais. Se o app estiver num slot **screensaver/tema
+  visível/ativo** (sem `m.hidden=1`, ex. `5534` Relógio analógico), que o Roku
+  restaura com o pacote/attr original, o `reapply` detecta (`attr_file_volatile`/
+  `meta_slot_volatile`) e **migra** o app para um slot oculto seguro (Auto →
+  `696778`), preservando pacote/registro/LinkDB e restaurando o original do slot
+  antigo; `install` recusa novo retag em slot volátil. Detalhes:
+  `brightscript-re/STORE-SLOT-BUG3.md`.
 - O `store/index.json` atual só referencia os pacotes; ele é copiado se
   existir, e pacotes encontrados em `store/packages/` ou `apps/*/dist/` são
   sincronizados para a TV. Sem pacote disponível, `install` dá erro claro (não

@@ -3,7 +3,7 @@
 O Miragem agora sobe um **servidor SSH leve na própria TV** para substituir o
 uso cotidiano do shell cru `2222` (`bindsh`) e do agente de upload `2323`
 (`ra6`) pelas ferramentas do PC. Ele sobe automaticamente nos **dois fluxos**
-da v1.0.7: no app Roku `Miragem 1.2.5` (ParseJSON UAF, dev mode/sideload) via
+da v1.0.8: no app Roku `Miragem 1.2.6` (ParseJSON UAF, dev mode/sideload) via
 `rootagent_clean`/`after_root.sh`, e no fluxo Ginga via
 `tools/install_manager.sh`/bootstrap. Depois do root, o PC só é necessário para
 o primeiro root Ginga (no ParseJSON UAF o app é self-contained após o

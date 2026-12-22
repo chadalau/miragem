@@ -103,6 +103,7 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
   usa strings SSO (≤15 bytes) para não sobrescrever buffers longos do slot
   original; o `miragemd` teve buffers de `/api/apps*` ampliados (listas
   maiores com vários apps instalados).
+- **Slot screensaver/tema ativo (correção 1.2.6)**: o Roku restaura o pacote/attr original de slots screensaver/tema visíveis (ex.: `5534` Relógio analógico, `m._c.has_screensaver=1` sem `m.hidden=1`), mesmo com root. O `apps.sh` agora detecta slots voláteis (`attr_file_volatile`/`meta_slot_volatile`), só considera seguros theme/screensaver ocultos (`m.hidden=1`), recusa novo `install` em slot volátil e o `reapply` **migra** o app para slot oculto seguro (Auto → `696778`), preservando pacote/registro/LinkDB e restaurando o original do slot antigo. Na TV H536X: Doom migrado `5534 -> 696778` (`live:true`, Home/ECP/launch `doom_ndk`, estável após ocioso), 5534 de volta ao Relógio analógico; app 1.2.6/Studio 1.0.8; relatório `brightscript-re/STORE-SLOT-BUG3.md`.
 - **Reaplicação após root/reboot (correção 1.2.5)**: o retag/overlay é de
   sessão (RAM/tmpfs). `after_root.sh` (legacy H536X e runtime-config) agora
   persiste `/nvram/miragem/apps.sh` e executa `apps.sh reapply` depois de subir
@@ -149,7 +150,7 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
 ## Estrutura
 
 ```
-manifest                        título Miragem 1.2.5, ícones/splash, splash_color #E7D2D8
+manifest                        título Miragem 1.2.6, ícones/splash, splash_color #E7D2D8
 source/main.brs                 entrypoint (roSGScreen → MiragemScene; shims SGDEX)
 components/MiragemScene.xml/.brs UI manager + instalador (5 abas: Início, Sistema, Controle, Loja, Ajustes)
 components/MiragemRow.xml/.brs  linha de lista focável
@@ -198,10 +199,10 @@ python3 tools/build_parsejson_app.py --no-compile
 cp -f apps/miragem-roku/dist/miragem-roku.zip studio/www/resources/miragem-roku.zip
 ```
 
-Pacote atual (app Roku **1.2.5**): `apps/miragem-roku/dist/miragem-roku.zip` — **3.177.376 bytes**,
-MD5 **ceb893453c6663132de32ed839c6e84b**, 58 arquivos (mesmo md5 em
+Pacote atual (app Roku **1.2.6**): `apps/miragem-roku/dist/miragem-roku.zip` — **3.178.090 bytes**,
+MD5 **473939629f466740e1d0cb9273b4b8c4**, 58 arquivos (mesmo md5 em
 `studio/www/resources/miragem-roku.zip`; SHA256
-`ee9b70a2ccb3ff71e93852a9f7f24c836b5edecfade28233d5babfcf904441fc`).
+`3ef7d21b00238859f890f92fabc2232108bcaaa5c62a1b5c9d6dec31040520c9`).
 
 Instalação no **slot `dev`** via portal Digest (dev mode/sideload; preserva o
 backup do `dev.zip` anterior em `brightscript-re/backup_miragem_port/`):

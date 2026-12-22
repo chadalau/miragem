@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.5"
+    m.appVersion = "1.2.6"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false

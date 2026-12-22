@@ -4,6 +4,49 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.8 — 2026-12-22
+
+### Slot screensaver/tema ativo (5534): causa real do “Doom sai e o relógio volta”
+- **Diagnóstico (TV H536X, root/superroot ativos):** a 1.0.7 reaplicava o app
+  no slot registrado, mas o `5534` é o plugin **screensaver visível/ativo**
+  (`m._c.has_screensaver=1`, sem `m.hidden=1`). Às 18:00 UTC o Roku reescreveu
+  `/tmp/ipc/plugins/*.attr`/`repository.data` e `/nvram/plugins/5534.zip` com o
+  pacote original do **Relógio analógico** (`md5 24ba32bf...`, `LastPluginRun=5534`),
+  independente do root/overlay: `apps.sh status` voltou a `live:false` e o
+  relógio substituiu o Doom. Reaplicar no mesmo `5534` só repetia o ciclo.
+- **Correção:**
+  - `tools/apps.sh` (md5 `92a6dc02d14291b92821615c83ed654b`):
+    `attr_file_volatile`/`slot_attr_volatile`/`meta_slot_volatile` detectam
+    theme/screensaver visível/ativo (sem `m.hidden=1`, via backup
+    `original.attr.json` ou attr vivo); `is_safe_slot` e `list-slots` só marcam
+    theme/screensaver **oculto** (`m.hidden=1`) como seguro; `install` recusa
+    novo retag em slot screensaver/tema ativo (override
+    `MIRAGEM_ALLOW_VOLATILE_SLOT=1`); `reapply` **migra** o app de slot volátil
+    para slot oculto seguro (Auto → `696778`), preservando pacote/registro/LinkDB:
+    remove restaura o original do slot antigo e instala no novo.
+  - App Roku **1.2.6** (`build_version=6`, com `bin/apps.sh` novo) e Studio
+    **1.0.8** (Android `versionCode 9`/`1.0.8`), testes `store-slot-regression`
+    ampliados.
+- **Validado na TV H536X:** migração `5534 -> 696778` (`remove` restaurou
+  `Relógio analógico` em 5534; `install` retagou 696778 → Doom); `/query/apps`
+  `696778 Doom`; Home/ECP/`launch/696778` sobem `doom_ndk` (processos vivos);
+  attr JSON `m.title=Doom`/`m.ndk_app_path=/bin/doom_ndk`; zip view md5
+  `1f362d8604a447bcf786130a12ac7e0f`; registry/meta `slot=696778`; 5534 ficou
+  com o zip/attr original do relógio; ~7 min ocioso mantiveram 696778 Doom live
+  (sem restauração); root/superroot ativos (`findtask=0`, `lock=0`); app 1.2.6
+  instalado via portal Digest (`Install Success`, 3.178.090 B, md5
+  `473939629f466740e1d0cb9273b4b8c4`); input final `tvinput.hdmi1` (Xbox); sem flash/MTD/update/reboot.
+- **Testes/build:** `npm test` **65/65** (Windows/Node 24); build Windows 1.0.8
+  instalador NSIS `126.037.912 B` SHA256 `d51b40a383a2c6d472a150414e6f6d6d65f66cb6b842becb6405543fa57ca5a3`, portátil `163.642.903 B`
+  SHA256 `20a23cc6556add6d7d361848ace15298fdcc655b62864d5f678c34e9544eaaaf`; `miragem-roku.zip` `3.178.090 B` md5
+  `473939629f466740e1d0cb9273b4b8c4` SHA256 `3ef7d21b00238859f890f92fabc2232108bcaaa5c62a1b5c9d6dec31040520c9`; `win-unpacked` 384.717.258 B,
+  `app.asar` 9.594.703 B SHA256 `6a4d8eb96299adc64d2667ea4f8b67e765bfaa085bdb8d354b117d7afc8a56b2`; artefatos em
+  `release-v1.0.8/`. Relatório `brightscript-re/STORE-SLOT-BUG3.md`.
+- **Observação:** slots ocultos seguros (`m.hidden=1`, ex. `696778`) são o alvo
+  recomendado; instalar em screensaver/tema ativo (ex. `5534`) não é suportado
+  porque o Roku restaura o original. Runtime-config para kernel novo segue
+  experimental/sem hardware; Semp S42R só offline.
+
 ## v1.0.7 — 2026-12-22
 
 ### Persistência/reaplicação de apps pós-reboot/root (app Roku 1.2.5 + Studio 1.0.7)

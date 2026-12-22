@@ -2,8 +2,8 @@
 import { t } from './i18n.js';
 
 export const APP_NAME = 'Miragem Studio';
-export const APP_VERSION = '1.0.7';
-export const MIRAGEM_APP_VERSION = '1.2.5';
+export const APP_VERSION = '1.0.8';
+export const MIRAGEM_APP_VERSION = '1.2.6';
 export const DEFAULT_GITHUB_REPO = 'teogabrielofc/miragem';
 export const DEFAULT_DIGEST_USER = 'rokudev';
 export const MIRAGEM_ZIP_NAME = 'miragem-roku.zip';
