@@ -4,6 +4,43 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.6 — 2026-12-22
+
+### Correção do bug de instalação em slots da Loja/Home (app Roku 1.2.4 + backend)
+- **Causa raiz (backend `tools/apps.sh`/`miragemd`, não no `MiragemScene.brs`):**
+  o `install` retagava o slot para um ID novo `<slot>mir` (ex.: `767936mir`,
+  `696778mir`), invisível para Home/ECP/`/query/apps` — o tile original sumia e
+  o app instalado não aparecia; o `remove` restaurava o ID. Além disso, o
+  `SdkLauncher` roda em chroot com bind próprio de `/nvram`, fora dos overlays
+  de `/nvram/plugins`/`system.conf.db`; `id_order_ok` comparava IDs
+  numericamente no `awk` (`'55545' > '5534'`), fazendo o relógio cair no
+  fallback de mesmo ID (por isso só o relógio funcionava); `remove` não
+  restaurava `description` longa, attr JSON `/tmp/ipc/plugins/*.attr` nem
+  symlinks zip/`.unloaded`; buffers de `/api/apps*` no `miragemd` eram pequenos.
+- **Correção:** retag com o **mesmo ID do slot**; `id_order_ok` lexicográfico;
+  overlays espelhados no chroot do `SdkLauncher`; `title`/`description` em SSO
+  ≤15 B preservando buffers; attr JSON sincronizado/restaurado; symlinks
+  originais restaurados; auto-heal de buffers legados; limpeza dos mounts;
+  `miragemd.c`/`miragemd.arm` com buffers de 32/64 KiB. Loja restrita a
+  `Automático` + slots ocultos seguros, com linha **Abrir app** e textos PT/EN.
+- **Validado na TV H536X:** instalar/remover Doom em `+SBT (767936)` restaura
+  `+SBT`/description original; oculto `696778` instala/lança tile na Home;
+  `5534` (relógio) instala/lança/remove OK (`avisos=0`), persistindo após
+  launch/Home/input; **Doom ficou instalado/live em 5534** (estado que o dono
+  deixou), `+SBT`/tema `696778` originais, root/superroot ativos.
+- **Testes:** **65/65** Windows/Node 24 (novo `store-slot-regression.test.mjs`);
+  build Studio **1.0.6** Windows NSIS `126.035.224 B` SHA256 `c1bc9e52…` e
+  portátil `163.640.665 B` SHA256 `0a7584a2…`; Android `versionCode 7`/`1.0.6`.
+- **App Roku 1.2.4:** `miragem-roku.zip` **3.175.926 B**, md5
+  `860c3406780c6b6f1fcdb1bb7c1e48a4`; instalado via portal na TV e validado
+  com root ativo (manager/loja carregam os 5 apps, `dev 1.2.4`, sem crash;
+  input restaurado para `tvinput.hdmi1`; `/nvram/incoming/dev.zip` = ZIP novo,
+  root/superroot ativos `F/L/M=0`; Doom live no relógio 5534).
+- Docs atualizados (`apps/miragem-roku/README.md`, `docs/MIRAGEM-ROKU-APP.md`,
+  `docs/STUDIO.md`, `docs/BOOTSTRAP.md`, `docs/NDK-APPS.md`, `docs/NDK-SEM-DEV.md`,
+  `docs/MULTI-PLUGIN-POC.md`, `studio/README.md`); relatório
+  `brightscript-re/STORE-SLOT-BUG.md`.
+
 ## v1.0.5 — 2026-12-21
 
 ### Correção do freeze H536X + H536X legacy + runtime-config para kernels novos

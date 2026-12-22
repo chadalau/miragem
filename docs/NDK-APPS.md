@@ -76,8 +76,12 @@ BrightScript mínimo (`source/main.brs`: espera 8 s → `CreateObject("roNDK")`
   memória). O teste do dono usou `696684`→`696684mir` (tema oculto “Hora
   mágica: Outono”); como o `.meta` persistente guarda `slot=696684`, o
   bootstrap pós-reboot reinstala nesse mesmo slot; numa instalação nova sem
-  `.meta` o alvo `auto` escolhe `696778`→`696778mir`.
-  `PluginOrder`/`HomeScreenVisibleTileOrder` são de sessão via LinkDB
+  `.meta` o alvo `auto` escolhe `696778` (mesmo ID, sem sufixo `mir`); o
+  `PluginAttributes`/attr json/`HomeScreenVisibleTileOrder` são restaurados no
+  `remove` (incluindo o espelho dos overlays no chroot do `SdkLauncher`).
+  `PluginOrder`/`HomeScreenVisibleTileOrder` são de sessão via LinkDB (o
+  bind do `plugin_view` e do `system.conf.db` é espelhado no `/nvram` do
+  chroot do `SdkLauncher` para o Home/ECP enxergarem o app na hora)
   overlay; nada disso persiste no `/nvram` real.
 - **Fallback de laboratório (não usado pela loja):**
   `bash apps/miragem-ndk/apply.sh apply|restore|status [slot=dev]` mantém o
@@ -122,7 +126,7 @@ Ajustes`) e idioma automático da TV (PT/EN).
   `url:"packages/miragem-ndk.zip"`, `target:"auto"`): o zip fica em
   `store/packages/miragem-ndk.zip` (cópia de `apps/miragem-ndk/dist/`,
   md5 `19a58726c1b02faa8fc70fd2e07d49f7`). A instalação é **manual** pela
-  Loja/Apps ou `apps.sh install miragem` (slot seguro `696778`→`696778mir` ou
+  Loja/Apps ou `apps.sh install miragem` (slot seguro `696778` com o mesmo ID ou
   outro disponível, sem substituir apps; `remove` restaura o slot original).
   O `miragem_bootstrap.sh` **não instala NDK automaticamente**: ele só reaplica
   apps que já tenham `/nvram/miragem/apps/<id>.meta`. O fluxo validado ao vivo

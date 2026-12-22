@@ -41,8 +41,8 @@ test('versoes: parse, compare e normalizacao de tag', () => {
   assert.equal(normalizeVersionTag('v1.0.2'), '1.0.2');
   assert.equal(normalizeVersionTag('release-1.2.3'), '1.2.3');
   assert.equal(normalizeVersionTag('x'), '');
-  assert.equal(APP_VERSION, '1.0.5');
-  assert.equal(MIRAGEM_APP_VERSION, '1.2.3');
+  assert.equal(APP_VERSION, '1.0.6');
+  assert.equal(MIRAGEM_APP_VERSION, '1.2.4');
 });
 
 test('release do GitHub: seleciona asset por plataforma e detecta versao nova', () => {
@@ -223,7 +223,7 @@ test('autoport: alvo conhecido pode retry seguro; kernel desconhecido fica prepa
 
 test('runner de testes: package.json usa scripts/run-tests.mjs (nao descobre scripts/test-tv.mjs no CI)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(STUDIO_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.0.5');
+  assert.equal(pkg.version, '1.0.6');
   assert.equal(pkg.scripts.test, 'node scripts/run-tests.mjs');
   const runner = fs.readFileSync(path.join(STUDIO_DIR, 'scripts/run-tests.mjs'), 'utf8');
   assert.match(runner, /tests\/\*\.test\.mjs|\.test\.mjs/);

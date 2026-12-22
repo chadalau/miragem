@@ -1,5 +1,12 @@
 # Rodar app NDK sem canal `dev` (slot oculto multi-plugin) — método validado
 
+> **Nota (app Roku 1.2.4 / `apps.sh` atual):** este relatório do PoC histórico
+> usava o ID derivado `<slot>mir` (ex. `696778mir`). O backend atual usa o
+> **mesmo ID do slot original** (ex. `696778`), preserva `title`/`description`
+> em SSO, espelha os overlays no chroot do `SdkLauncher` e restaura attr json
+> + symlinks no `remove` — ver `docs/BOOTSTRAP.md` e
+> `brightscript-re/STORE-SLOT-BUG.md`.
+
 Data: 2026-12-17 · Roku TV H536X (Philco PTV24G5YR2CP) · Roku OS 15.0.4.5537
 (`G1G.04E05537A`) · kernel Linux 4.9.118 ARMv7 · TB `192.168.18.76`.
 

@@ -8,7 +8,9 @@
 > de apps é feita pela Loja/manager (`tools/apps.sh`, helpers do
 > `tools/install_manager.sh`; ver `docs/BOOTSTRAP.md`, `docs/NDK-APPS.md`,
 > `docs/MIRAGEM-ROKU-APP.md`). O método multi-plugin de retag/overlay abaixo
-> continua sendo a base.
+> continua sendo a base, mas o `apps.sh` atual (app 1.2.4) reutiliza o mesmo
+> ID do slot (`696778`, não `696778mir`) e espelha os overlays no chroot do
+> `SdkLauncher`; ver `brightscript-re/STORE-SLOT-BUG.md`.
 
 **Status:** PoC funcionando na TV `192.168.18.76` (H536X / Philco
 PTV24G5YR2CP, Roku OS 15.0.4.5537, root+superroot ativos). O app

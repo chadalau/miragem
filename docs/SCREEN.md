@@ -7,8 +7,8 @@ streaming de áudio). É o mesmo princípio do scrcpy, sem encoder de vídeo: a 
 envia apenas os tiles 64×64 que mudaram e o PC monta o frame localmente (ou
 LZ4/downsample — veja §Atualização).
 
-Funciona com root ativo vindo dos **dois fluxos** da v1.0.5: app Roku
-`Miragem 1.2.3` (ParseJSON UAF, dev mode/sideload) ou fluxo Ginga; o SSH/SCP
+Funciona com root ativo vindo dos **dois fluxos** da v1.0.6: app Roku
+`Miragem 1.2.4` (ParseJSON UAF, dev mode/sideload) ou fluxo Ginga; o SSH/SCP
 na porta 22 é instalado no pós-root (`docs/SSH.md`). Testado no **H536X /
 PTC24G5** com **15.0.4.5537** (fb1 1280×720, 32 bpp, stride 5120, double
 buffer de 1440 linhas). Serve para qualquer Roku com root e framebuffer

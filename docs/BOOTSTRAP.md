@@ -69,8 +69,9 @@ boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
      overlays, LinkDB e apps `live`);
    - `install <id> [slot]` — instala/habilita um app; sem `slot` usa o alvo do
      catálogo (`store/index.json`; `miragem` = `auto`) e escolhe um slot
-     seguro (tema/screensaver oculto, ex. `696778` → runtime `696778mir`),
-     adicionando o app via multi-plugin sem substituir apps existentes;
+     seguro (tema/screensaver oculto, ex. `696778` com o mesmo ID),
+     adicionando o app via multi-plugin sem substituir apps existentes; o
+     attr json em `/tmp/ipc/plugins/` também é restaurado no remove;
      `slot` explícito permite escolher um slot oculto/sistema no seletor do
      manager;
    - `remove <id>` — fecha/restaura o slot original em memória, remove o
@@ -111,9 +112,12 @@ Para `install` o `apps.sh` na TV, com root + superroot:
    mantém os pacotes custom fora de `/nvram/plugins`;
 4. copia o ZIP para a view (`/nvram/plugins/<runtime_id>.zip` visível na
    sessão), limpa caches de bytecode do id e faz o **retag em memória** via
-   `patchtool` (mesmos offsets/operações do plugin-poc: `title`,
-   `classification`, `hidden`, `_c.*`, versão, `attrsetid`, `repokey` da
-   `repository` em `0x41d1ada0`, `rawstr` de `attr+0xac` para o ZIP). Para
+   `patchtool` (mesmos offsets/operações do plugin-poc: `title`/`description`
+   em SSO ≤15 bytes para preservar buffers longos do original,
+   `classification`, `hidden`, `_c.*`, versão, `rawstr` de `attr+0xac` para o
+   ZIP). O `runtime_id` é o **mesmo ID do slot** (sem sufixo `mir`), então o
+   Home/ECP/`PluginOrder` reconhecem o ID já existente; `attrsetid`/`repokey`
+   só ocorrem em fallback legado. Para
    apps NDK (`manifest` com `ndk_app_path`):
    - `ndk_app_path` entra no `PluginAttributes` pelo merge do próprio
      `manifest` no launch (não há renome de `ndk_libs_required`/`paymentSchedule`
@@ -130,11 +134,13 @@ Para `install` o `apps.sh` na TV, com root + superroot:
      (grsec nega exec untrusted em diretório 777). O `main.brs` espera 8 s
      antes de `CreateObject("roNDK")`/`ndk.Start` para a janela do watcher;
 5. ajusta `PluginOrder` e `HomeScreenVisibleTileOrder` via `/bin/linkdbedit`
-   (o runtime id entra depois do slot original / antes de `dev`; slots
-   ocultos escolhidos explicitamente ficam visíveis; `remove` tira o que foi
-   adicionado). O mapa em memória do `PluginManager` só recarrega no boot,
-   como no PoC; o `remove` restaura o `PluginAttributes` do slot original
-   em memória e fecha o app.
+   (o runtime id entra depois do slot original / antes de `dev`; o slot
+   oculto escolhido fica visível no Home/ECP) e espelha o bind da
+   `plugin_view` e do `system.conf.db` também no `/nvram` do chroot do
+   `SdkLauncher` (Home/UI), que tem um bind próprio de `/nvram` e não veria
+   os mounts da raiz. O `remove` restaura o `PluginAttributes` do slot
+   original em memória, o attr json `/tmp/ipc/plugins/*.attr`, o symlink do
+   zip/cache na `plugin_view` e fecha o app.
 
 ## Boot sem Miragem (limpo)
 
@@ -171,7 +177,7 @@ Para `install` o `apps.sh` na TV, com root + superroot:
   existir, e pacotes encontrados em `store/packages/` ou `apps/*/dist/` são
   sincronizados para a TV. Sem pacote disponível, `install` dá erro claro (não
   inventa formato). Quando o `miragem` é instalado manualmente sem slot
-  (`target: auto`), usa `696778` (tema oculto) → runtime `696778mir`, sem
+  (`target: auto`), usa `696778` (tema oculto) com o mesmo ID, sem
   substituir `dev`/Doom nem Playlet; se outro slot for escolhido no seletor, o
   retag/replace é só de sessão (`remove` restaura os atributos originais).
   O bootstrap não cria esse `.meta` sozinho. Apps já persistidos fora

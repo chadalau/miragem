@@ -1,26 +1,88 @@
 # Miragem — app/canal Roku (SceneGraph + BrightScript) — instalador + manager
 
 **Status (atualizado 2026-12-21):** app unificado **instalador + manager** em
-BrightScript/SceneGraph, com dois métodos de root (**ParseJSON UAF** no app dev
-e **Ginga** preservado), manager com cinco abas (**Início, Sistema, Controle,
-Loja, Ajustes**), **Loja de apps puxando do GitHub** (`miragem-apps/index.json`)
-com instalação/remoção real pelo manager, **idioma automático da TV** e
-identidade visual corrigida (fonte Parisienne/logo do Miragem). O fluxo Ginga
-do repositório (`app/manager.html`, `tools/miragemd.c` etc.) não foi alterado.
+BrightScript/SceneGraph (**1.2.4**), com dois métodos de root (**ParseJSON UAF**
+no app dev e **Ginga** preservado), manager com cinco abas (**Início, Sistema,
+Controle, Loja, Ajustes**), **Loja de apps puxando do GitHub**
+(`miragem-apps/index.json`) com instalação/remoção real pelo manager,
+**idioma automático da TV** e identidade visual corrigida (fonte
+Parisienne/logo do Miragem). O fluxo Ginga do repositório (`app/manager.html`,
+`tools/apps.sh`/`tools/miragemd.c` evoluíram na correção de slots 1.2.4) não
+teve o instalador alterado.
 
 Validado na TV Philco 24" (H536X, Roku OS 15.0.4.5537, `192.168.18.76`,
 root+superroot ativos, manager em `0.0.0.0:8090`), sem flash/MTD/update/reboot.
 Detalhes técnicos completos, evidências e limitações:
-`brightscript-re/ROKU-APP-STORE-FIX.md` e `apps/miragem-roku/README.md`.
+`brightscript-re/ROKU-APP-STORE-FIX.md`, `brightscript-re/STORE-SLOT-BUG.md`
+e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.5):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.5/miragem-roku.zip>
-(3.172.534 B, md5 `536bdfe819ec38f2334d8fda66ea48f8`). O **Miragem Studio
-1.0.5** (PC Windows `.exe`/portátil; APK Android e builds desktop pelos
-workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo ZIP embutido
-— links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e `docs/STUDIO.md` §4.
-i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
-(`GetCurrentLocale`: `pt*` → PT, outro → EN).
+**Download (release v1.0.6):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.6/miragem-roku.zip>
+(3.175.926 B, md5 `860c3406780c6b6f1fcdb1bb7c1e48a4`, app **Miragem 1.2.4**).
+O **Miragem Studio 1.0.6** (PC Windows `.exe`/portátil; APK Android e builds
+desktop pelos workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo
+ZIP embutido — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e
+`docs/STUDIO.md` §4. i18n PT-BR/EN/ES no Studio; no app Roku o idioma é
+automático pela TV (`GetCurrentLocale`: `pt*` → PT, outro → EN).
+
+## Correção 1.2.4 / Studio 1.0.6 — instalação em slots (Home/ECP)
+
+**Causa raiz (backend `tools/apps.sh`):** para escolher um slot, o `apps.sh`
+retagava o `PluginAttributes` para um ID novo `<slot>mir` (ex.: `696778mir`,
+`767936mir`) e mudava a chave do mapa `repository`/LinkDB. O `Application`
+conhece o ID novo, mas o Home/ECP e a lista de canais de boot só conhecem os
+IDs originais (`PluginOrder`/cache do `SdkLauncher`), então o tile original
+sumia e o app novo não aparecia em `/query/apps`/Home até reboot. Além disso,
+o `SdkLauncher` roda em chroot (`/tmp/plugin/AEAAAAedGbko`) com um bind
+próprio de `/nvram`, fora dos overlays montados em `/nvram/plugins` e
+`/nvram/system.conf.db`, e o awk de `id_order_ok` comparava IDs numericamente
+(`'55545' > '5534'`), fazendo o slot `5534` cair no fallback de mesmo ID — por
+isso só o relógio “funcionou”. O `remove` também falhava em restaurar
+`description` longa (patch sobrescrevia o buffer heap original), não devolvia
+o attr json `/tmp/ipc/plugins/<ptr>.attr` reescrito pelo launch e não recriava
+o symlink original do zip/cache na `plugin_view` quando outro app mantinha o
+overlay.
+
+**Correção:**
+- `runtime_id_for` prefere o **mesmo ID do slot** (sem sufixo `mir`); o
+  Home/ECP/HomeScreenVisibleTileOrder reconhecem o ID existente e o tile
+  escolhido fica acessível (tema/protetor/app de origem é substituído na
+  sessão até o `remove`). `id_order_ok` corrigido para comparação
+  lexicográfica (fallback legado).
+- Overlays de `plugin_view` e `system.conf.db` são espelhados no `/nvram` do
+  chroot do `SdkLauncher` (`sdk_chroot_roots`/`bind_into_sdk_chroot`), com
+  limpeza no fim; o `Home`/ECP e o `HomeScreenVisibleTileOrder` recebem o
+  token do slot.
+- `write_patch_script` grava `title`/`description` em SSO (≤15 bytes) para
+  não sobrescrever buffers longos do slot original; o `remove` restaura
+  attr em memória, attr json original, symlinks zip/`.unloaded`, LinkDB e
+  fecha o app (auto-heal de buffers legados via `ptraceput` quando o sufixo
+  do buffer ainda confere).
+- `miragemd.c`: buffers de `/api/apps` e `/api/apps/slots` ampliados
+  (`out` 32 KiB, `sljs` 32 KiB, `body` 64 KiB) para listas com vários apps;
+  `tools/miragemd.arm` recompilado (musl 11.2.1) e incluído no ZIP.
+- App Roku 1.2.4: seletor oferece apenas `Automático` + slots ocultos
+  `safe` (apps visíveis da Home/protegidos/em uso/`dev` não são oferecidos);
+  linha **Abrir app** (ECP via manager) para instalados; textos PT/EN
+  explicando o slot oculto e a restauração no Remover.
+
+**Testes TV (H536X 15.0.4.5537, sem reboot/flash/MTD):**
+- Slot `+SBT` (`767936`): instalar Doom → `/query/apps` `767936 Doom`,
+  `active-app` `767936 Doom` e tile continua acessível; remover restaura
+  `+SBT` (attr memória/json e `description` 171 B, `avisos=0`).
+- Slot oculto `696778` (`Automático`): `/query/apps` `696778 Doom`, tile
+  aparece na Home/`HomeScreenVisibleTileOrder` via espelho no chroot,
+  `/launch/696778` sobe o `doom_ndk` (`doom_display_helper`/`doom_audio_helper`);
+  remover restaura tema `Hora mágica: Inverno` (`description` 120 B, attr
+  json original) e o linkdb base.
+- Slot `5534` (relógio analógico, mesmo ID): instalar/lançar (`active-app
+  5534 Doom`) e remover restaura `Relógio analógico` (`avisos=0`, attr json
+  original); deixado Doom instalado em `5534` como o dono havia deixado.
+- `65/65` testes Windows/Node 24 (`npm test`), build Windows Studio 1.0.6
+  (NSIS `126.035.224 B` SHA256 `c1bc9e52...`; portátil `163.640.665 B` SHA256
+  `0a7584a2...`), artefatos em `release-v1.0.6/`; ZIP Roku 3.175.926 B md5
+  `860c3406780c6b6f1fcdb1bb7c1e48a4`. Relatório completo:
+  `brightscript-re/STORE-SLOT-BUG.md`.
 
 ## O que mudou nesta entrega
 
@@ -78,16 +140,16 @@ i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
   escalado proporcionalmente (LANCZOS), sem esticar/cortar. Foram regenerados
   `logo.png` (640x200 RGBA), `bg_fhd/bg_hd`, `icon_focus_{fhd,hd,sd}` (sem o
   texto antigo de categorias) e `splash_{fhd,hd}`; `manifest` atualizado para
-  versão 1.2.3 e subtítulo sem Tweaks.
+  versão 1.2.4 e subtítulo sem Tweaks.
 - **Build**: `python3 tools/build_parsejson_app.py --no-compile` (binários já
-  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.172.534
-  bytes**, MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 58 arquivos — e cópia em
+  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.175.926
+  bytes**, MD5 **860c3406780c6b6f1fcdb1bb7c1e48a4**, 58 arquivos — e cópia em
   `studio/www/resources/miragem-roku.zip` (mesmo md5).
 
 ## Estrutura
 
 - `apps/miragem-roku/`
-  - `manifest` (Miragem 1.2.3, ícones FHD/HD/SD, splash `#E7D2D8`)
+  - `manifest` (Miragem 1.2.4, ícones FHD/HD/SD, splash `#E7D2D8`)
   - `config.json` (manager `http://127.0.0.1:8090`, store GitHub, `lang=auto`,
     `launchId=dev`)
   - `source/main.brs` (entrypoint `roSGScreen` → `MiragemScene`; shims SGDEX)
@@ -118,8 +180,10 @@ i18n PT-BR/EN/ES no Studio; no app Roku o idioma é automático pela TV
      replay, fwd/rev), recarregar Home, consultar `active-app`, abrir app por
      ID e editar ID (KeyboardDialog).
 4. **Loja** (GitHub `miragem-apps/index.json` + manager)
-   - lista de apps com subtítulo/tipo/status; detalhes/avisos; seleção de slot;
-     instalar/remover real; feedback de sucesso/falha e saída do `apps.sh`.
+   - lista de apps com subtítulo/tipo/status; detalhes/avisos; seleção de slot
+     (Automático ou apenas slots ocultos seguros); instalar/remover real;
+     linha **Abrir app** (ECP `/launch/<runtime_id>`); feedback de sucesso/
+     falha e saída do `apps.sh`.
 5. **Ajustes**
    - editar URL do manager, URL da loja (`index.json`), ID do app; alternar
      idioma AUTO/PT/EN; testar conexões; restaurar padrões; configuração
@@ -143,8 +207,8 @@ instalação real.
 
 | Teste | Resultado |
 |---|---|
-| Instalar ZIP novo via portal Digest | OK: `Install Success`, 3.172.534 bytes, md5 `536bdfe819ec38f2334d8fda66ea48f8`; `/nvram/incoming/dev.zip` com o mesmo md5 |
-| Compilar/carregar e lançar `dev` | OK, sem crash/debugger; `active-app=dev` "Miragem" 1.2.3 |
+| Instalar ZIP novo via portal Digest | OK: `Install Success`, 3.175.926 bytes, md5 `860c3406780c6b6f1fcdb1bb7c1e48a4`; `/nvram/incoming/dev.zip` com o mesmo md5 |
+| Compilar/carregar e lançar `dev` | OK, sem crash/debugger; `active-app=dev` "Miragem" 1.2.4 |
 | Idioma automático | OK: log `MIRAGEM: lang auto locale='pt_BR' -> pt`; UI em PT; Ajustes mostra `Automático · detectado pt_BR → PT` / `AUTO` |
 | Override manual de idioma | OK: cyclei `AUTO→PT→EN` (UI em inglês: Home/System/Control/Store/Settings) e voltei para `AUTO` (PT), persistindo em `langMode` |
 | Migração do default antigo da loja | OK: registry antigo com `http://192.168.18.150:8800` foi ignorado/migrado; log `init ... store=https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json` |
@@ -154,6 +218,7 @@ instalação real.
 | Seletor de slot | OK: `Automático (slot seguro)` + slots livres de `/api/apps/slots` com nomes acentuados decodificados (`Hora mágica: Inverno`, `Relógio digital`...); `dev`, protegidos e `used_by` omitidos |
 | Instalar app da loja pelo app | OK (Miragem NDK 2.293.189 bytes): download GitHub `status=200` → upload binário `bytes=2293189` → `POST /api/apps/install/miragem` → `store install ok id=miragem slot=291714`; registry com 1 app; UI `Instalado: Miragem NDK (291714)` e botão `Remover` |
 | Remover app da loja pelo app | OK: `store remove ok id=miragem slot=291714`; `apps.sh` restaurou attr em memória (`restore attr 291714mir -> 291714 (avisos=0)`); registry `apps:[]`; slots de volta a 52 (`696778` Hora mágica), `dev` intacto |
+| Slots 1.2.4 (TV) | OK: `+SBT (767936)` vira Doom e remove restaura +SBT; `696778` (Automático, mesmo ID) lista em `/query/apps`, aparece na Home/ECP e lança `doom_ndk`; `5534` instala/lança/remove com `avisos=0`; attr json `/tmp/ipc/plugins/*.attr`, symlinks e `description` longas restaurados |
 | Logo/ícones | OK nos screenshots: wordmark Parisienne sem corte, 5 abas sem Tweaks, ícones/splash com identidade do Miragem |
 | Sair com Home | OK: `keypress/Home` → `active-app` "Tela inicial" (Roku Home); manager `/api/status` continua respondendo `root:true`/`superroot:true`; sem travamento |
 
@@ -174,6 +239,10 @@ instalação real.
 - `studio/www/assets/logo-roku.png` é derivado de
   `apps/miragem-roku/images/logo.png` pelo `studio/scripts/prepare-web.mjs`;
   não foi alterado nesta entrega (fora do escopo pedido).
+- Ao instalar sobre um slot oculto (tema/protetor), o tile aparece na Home
+  com o ID/título novo; o ícone pode continuar o do tema cacheado pelo
+  `SdkLauncher` até abrir o app/recarregar a Home (o lançamento e
+  `/query/apps` já usam o app instalado). Remover restaura o slot original.
 - Durante o teste, o primeiro pacote antes da correção do `SetMinimumTransferRate`
   abortou o POST de instalação com `HTTP -28 Operation too slow` embora o
   `apps.sh` tenha concluído; a correção removeu essa taxa mínima e o fluxo

@@ -215,7 +215,9 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
     id_order_ok() { # $1=source $2=candidate
         _src="$1"; _cand="$2"
         str_lt "$_src" "$_cand" || return 1
-        _next="$(plugin_ids_sorted | awk -v s="$_src" '$0>s{print; exit}')"
+        # comparacao lexicografica (awk compara numerico quando os dois lados parecem numero,
+        # ex. '55545' > '5534'; forcar string com concatenacao)
+        _next="$(plugin_ids_sorted | awk -v s="$_src" '($0 "") > (s "") {print; exit}')"
         if [ -n "$_next" ]; then
             str_lt "$_cand" "$_next" || return 1
         fi
@@ -287,7 +289,10 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
     ensure_db_overlay() {
         mkdir -p "$SESS" 2>/dev/null || return 1
         if mounted_at "$DB_REAL"; then
-            [ -f "$DB_SESS" ] && return 0
+            if [ -f "$DB_SESS" ]; then
+                mirror_overlays_to_sdk
+                return 0
+            fi
             unjam_mount "$DB_REAL" >/dev/null 2>&1 || true
         fi
         _mode="$(cat "$DB_MODE_FILE" 2>/dev/null || echo '')"
@@ -296,6 +301,7 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
             if mount --bind "$DB_SESS" "$DB_REAL" 2>/dev/null && mounted_at "$DB_REAL"; then
                 cp -p "$DB_SESS" "$DB_BASE" 2>/dev/null || true
                 printf 'overlay\n' > "$DB_MODE_FILE"
+                mirror_overlays_to_sdk
                 return 0
             fi
         fi
@@ -444,11 +450,47 @@ NDKWATCH
         rm -rf /tmp/miragem/ndk_exec 2>/dev/null || true
     }
 
+    sdk_chroot_roots() {
+        # SdkLauncher (Home/UI) roda em chroot (/tmp/plugin/<dir>) com um bind
+        # proprio de /nvram; mounts em /nvram/plugins e /nvram/system.conf.db nao
+        # aparecem la. Espelhamos os overlays tambem dentro desse chroot.
+        for _sk_p in /proc/[0-9]*; do
+            [ -d "$_sk_p" ] || continue
+            [ "$(cat "$_sk_p/comm" 2>/dev/null)" = "SdkLauncher" ] || continue
+            _sk_r="$(readlink "$_sk_p/root" 2>/dev/null || true)"
+            case "$_sk_r" in /tmp/plugin/*) [ -d "$_sk_r/nvram" ] && printf '%s\n' "$_sk_r";; esac
+        done | sort -u
+    }
+
+    bind_into_sdk_chroot() { # $1=src $2=plugins|system.conf.db
+        _mi_src="$1"; _mi_sub="$2"
+        for _mi_r in $(sdk_chroot_roots); do
+            _mi_mp="$_mi_r/nvram/$_mi_sub"
+            [ -e "$_mi_mp" ] || continue
+            if awk -v m="$_mi_mp" '$5==m{found=1} END{exit !found}' /proc/self/mountinfo 2>/dev/null; then
+                continue
+            fi
+            mount --bind "$_mi_src" "$_mi_mp" 2>/dev/null || log "aviso: nao consegui espelhar $_mi_sub em $_mi_mp"
+        done
+        return 0
+    }
+
+    mirror_overlays_to_sdk() {
+        if [ -d "$PLUG_VIEW" ] && [ -f "$PLUG_VIEW/.miragem_view" ] && mounted_at /nvram/plugins; then
+            bind_into_sdk_chroot "$PLUG_VIEW" "plugins"
+        fi
+        if [ -f "$DB_SESS" ] && mounted_at "$DB_REAL"; then
+            bind_into_sdk_chroot "$DB_SESS" "system.conf.db"
+        fi
+        return 0
+    }
+
     ensure_plugin_overlay() {
         mkdir -p "$SESS" 2>/dev/null || return 1
         # nosso overlay valido: view marcada e real_plugins montado
         if mounted_at /nvram/plugins && [ -f /nvram/plugins/.miragem_view ] && mounted_at "$PLUG_REAL" && [ -d "$PLUG_VIEW" ]; then
             chmod 777 "$PLUG_VIEW" /nvram/plugins 2>/dev/null || true
+            mirror_overlays_to_sdk
             return 0
         fi
         # limpa overlay antigo/parcial (inclusive leftover que deixou /nvram/plugins vazio/tmpfs)
@@ -470,6 +512,7 @@ NDKWATCH
         mount --bind "$PLUG_VIEW" /nvram/plugins 2>/dev/null || return 1
         mounted_at /nvram/plugins || return 1
         [ -f /nvram/plugins/.miragem_view ] || return 1
+        mirror_overlays_to_sdk
         return 0
     }
 
@@ -494,7 +537,7 @@ NDKWATCH
         if mounted_at "$PLUG_REAL"; then unjam_mount "$PLUG_REAL" >/dev/null 2>&1 || true; fi
         # remove copias propagadas do overlay no namespace do SdkLauncher (senao ficam //deleted)
         _un=0
-        while [ "$_un" -lt 12 ]; do
+        while [ "$_un" -lt 32 ]; do
             _mp="$(awk '$4 ~ /\/miragem\/apps\/(plugin_view|system.conf.db)/ {print $5; exit}' /proc/self/mountinfo 2>/dev/null || true)"
             [ -n "$_mp" ] || break
             umount "$_mp" 2>/dev/null || umount -l "$_mp" 2>/dev/null || break
@@ -718,12 +761,15 @@ NDKWATCH
 
     runtime_id_for() { # $1=app id $2=source slot
         _aid="$1"; _src="$2"
-        if [ "$_src" = "dev" ]; then printf 'dev'; return 0; fi
-        if [ "$_aid" = "miragem" ] && [ "$_src" = "696778" ]; then
-            if ! live_plugin_exists 696778mir && [ -z "$(find_used_runtime 696778mir "$_aid" 2>/dev/null || true)" ] && id_order_ok "$_src" 696778mir; then
-                printf '696778mir'; return 0
-            fi
+        # 1) preferir o MESMO ID do slot original (sem renomear attr/repository):
+        #    o Home/ECP/PluginOrder ja conhecem esse ID; um ID novo tipo <slot>mir
+        #    fica invisivel na Home//query/apps ate reboot (some o tile original e
+        #    o app instalado nao aparece). O backup em backups/<id>/ restaura o
+        #    attr original no remove.
+        if valid_runtime_id "$_src" && [ -z "$(find_used_runtime "$_src" "$_aid" 2>/dev/null || true)" ]; then
+            printf '%s' "$_src"; return 0
         fi
+        # 2) fallback legado: sufixo, preservando a ordem lexicografica do map
         for _suf in mir m m1; do
             _cand="${_src}${_suf}"
             valid_runtime_id "$_cand" || continue
@@ -731,10 +777,6 @@ NDKWATCH
                 printf '%s' "$_cand"; return 0
             fi
         done
-        # fallback: mesmo ID (sem renomear attr/repo; exige backup/restore de path/title)
-        if [ -z "$(find_used_runtime "$_src" "$_aid" 2>/dev/null || true)" ]; then
-            printf '%s' "$_src"; return 0
-        fi
         return 1
     }
 
@@ -750,6 +792,84 @@ NDKWATCH
 
     shq() {
         printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+    }
+
+    clip_attr_sso() { # max 15 bytes em SSO: nao sobrescreve buffer heap original (restore via strref)
+        _cl_s="$1"
+        _cl_n="$(printf '%s' "$_cl_s" | wc -c | tr -d ' ')"
+        if [ "${_cl_n:-0}" -le 15 ]; then
+            printf '%s' "$_cl_s"; return 0
+        fi
+        _cl_h="$(printf '%s' "$_cl_s" | head -c 15 | od -An -tu1 | tr -s ' \n' ' ' | sed 's/^ //;s/ $//')"
+        printf '%s' "$_cl_h" | awk '{
+            n=0; for(i=1;i<=NF;i++) b[++n]=$i+0;
+            cut=0; for(i=n;i>=1 && b[i]>=128 && b[i]<192;i--) cut++;
+            if(cut>0){ li=n-cut; if(li>=1 && b[li]>=192){ need=2; if(b[li]>=240) need=4; else if(b[li]>=224) need=3; if(cut+1 < need) n=li-1; } }
+            if(n>=1 && b[n]>=192) n--;
+            out="";
+            for(i=1;i<=n;i++){ c=b[i]; if(c==0) continue; out=out sprintf("%c", c); }
+            sub(/[ ]+$/, "", out);
+            printf "%s", out;
+        }'
+    }
+
+    json_set_str() { # $1=file $2=key $3=json-escaped-val ; troca valor string da chave preservando JSON
+        _js_f="$1"; _js_k="$2"; _js_v="$3"; _js_t="$_js_f.$$.tmp"
+        JW_KEY="\"$_js_k\":\"" JW_VAL="$_js_v" awk '
+        BEGIN{ key=ENVIRON["JW_KEY"]; val=ENVIRON["JW_VAL"]; kl=length(key) }
+        {
+            s=$0; out="";
+            while((p=index(s,key))>0){
+                out=out substr(s,1,p-1) key val;
+                s=substr(s,p+kl);
+                esc=0; q=1;
+                while(q<=length(s)){
+                    c=substr(s,q,1);
+                    if(esc){ esc=0 }
+                    else if(c=="\\"){ esc=1 }
+                    else if(c=="\""){ break }
+                    q++;
+                }
+                s=substr(s,q);
+            }
+            print out s;
+        }' "$_js_f" > "$_js_t" 2>/dev/null && cat "$_js_t" > "$_js_f" 2>/dev/null
+        rm -f "$_js_t" 2>/dev/null
+    }
+
+    write_patched_attr_json() { # $1=dest $2=backup_json $3=dump $4=title $5=desc $6=maj $7=min $8=bld $9=ui $10=rt $11=src $12=pkg
+        _wp_dst="$1"; _wp_bk="$2"; _wp_dump="$3"; _wp_title="$4"; _wp_desc="$5"
+        _wp_maj="$6"; _wp_min="$7"; _wp_bld="$8"; _wp_ui="$9"
+        shift 9
+        _wp_rt="$1"; _wp_src="$2"; _wp_pkg="$3"
+        [ -f "$_wp_bk" ] || return 1
+        cp -f "$_wp_bk" "$_wp_dst" 2>/dev/null || return 1
+        _wp_has() { grep -q "key='$1'" "$_wp_dump" 2>/dev/null; }
+        _wp_set() { json_set_str "$_wp_dst" "m.$1" "$(printf '%s' "$2" | json_esc)"; }
+        if [ "$_wp_rt" != "$_wp_src" ]; then
+            json_set_str "$_wp_dst" "_id" "$(printf '%s' "$_wp_rt" | json_esc)"
+        fi
+        json_set_str "$_wp_dst" "_pkg_path" "$(printf '%s' "$_wp_pkg" | json_esc)"
+        if _wp_has title; then _wp_set title "$(clip_attr_sso "$_wp_title")"; fi
+        if _wp_has classification; then _wp_set classification "Video"; fi
+        if _wp_has hidden; then _wp_set hidden "0"; fi
+        if _wp_has _c.has_theme; then _wp_set _c.has_theme "0"; fi
+        if _wp_has _c.has_ui; then _wp_set _c.has_ui "1"; fi
+        if _wp_has _c.has_screensaver; then _wp_set _c.has_screensaver "0"; fi
+        if _wp_has has_ui; then _wp_set has_ui "1"; fi
+        if _wp_has major_version; then _wp_set major_version "$_wp_maj"; fi
+        if _wp_has minor_version; then _wp_set minor_version "$_wp_min"; fi
+        if _wp_has build_version; then _wp_set build_version "$_wp_bld"; fi
+        if _wp_has theme; then _wp_set theme ""; fi
+        if _wp_has theme_resolutions; then _wp_set theme_resolutions ""; fi
+        if _wp_has theme_thumb_fhd; then _wp_set theme_thumb_fhd ""; fi
+        if _wp_has theme_thumb_hd; then _wp_set theme_thumb_hd ""; fi
+        if _wp_has ui_resolutions; then _wp_set ui_resolutions "$_wp_ui"; fi
+        if _wp_has description; then _wp_set description "$(clip_attr_sso "$_wp_desc")"; fi
+        if _wp_has usingBytecodeURL; then _wp_set usingBytecodeURL "0"; fi
+        if _wp_has bytecodeURL; then _wp_set bytecodeURL ""; fi
+        if _wp_has bytecodeVersion; then _wp_set bytecodeVersion "0"; fi
+        return 0
     }
 
     write_patch_script() { # $1=pid $2=attrhex $3=source $4=runtime $5=pkg_remote $6=mf_ndk $7=out $8=meta
@@ -780,7 +900,7 @@ NDKWATCH
                     printf 'p attrset "$A" %s %s || warn "attrset %s"\n' "$1" "$(shq "$2")" "$1"
                 fi
             }
-            _set title "$_title"
+            _set title "$(clip_attr_sso "$_title")"
             _set classification "Video"
             _set hidden "0"
             _set _c.has_theme "0"
@@ -795,7 +915,7 @@ NDKWATCH
             _set theme_thumb_fhd ""
             _set theme_thumb_hd ""
             _set ui_resolutions "$_ui"
-            _set description "$_desc"
+            _set description "$(clip_attr_sso "$_desc")"
             _set usingBytecodeURL "0"
             _set bytecodeURL ""
             _set bytecodeVersion "0"
@@ -1089,6 +1209,39 @@ GOTEOF
         printf '%s' "$1" | sed -n 's/^\(..\)\(..\)\(..\)\(..\)$/0x\4\3\2\1/p'
     }
 
+    tv_poke_hex_string() { # pid addr_hex hexbytes(string) ; escreve string + NUL, preserva bytes seguintes
+        _ph_pid="$1"; _ph_ahex="$2"; _ph_hex="$3"
+        _ph_nb=$(( ${#_ph_hex} / 2 ))
+        _ph_tot=$(( _ph_nb + 1 ))
+        _ph_off=0
+        while [ "$_ph_off" -lt "$_ph_tot" ]; do
+            _ph_w=0; _ph_mask=0; _ph_i=0
+            while [ "$_ph_i" -lt 4 ]; do
+                _ph_pos=$(( _ph_off + _ph_i ))
+                if [ "$_ph_pos" -lt "$_ph_tot" ]; then
+                    if [ "$_ph_pos" -lt "$_ph_nb" ]; then
+                        _ph_byte=$((0x${_ph_hex:$((_ph_pos * 2)):2}))
+                    else
+                        _ph_byte=0
+                    fi
+                    _ph_w=$(( _ph_w | (_ph_byte << (_ph_i * 8)) ))
+                    _ph_mask=$(( _ph_mask | (255 << (_ph_i * 8)) ))
+                fi
+                _ph_i=$(( _ph_i + 1 ))
+            done
+            _ph_addr="$(printf '0x%x' $(( 0x$_ph_ahex + _ph_off )))"
+            if [ "$_ph_mask" != "4294967295" ]; then
+                _ph_old="$("$PTRACEPUT" "$_ph_pid" "$_ph_addr" 0 peek 2>/dev/null | sed -n 's/^old=//p' | head -1)"
+                [ -n "$_ph_old" ] || return 1
+                _ph_keep=$(( 0x$_ph_old & (4294967295 ^ _ph_mask) ))
+                _ph_w=$(( _ph_keep | _ph_w ))
+            fi
+            "$PTRACEPUT" "$_ph_pid" "$_ph_addr" "$(printf '0x%08x' "$_ph_w")" >/dev/null 2>&1 || return 1
+            _ph_off=$(( _ph_off + 4 ))
+        done
+        return 0
+    }
+
     tv_write_vtable() { # pid fake_addr vt_hex_96 gadget_word
         _pid="$1"; _fake="$2"; _hex="$3"; _gw="$4"
         _vi=0
@@ -1349,6 +1502,22 @@ GOTEOF
             tv_die "depois do patch, $_rt nao apareceu no Plugins"
         fi
         log "install $_id: retag $_src -> $_rt ok (attr 0x$_attr_hex, pkg $_rt_remote)"
+        # mantem o attr json em /tmp/ipc/plugins coerente com o attr em memoria
+        # (o PluginManager/ECP/servicos podem recarregar desse arquivo)
+        _ajson="$PLUG_VIEW/_attr.json.$$"
+        if write_patched_attr_json "$_ajson" "$_bk/original.attr.json" "$_bk/attr.dump" \
+            "$_title" "$_desc" "$_maj" "$_min" "$_bld" "$_ui" "$_rt" "$_src" "$_rt_remote"; then
+            _afl="$_afile"
+            [ -n "$_afl" ] || _afl="$(attr_file_of "$_rt" 2>/dev/null || true)"
+            if [ -n "$_afl" ] && [ -f "$_afl" ]; then
+                if cat "$_ajson" > "$_afl" 2>/dev/null; then
+                    log "install $_id: attr json atualizado $_afl"
+                else
+                    log "aviso: falha ao atualizar attr json $_afl"
+                fi
+            fi
+        fi
+        rm -f "$_ajson" 2>/dev/null || true
         if [ -n "$_ndk_path" ]; then
             ndk_allow_patch "$_meta" "$_bk" "$_pid" "$_attr_hex" "$_bk/attr.dump"
         fi
@@ -1465,6 +1634,21 @@ GOTEOF
             if [ "$_ok" != "1" ] && [ "$_ovlen" -gt 15 ] 2>/dev/null && [ -n "$_ovptr" ] && [ "$_ovptr" != "0" ]; then
                 _exp_hex="$(printf '%s' "$_ov" | od -An -tx1 2>/dev/null | tr -d ' \r\n')"
                 _act_hex="$(tv_read_hex "$_pid" "0x$_ovptr" "$_ovlen")"
+                if [ -n "$_exp_hex" ] && [ "$_act_hex" != "$_exp_hex" ]; then
+                    # versoes antigas gravavam description/title longos no buffer heap
+                    # original; se o final do buffer ainda confere com o backup,
+                    # reescreve os bytes originais e usa strref (auto-heal de sessao)
+                    _el=$(( ${#_exp_hex} - 16 )); _al=$(( ${#_act_hex} - 16 ))
+                    _et=""; _at=""
+                    [ "$_el" -ge 0 ] && _et="${_exp_hex:$_el:16}"
+                    [ "$_al" -ge 0 ] && _at="${_act_hex:$_al:16}"
+                    if [ -n "$_et" ] && [ "$_et" = "$_at" ] && [ -x "$PTRACEPUT" ] && tv_poke_hex_string "$_pid" "$_ovptr" "$_exp_hex"; then
+                        _act_hex="$(tv_read_hex "$_pid" "0x$_ovptr" "$_ovlen")"
+                        log "remove: buffer original de $_k reescrito (legado)"
+                    else
+                        log "remove: buffer original de $_k difere; strref nao aplicado"
+                    fi
+                fi
                 if [ -n "$_exp_hex" ] && [ "$_act_hex" = "$_exp_hex" ]; then
                     _lvstr="$(printf '%s\n' "$_lline" | sed -n 's/^.* vstr=\([0-9a-fA-F]*\) vptr=.*/\1/p')"
                     if [ -n "$_lvstr" ] && "$PATCHTOOL" "$_pid" strref "0x$_lvstr" "0x$_ovptr" "$_ovlen" >/dev/null 2>&1; then
@@ -1528,7 +1712,20 @@ GOTEOF
         _bk="$BK_DIR/$_id"
         ensure_plugin_overlay >/dev/null 2>&1 || true
         ensure_db_overlay >/dev/null 2>&1 || true
+        # attr json em /tmp/ipc/plugins costuma ser reescrito pelo merge do
+        # manifest no launch; guarda o caminho para devolver o original no remove
+        _afile_restore="$(attr_file_of "$_rt" 2>/dev/null || true)"
         restore_memory_attr "$_meta" "$_bk"
+        if [ -z "$_afile_restore" ]; then
+            _afile_restore="$(attr_file_of "$_src" 2>/dev/null || true)"
+        fi
+        if [ -n "$_afile_restore" ] && [ -f "$_afile_restore" ] && [ -f "$_bk/original.attr.json" ]; then
+            if cat "$_bk/original.attr.json" > "$_afile_restore" 2>/dev/null; then
+                log "remove: attr json restaurado $_afile_restore"
+            else
+                log "remove: aviso falha ao restaurar attr json $_afile_restore"
+            fi
+        fi
         # fecha app se ativo? ECP loopback pode 403; tenta Home sem bloquear
         if [ -x /tmp/miragem/ecp ] && [ -n "$_rt" ]; then
             /tmp/miragem/ecp POST "/keypress/Home" >/dev/null 2>&1 || true
@@ -1539,6 +1736,17 @@ GOTEOF
             if [ -L "$_vz" ]; then rm -f "$_vz"; elif [ -f "$_vz" ]; then rm -f "$_vz"; fi
             _ud="/nvram/plugins/${_rt}.unloaded"
             if [ -L "$_ud" ]; then rm -f "$_ud"; elif [ -d "$_ud" ]; then rm -rf "$_ud"; fi
+            # mesmo ID: devolve o symlink da view para o pacote/cache originais
+            # (senao, enquanto outro app mantiver o overlay montado, o slot
+            # original ficaria sem zip/cache na view)
+            if [ "$_rt" = "$_src" ]; then
+                if [ -e "$PLUG_REAL/$_src.zip" ] && [ ! -e "$PLUG_VIEW/$_src.zip" ] && [ ! -L "$PLUG_VIEW/$_src.zip" ]; then
+                    ln -s "$PLUG_REAL/$_src.zip" "$PLUG_VIEW/$_src.zip" 2>/dev/null || true
+                fi
+                if [ -d "$PLUG_REAL/$_src.unloaded" ] && [ ! -e "$PLUG_VIEW/$_src.unloaded" ] && [ ! -L "$PLUG_VIEW/$_src.unloaded" ]; then
+                    ln -s "$PLUG_REAL/$_src.unloaded" "$PLUG_VIEW/$_src.unloaded" 2>/dev/null || true
+                fi
+            fi
             rm -f "/var/cache/cachefs/nopersist/mod_cache/${_rt}.mod" "/var/cache/cachefs/nopersist/mod_cache/${_rt}.ccc" 2>/dev/null || true
             rm -f "/tmp/rsgPlugins/miragem-${_rt}"* 2>/dev/null || true
             rm -f "/nvram/plugin_usage/bucket2/${_rt}" "/nvram/plugin_usage/bucket2/${_rt}miragem" 2>/dev/null || true

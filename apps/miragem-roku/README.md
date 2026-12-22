@@ -68,10 +68,11 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
   `Instalar`/`Remover`; modal de detalhes (subtítulo, descrição, aviso,
   target_hint, ID, versão, tipo, autor, pacote, tamanho, MD5, repo, requer
   root, status/slot) com `OK` para instalar/remover e `Back` para fechar;
-  `OK` em instalar abre o seletor de slot (**Automático (slot seguro)** ou um
-  slot livre vindo de `/api/apps/slots`; `dev`, protegidos e `used_by` são
-  omitidos); feedback persistente na lista + toast + modal de erro com saída
-  do manager.
+  `OK` em instalar abre o seletor de slot (**Automático (slot oculto seguro)**
+  ou um slot oculto seguro vindo de `/api/apps/slots`; `dev`, protegidos,
+  `used_by` e apps visíveis da Home não são oferecidos); cada app instalado
+  ganha uma linha **Abrir app** (ECP `/launch/<runtime_id>` via manager);
+  feedback persistente na lista + toast + modal de erro com saída do manager.
 - **Instalar de verdade no app Roku** (sem recompilar binário ARM; usa as APIs
   reais do OS 15.0.4):
   1. `roUrlTransfer.AsyncGetToFile` baixa o ZIP do GitHub para
@@ -90,6 +91,18 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
   da requisição (download/upload 120 s, `/api/apps` 70 s, install/remove
   210 s). `SetMinimumTransferRate` foi removido para não abortar respostas
   longas do manager (`apps.sh` pode levar vários segundos).
+- **Slots/retag (correção 1.2.4)**: o `apps.sh` agora reutiliza o **mesmo ID
+  do slot original** (sem `<slot>mir`): o Home/ECP/`PluginOrder` já conhecem
+  esse ID, então o app instalado aparece em `/query/apps` e o tile escolhido
+  continua acessível (substituindo temporariamente o tema/protetor/app de
+  origem) até o `remove`, que restaura attr em memória, attr json
+  `/tmp/ipc/plugins/*.attr`, symlink do zip/cache na `plugin_view` e o LinkDB.
+  Os overlays de `/nvram/plugins` e `/nvram/system.conf.db` também são
+  espelhados no bind `/nvram` do chroot do `SdkLauncher` (Home/UI), para o
+  Home e o ECP verem a sessão sem reboot. O patch de `title`/`description`
+  usa strings SSO (≤15 bytes) para não sobrescrever buffers longos do slot
+  original; o `miragemd` teve buffers de `/api/apps*` ampliados (listas
+  maiores com vários apps instalados).
 - **Dependência do manager**: `apps.sh install/remove` precisa dos helpers
   `patchtool`/`pluglist` (e opcionalmente `procwrite`/`ptraceput`) em
   `/tmp/miragem/bin` ou `/nvram/miragem/bin`; o `tools/install_manager.sh` do
@@ -126,7 +139,7 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
 ## Estrutura
 
 ```
-manifest                        título Miragem 1.2.3, ícones/splash, splash_color #E7D2D8
+manifest                        título Miragem 1.2.4, ícones/splash, splash_color #E7D2D8
 source/main.brs                 entrypoint (roSGScreen → MiragemScene; shims SGDEX)
 components/MiragemScene.xml/.brs UI manager + instalador (5 abas: Início, Sistema, Controle, Loja, Ajustes)
 components/MiragemRow.xml/.brs  linha de lista focável
@@ -175,10 +188,10 @@ python3 tools/build_parsejson_app.py --no-compile
 cp -f apps/miragem-roku/dist/miragem-roku.zip studio/www/resources/miragem-roku.zip
 ```
 
-Pacote atual (app Roku **1.2.3**): `apps/miragem-roku/dist/miragem-roku.zip` — **3.172.534 bytes**,
-MD5 **536bdfe819ec38f2334d8fda66ea48f8**, 58 arquivos (mesmo md5 em
-`studio/www/resources/miragem-roku.zip` e em `/nvram/incoming/dev.zip` na TV
-de teste).
+Pacote atual (app Roku **1.2.4**): `apps/miragem-roku/dist/miragem-roku.zip` — **3.175.926 bytes**,
+MD5 **860c3406780c6b6f1fcdb1bb7c1e48a4**, 58 arquivos (mesmo md5 em
+`studio/www/resources/miragem-roku.zip`; SHA256
+`f32ba7d63d0a3dc840f108908dd5d9a05a38aaa4852c54a2af99a5c076eb5c9d`).
 
 Instalação no **slot `dev`** via portal Digest (dev mode/sideload; preserva o
 backup do `dev.zip` anterior em `brightscript-re/backup_miragem_port/`):

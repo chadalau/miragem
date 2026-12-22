@@ -3,14 +3,14 @@
 ## Resultado atual
 
 **Doom real** (`doomgeneric` + `DOOM1.WAD` shareware 1.9) aparece em tela cheia
-na TV como canal **dev** (título **Doom**, versão 1.0.5, ícone/splash próprios),
+na TV como canal **dev** (título **Doom**, versão 1.0.6, ícone/splash próprios),
 controlado pelo controle remoto, com **SFX + música OPL** e ~50–68 fps.
 
 - Processo nativo: `/pkg_/bin/doom_ndk`, uid 501, WAD `/pkg_/doom1.wad`.
 - Status (`http://<ip-da-tv>:45679/status`, ex. `192.168.1.100`): `frames`/`fps`,
   `audio_active=1`, `audio_bytes`, `opl_ready=1`, `music_notes>0`,
   `music_peak>0`, `last_key`.
-- `/query/apps`: `<app id="dev" version="1.0.5">Doom</app>`.
+- `/query/apps`: `<app id="dev" version="1.0.6">Doom</app>`.
 - Estado do dev slot: overlay de sessão (ou pacote base se reiniciado) com
   `/nvram/incoming/dev.zip` = `doom_dev.zip` md5
   `80d03bd5fe06c4e71d2f6851023bb434` (backup original em
@@ -88,9 +88,9 @@ ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
 ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/revert_dev_channel.sh
 ```
 
-> **Loja atual (v1.0.5):** o Doom NDK também está no catálogo
+> **Loja atual (v1.0.6):** o Doom NDK também está no catálogo
 > `miragem-apps/index.json` e pode ser instalado/removido pela aba **Loja** do
-> app Roku `Miragem 1.2.3` ou pelo manager Ginga (`apps.sh`/`/api/apps/...`),
+> app Roku `Miragem 1.2.4` ou pelo manager Ginga (`apps.sh`/`/api/apps/...`),
 > com root+superroot e os helpers do `tools/install_manager.sh`
 > (`patchtool`/`pluglist`; `docs/NDK-APPS.md`, `docs/BOOTSTRAP.md`). O caminho
 > `dev`+`apply.sh`/patch GOT acima continua como laboratório/fallback.
@@ -112,7 +112,7 @@ somente o overlay `tmpfs` se existir, devolve caches e relança a entrada
 - `evidence/` mantém capturas/logs da etapa anterior (fb1 cru) e serve de
   histórico; o teste visual atual foi confirmado pelo dono na TV.
 - `/nvram/incoming/dev.zip` md5 `80d03bd5fe06c4e71d2f6851023bb434`;
-  `/query/apps` dev 1.0.5 Doom.
+  `/query/apps` dev 1.0.6 Doom.
 - WAD shareware 1.9 `f0cefca49926d00903cf57551d901abe` (uso local; não
   redistribuir publicamente). OPL3/MIDI player derivado de Chocolate Doom
   (GPLv2); DirectFB/libDfb copiados do firmware da TV para interop local.

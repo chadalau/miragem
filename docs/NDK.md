@@ -169,10 +169,10 @@ diretamente no loop do engine (sem SDL/threads). Status expõe
 - `apps/doom-ndk/{apply.sh,run.sh,install_dev_channel.sh,revert_dev_channel.sh}`
 - `docs/DOOM-NDK.md` (relatório do Doom), `docs/SCREEN.md` (espelho/gravação)
 
-### Loja/app Roku 1.2.3
+### Loja/app Roku 1.2.4
 
 - **Loja GitHub:** a aba **Loja** do app Roku `miragem-roku.zip`
-  (`Miragem 1.2.3`, 5 abas sem Tweaks) lê o catálogo de repositórios
+  (`Miragem 1.2.4`, 5 abas sem Tweaks) lê o catálogo de repositórios
   `index.json` do GitHub (`miragem-apps/index.json`, sem IP local) e
   instala/remove apps pelo manager (`/api/store/repos`, `/api/store/package/<id>`,
   `/api/apps/install/<id>`, `/api/apps/remove/<id>`), usando os helpers

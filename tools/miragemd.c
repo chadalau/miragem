@@ -2119,7 +2119,7 @@ static void api_store_package(int c, const char *req, ssize_t n, const char *met
 }
 
 static void api_apps(int c){
-    char out[8192], sjs[16384], sljs[12288], body[32768];
+    char out[32768], sjs[16384], sljs[32768], body[65536];
     int helper = access(APPS_SH, X_OK) == 0;
     int rc1 = -1, rc2 = -1;
     if(!helper){
@@ -2146,7 +2146,7 @@ static void api_apps(int c){
 }
 
 static void api_apps_slots(int c){
-    char out[8192], sljs[12288], resp[16384];
+    char out[32768], sljs[32768], resp[40960];
     char *argv_l[] = { (char *)APPS_SH, "list-slots", NULL };
     int rc;
     if(access(APPS_SH, X_OK) != 0){

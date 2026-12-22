@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.3"
+    m.appVersion = "1.2.4"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
@@ -323,10 +323,14 @@ sub setupStrings()
             store_msg_removing: "Removendo",
             store_msg_fallback: "Fallback: instalando sem reenviar pacote:",
             store_slot_title: "Escolher slot",
-            store_slot_sub: "Selecione Automático (slot seguro) ou um slot livre; Back cancela.",
-            store_slot_auto: "Automático (slot seguro)",
-            store_slot_auto_desc: "Deixa o apps.sh escolher um slot oculto seguro (recomendado).",
-            store_slot_empty: "Nenhum slot livre encontrado; use Automático ou atualize.",
+            store_slot_sub: "Automático (recomendado) ou slot oculto seguro (tema/protetor de tela); apps visíveis da Home não são oferecidos; Back cancela.",
+            store_slot_auto: "Automático (slot oculto seguro)",
+            store_slot_auto_desc: "apps.sh escolhe um slot oculto seguro e mantém o ID original para instalar e aparecer na Home/ECP; remova para restaurar.",
+            store_slot_empty: "Nenhum slot oculto seguro livre; use Automático ou atualize.",
+            store_slot_note: "Slots ocultos seguros",
+            store_slot_note_sub: "Instalar usa o mesmo ID do slot (substitui o tema/protetor enquanto instalado); Abrir na Home ou pela linha Abrir app; Remover restaura o original.",
+            store_launch: "Abrir app",
+            store_launch_sub: "ECP /launch/",
             store_slot_loading: "Carregando slots…",
             store_slot_kind_theme: "tema",
             store_slot_kind_screensaver: "protetor de tela",
@@ -446,10 +450,14 @@ sub setupStrings()
             store_msg_removing: "Removing",
             store_msg_fallback: "Fallback: installing without re-uploading package:",
             store_slot_title: "Pick a slot",
-            store_slot_sub: "Choose Automatic (safe slot) or a free slot; Back cancels.",
-            store_slot_auto: "Automatic (safe slot)",
-            store_slot_auto_desc: "Let apps.sh choose a safe hidden slot (recommended).",
-            store_slot_empty: "No free slot found; use Automatic or refresh.",
+            store_slot_sub: "Automatic (recommended) or a safe hidden slot (theme/screensaver); visible Home apps are not offered; Back cancels.",
+            store_slot_auto: "Automatic (safe hidden slot)",
+            store_slot_auto_desc: "apps.sh picks a safe hidden slot and keeps the original ID so it installs and appears on Home/ECP; remove to restore.",
+            store_slot_empty: "No free safe hidden slot; use Automatic or refresh.",
+            store_slot_note: "Safe hidden slots",
+            store_slot_note_sub: "Install reuses the slot ID (replaces the theme/screensaver while installed); open from Home or the Launch app row; Remove restores the original.",
+            store_launch: "Launch app",
+            store_launch_sub: "ECP /launch/",
             store_slot_loading: "Loading slots…",
             store_slot_kind_theme: "theme",
             store_slot_kind_screensaver: "screensaver",
@@ -2317,6 +2325,11 @@ sub addStoreAppRow(app as Object)
         col = "0xA3505FFF"
     end if
     m.rows.Push(mkRow(title, clip(subText, 150), act, "store_detail", app, col))
+    if isInst then
+        rt = firstStr(m.installed[id], ["runtime_id", "slot"])
+        if rt = "" then rt = id
+        m.rows.Push(mkRow(T("store_launch"), T("store_launch_sub") + rt, T("open"), "store_launch", { app: app, runtime: rt }, "0x2F7D5BFF"))
+    end if
 end sub
 
 sub renderStore()
@@ -2397,10 +2410,12 @@ sub renderStoreSlots()
         m.rows.Push(mkRow(m.storeOpMsg, m.storeOpId, "", "", invalid, "0xB8860BFF"))
     end if
     m.rows.Push(mkRow(T("store_slot_auto"), T("store_slot_auto_desc"), T("install"), "store_install_slot", { app: app, slot: "" }, "0x2F7D5BFF"))
+    m.rows.Push(mkRow(T("store_slot_note"), T("store_slot_note_sub"), "", "", invalid, "0x4B3A55FF"))
     count = 0
     for each sl in m.appSlots
         val = getStr(sl, "value")
         skip = false
+        if not jsonFlag(sl, "safe") then skip = true
         if jsonFlag(sl, "protected") then skip = true
         if getStr(sl, "used_by") <> "" then skip = true
         if val = "dev" then skip = true
@@ -2674,6 +2689,17 @@ sub activateRow(index as Integer)
         if d <> invalid and not m.storeBusy then showStoreDetail(d)
     else if tag = "store_install_slot" then
         if d <> invalid then startStoreInstall(d.app, getStr(d, "slot"))
+    else if tag = "store_launch" then
+        if d <> invalid and not m.storeBusy then
+            rt = getStr(d, "runtime")
+            if rt = "" then rt = getStr(d, "id")
+            if not m.statusOnline then
+                showModal(T("store_fail_title"), T("store_manager_required") + Chr(10) + m.manager, T("modal_hint"))
+            else
+                showToast(T("toast_launch") + rt + "…")
+                sendRemote("launch", "", rt, "")
+            end if
+        end if
     else if tag = "log_view" then
         if d <> invalid then
             txt = getStr(d, "text")
