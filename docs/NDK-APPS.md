@@ -78,7 +78,11 @@ BrightScript mínimo (`source/main.brs`: espera 8 s → `CreateObject("roNDK")`
   bootstrap pós-reboot reinstala nesse mesmo slot; numa instalação nova sem
   `.meta` o alvo `auto` escolhe `696778` (mesmo ID, sem sufixo `mir`); o
   `PluginAttributes`/attr json/`HomeScreenVisibleTileOrder` são restaurados no
-  `remove` (incluindo o espelho dos overlays no chroot do `SdkLauncher`).
+  `remove` (incluindo o espelho dos overlays no chroot do `SdkLauncher`). O
+  retag é de sessão: `after_root.sh` chama `apps.sh reapply` ao subir root e o
+  app 1.2.5 chama `POST /api/apps/reapply` ao abrir no manager, reaplicando o
+  registro após reboot/root novo; `app_is_applied` evita confundir o slot
+  original homônimo (ex. `5534` relógio) com o app instalado.
   `PluginOrder`/`HomeScreenVisibleTileOrder` são de sessão via LinkDB (o
   bind do `plugin_view` e do `system.conf.db` é espelhado no `/nvram` do
   chroot do `SdkLauncher` para o Home/ECP enxergarem o app na hora)

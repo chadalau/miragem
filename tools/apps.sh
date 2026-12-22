@@ -314,6 +314,10 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
 
     ndk_watch_start() {
         mkdir -p "$SESS" /tmp/miragem 2>/dev/null || true
+        if [ -f "$SESS/ndk_watch.pid" ] && [ -f "$SESS/ndk_overlay_watch.sh" ]; then
+            _wp="$(cat "$SESS/ndk_watch.pid" 2>/dev/null || true)"
+            if [ -n "$_wp" ] && kill -0 "$_wp" 2>/dev/null; then return 0; fi
+        fi
         cat > "$SESS/ndk_overlay_watch.sh" <<'NDKWATCH'
 #!/bin/sh
 # Sessao: FUSE pkg: e noexec e o diretorio do plugin nasce 777 (grsec nega
@@ -454,9 +458,9 @@ NDKWATCH
         # SdkLauncher (Home/UI) roda em chroot (/tmp/plugin/<dir>) com um bind
         # proprio de /nvram; mounts em /nvram/plugins e /nvram/system.conf.db nao
         # aparecem la. Espelhamos os overlays tambem dentro desse chroot.
-        for _sk_p in /proc/[0-9]*; do
-            [ -d "$_sk_p" ] || continue
-            [ "$(cat "$_sk_p/comm" 2>/dev/null)" = "SdkLauncher" ] || continue
+        for _sk_c in $(grep -l '^SdkLauncher$' /proc/[0-9]*/comm 2>/dev/null); do
+            [ -r "$_sk_c" ] || continue
+            _sk_p="${_sk_c%/comm}"
             _sk_r="$(readlink "$_sk_p/root" 2>/dev/null || true)"
             case "$_sk_r" in /tmp/plugin/*) [ -d "$_sk_r/nvram" ] && printf '%s\n' "$_sk_r";; esac
         done | sort -u
@@ -811,6 +815,36 @@ NDKWATCH
             sub(/[ ]+$/, "", out);
             printf "%s", out;
         }'
+    }
+
+    app_is_applied() { # $1=meta_file $2=runtime_id ; true se o attr vivo e o app instalado (nao o original homonimo)
+        _aa_meta="$1"; _aa_rt="$2"
+        [ -f "$_aa_meta" ] || return 1
+        [ -n "$_aa_rt" ] || return 1
+        _aa_attr="$(live_attr_of "$_aa_rt" 2>/dev/null || true)"
+        [ -n "$_aa_attr" ] || return 1
+        _aa_pid="$(app_pid 2>/dev/null || true)"
+        [ -n "$_aa_pid" ] || return 1
+        _aa_dump="$SESS/.livecheck.$$.dump"
+        if ! attr_dump_to "$_aa_pid" "$_aa_attr" "$_aa_dump"; then
+            rm -f "$_aa_dump" 2>/dev/null || true
+            return 1
+        fi
+        _aa_live_title="$(attr_dump_val "$_aa_dump" title 2>/dev/null || true)"
+        _aa_want="$(clip_attr_sso "$(meta_get "$_aa_meta" title)")"
+        [ -n "$_aa_want" ] || _aa_want="$(clip_attr_sso "$(meta_get "$_aa_meta" id)")"
+        _aa_ok=0
+        if [ "$_aa_live_title" = "$_aa_want" ]; then
+            _aa_ui="$(attr_dump_val "$_aa_dump" has_ui 2>/dev/null || true)"
+            _aa_ub="$(attr_dump_val "$_aa_dump" usingBytecodeURL 2>/dev/null || true)"
+            if [ -z "$_aa_ui" ] || [ "$_aa_ui" = "1" ]; then
+                if [ -z "$_aa_ub" ] || [ "$_aa_ub" = "0" ]; then
+                    _aa_ok=1
+                fi
+            fi
+        fi
+        rm -f "$_aa_dump" 2>/dev/null || true
+        [ "$_aa_ok" = "1" ]
     }
 
     json_set_str() { # $1=file $2=key $3=json-escaped-val ; troca valor string da chave preservando JSON
@@ -1179,7 +1213,9 @@ GOTEOF
             done < "$_mf"
             [ -n "$_id" ] || continue
             _live="false"
-            if [ -n "$_live_ids" ] && printf '%s\n' "$_live_ids" | grep -qx "$_rt"; then _live="true"; fi
+            if [ -n "$_live_ids" ] && printf '%s\n' "$_live_ids" | grep -qx "$_rt"; then
+                if app_is_applied "$_mf" "$_rt"; then _live="true"; fi
+            fi
             _present="false"; [ -f "$PKG_DIR/$_id.zip" ] && _present="true"
             _ok="true"; [ "$_live" = "true" ] || _ok="false"
             _et="$(printf '%s' "$_title" | json_esc)"
@@ -1348,7 +1384,7 @@ GOTEOF
         _pid="$(app_pid)"
         [ -n "$_pid" ] || tv_die "processo Application nao encontrado"
 
-        if [ "$_existing" = "1" ] && [ -n "$_old_rt" ] && live_has_id "$_old_rt"; then
+        if [ "$_existing" = "1" ] && [ -n "$_old_rt" ] && live_has_id "$_old_rt" && app_is_applied "$_meta" "$_old_rt"; then
             # ja ativo nesta sessao: idempotente/atualizacao de pacote
             _view_zip="$PLUG_VIEW/$_old_rt.zip"
             if [ ! -f "$_view_zip" ]; then
@@ -1410,8 +1446,11 @@ GOTEOF
         [ -z "$_used" ] || tv_die "slot '$_src' ja esta em uso pelo app $_used"
 
         if [ "$_existing" = "1" ] && [ -n "$_old_rt" ]; then
-            _rt="$_old_rt"
             [ "$_src" = "$_old_slot" ] || tv_die "app $_id ja registrado com slot $_old_slot"
+            # nao aplicado nesta sessao (ex.: reboot/root novo): reaplica no
+            # mesmo ID do slot (migra metas antigos com sufixo *mir)
+            _rt="$(runtime_id_for "$_id" "$_src" 2>/dev/null || true)"
+            [ -n "$_rt" ] || _rt="$_old_rt"
         else
             _rt="$(runtime_id_for "$_id" "$_src" 2>/dev/null || true)"
             [ -n "$_rt" ] || tv_die "nao consegui derivar runtime_id seguro para slot $_src"
@@ -1568,6 +1607,10 @@ GOTEOF
         [ -n "$_pid" ] || return 0
         [ -x "$PATCHTOOL" ] || return 0
         ensure_tools_optional
+        if ! app_is_applied "$_meta" "$_rt"; then
+            log "remove: $_rt nao esta aplicado nesta sessao (boot/root novo); pulando restauracao de attr"
+            return 0
+        fi
         _cur_attr="$(live_attr_of "$_rt" 2>/dev/null || true)"
         if [ -z "$_cur_attr" ]; then
             log "remove: $_rt nao esta em memoria (boot limpo); pulando restauracao de attr"
@@ -1789,13 +1832,62 @@ GOTEOF
             "$_eid" "$_pu_src" "$_pu_rt" "$_left"
     }
 
+    cmd_reapply() {
+        ensure_dirs; need_root; ensure_tools
+        _ok=0; _fail=0; _first=1
+        _outf="$SESS/reapply.$$.out"
+        _apps_json=""
+        for _pass in 1 2; do
+            for _mf in "$APPS_ROOT"/*.meta; do
+                [ -f "$_mf" ] || continue
+                _aid="$(meta_get "$_mf" id)"; _slot="$(meta_get "$_mf" slot)"
+                _rt="$(meta_get "$_mf" runtime_id)"
+                _en="$(meta_get "$_mf" enabled)"
+                [ -n "$_aid" ] || continue
+                [ "$_en" = "0" ] && continue
+                if [ "$_pass" = "1" ]; then
+                    [ "$_aid" = "miragem" ] || continue
+                else
+                    [ "$_aid" = "miragem" ] && continue
+                fi
+                _good=0; _already="false"
+                if [ -n "$_rt" ] && live_has_id "$_rt" && app_is_applied "$_mf" "$_rt"; then
+                    _good=1; _already="true"
+                else
+                    if ( cmd_install "$_aid" "$_slot" ) > "$_outf" 2>&1; then
+                        if grep -q '"ok":true' "$_outf" 2>/dev/null; then
+                            _good=1
+                            grep -q '"already":true' "$_outf" 2>/dev/null && _already="true"
+                        fi
+                    fi
+                fi
+                if [ "$_good" = "1" ]; then
+                    _ok=$((_ok + 1))
+                    log "reapply $_aid slot=$_slot ok already=$_already"
+                else
+                    _fail=$((_fail + 1))
+                    log "reapply $_aid falhou: $(tr '\n' ' ' < "$_outf" 2>/dev/null | cut -c1-240)"
+                fi
+                _eaid="$(printf '%s' "$_aid" | json_esc)"
+                [ "$_first" = "1" ] || _apps_json="$_apps_json,"
+                _first=0
+                _apps_json="$_apps_json\"$_eaid\""
+            done
+        done
+        rm -f "$_outf" 2>/dev/null || true
+        printf '{"ok":%s,"reapplied":%s,"failed":%s,"apps":[%s]}\n' \
+            "$( [ "$_fail" = "0" ] && echo true || echo false )" "$_ok" "$_fail" "$_apps_json"
+        [ "$_fail" = "0" ] && return 0 || return 1
+    }
+
     case "${1:-}" in
         list-slots) cmd_list_slots_fixed ;;
         status) cmd_status ;;
         install) shift; cmd_install "${1:-}" "${2:-}" ;;
         remove|restore) shift; cmd_remove "${1:-}" ;;
+        reapply) cmd_reapply ;;
         *)
-            printf '{"ok":false,"error":"uso: apps.sh list-slots|status|install <id> [slot]|remove <id>"}\n'
+            printf '{"ok":false,"error":"uso: apps.sh list-slots|status|install <id> [slot]|remove <id>|reapply"}\n'
             exit 2
             ;;
     esac
@@ -1829,8 +1921,8 @@ if not HOST:
 if not ARGS:
     die("uso: apps.sh list-slots|status|install <id> [slot]|remove <id>")
 CMD = ARGS[0]
-if CMD not in ("list-slots", "status", "install", "remove", "restore"):
-    die("uso: apps.sh list-slots|status|install <id> [slot]|remove <id>")
+if CMD not in ("list-slots", "status", "install", "remove", "restore", "reapply"):
+    die("uso: apps.sh list-slots|status|install <id> [slot]|remove <id>|reapply")
 if CMD == "restore":
     ARGS[0] = CMD = "remove"
 

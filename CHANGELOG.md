@@ -4,6 +4,57 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.7 — 2026-12-22
+
+### Persistência/reaplicação de apps pós-reboot/root (app Roku 1.2.5 + Studio 1.0.7)
+- **Causa real do “Doom some e o relógio volta”:** não era timer/restore
+  periódico; a sessão anterior tinha terminado com **reboot/ciclo de energia**
+  (boot ~07:10 UTC; root/manager subiram de novo às 17:03 ao abrir o app
+  Miragem 1.2.4). Como retag/overlays/NDK são de sessão (RAM/tmpfs), `5534`
+  voltou ao relógio original. O problema real: o `after_root.sh` da 1.2.4
+  (legacy H536X) **não reaplicava** os apps do `registry.json`/`.meta`; o app
+  1.2.4 no manager não pedia reaplicação; `apps.sh status/install` confundiam
+  o ID `5534` original (relógio) com o Doom instalado (`status` dizia
+  `live:true`; `install` pulava retag só porque o ID homônimo existia); `remove`
+  não tratava “app não aplicado na sessão”.
+- **Correção:**
+  - `tools/apps.sh`: `app_is_applied` valida o attr vivo (título SSO/`has_ui`/
+    `usingBytecodeURL`) para distinguir app instalado do slot original
+    homônimo; `install`/`status` (`live` real)/`remove` usam a checagem; remove
+    sem app aplicado não mexe no attr; novo `reapply` idempotente dos `.meta`
+    habilitados (`miragem` primeiro, converge meta antigo `*mir`); otimização
+    do chroot do `SdkLauncher`/fast-path do watcher NDK.
+  - `tools/roku_after_root.sh` + `tools/legacy_h536x/roku_after_root.sh`:
+    persistem `/nvram/miragem/apps.sh` e executam `apps.sh reapply` após
+    superroot/manager/SSH; `tools/miragemd.c`/`miragemd.arm` (md5
+    `59fc3c2c…`) expõem `POST /api/apps/reapply`.
+  - App Roku **1.2.5** (`build_version=5`): ao abrir no manager com root
+    online chama `/api/apps/reapply` uma vez por execução (tag `reapply`);
+    mantém Loja filtrada (`Automático`/slots ocultos seguros) + **Abrir app**.
+  - Studio **1.0.7** / Android `versionCode 8`/`1.0.7`; testes e docs;
+    `miragem-roku.zip` **3.177.376 B**, md5
+    `ceb893453c6663132de32ed839c6e84b`, SHA256 `ee9b70a2…`.
+- **Validado na TV H536X:** estado pós-boot/root sem app aplicado →
+  `POST /api/apps/reapply` = `reapplied:1/failed:0`; `/query/apps` `5534 Doom`;
+  HomeScreenVisibleTileOrder/attr/zip view Doom; `live:true`; `launch/5534`
+  sobe `doom_ndk`. Reapply repetido → `already=true`, sem duplicar. Abrir app
+  `dev` **1.2.5**/Home/trocar input/relançar mantém Doom em `5534` (`reapply
+  doom slot=5534 ok already=true`). `remove` live restaura `Relógio analógico`
+  em memória/attr JSON e remove `5534`; reinstalar restaura Doom/live. App
+  1.2.5 instalado via portal (`Install Success`, 3.177.376 B, md5 acima).
+- **Estado final TV:** Doom installed/live em `5534`; `+SBT` original; `dev`
+  1.2.5; root/superroot ativos (`F/L/M=0`); manager/apps.sh atualizados;
+  input `tvinput.hdmi1` (Xbox); sem travar.
+- **Testes/build:** **65/65** Windows/Node 24; build Windows 1.0.7 NSIS
+  `126.036.522 B` SHA256 `7d7f0023…` e portátil `163.642.274 B` SHA256
+  `e1f61af0…`, `app.asar` 9.593.989 B SHA256 `6cc140e9…` (versão 1.0.7/app
+  1.2.5/ZIP `ceb89345…`). Relatório `STORE-SLOT-BUG2.md`.
+- **Observação:** retag/overlays/NDK continuam de sessão por design; após
+  reboot/queda de root os slots voltam aos originais até reativar root/abrir o
+  Miragem 1.2.5 (que agora reaplica automaticamente; `/api/apps/reapply` leva
+  ~5 s na H536X, chamado em background). Runtime-config para kernels novos
+  segue experimental/sem hardware; sem flash/MTD/update.
+
 ## v1.0.6 — 2026-12-22
 
 ### Correção do bug de instalação em slots da Loja/Home (app Roku 1.2.4 + backend)

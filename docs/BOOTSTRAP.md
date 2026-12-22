@@ -76,7 +76,14 @@ boot da TV limpo quando o Miragem não foi iniciado. Detalhes dos dois fluxos:
      manager;
    - `remove <id>` — fecha/restaura o slot original em memória, remove o
      pacote/cache de sessão, limpa `PluginOrder`/`HomeScreenVisibleTileOrder`
-     e tira do registro.
+     e tira do registro (se o app não estiver aplicado na sessão, ex. pós-boot,
+     apenas limpa o registro sem tocar no attr original);
+  - `reapply` — reaplica de forma idempotente todos os `.meta` habilitados
+     (ordem: `miragem` primeiro), detectando com `app_is_applied` se o attr vivo
+     é o app instalado ou o slot original homônimo (ex.: `5534` relógio após
+     reboot); chamado pelo `after_root.sh` (ao subir root/superroot/manager) e
+     por `POST /api/apps/reapply` (o app 1.2.5 chama ao abrir no manager com
+     root online). Também está disponível no modo PC (`apps.sh reapply`).
 
 ## Onde fica cada coisa (TV)
 
@@ -173,6 +180,12 @@ Para `install` o `apps.sh` na TV, com root + superroot:
   último app removido desmonta os overlays (inclusive cópias propagadas no
   namespace do `SdkLauncher`) e restaura o LinkDB base (ou o backup
   persistente no modo direto).
+- **Persistência de sessão x reboot:** overlays/retag/NDK são RAM-only. Depois
+  de reboot/power-cycle ou queda de root, os slots voltam aos apps originais;
+  ao reativar root pelo app Miragem (root→manager), `after_root.sh` chama
+  `apps.sh reapply` e o app 1.2.5 chama `/api/apps/reapply`, restaurando Doom e
+  demais apps do registro nos mesmos slots/IDs (sem duplicar); o `remove`
+  continua devolvendo os originais.
 - O `store/index.json` atual só referencia os pacotes; ele é copiado se
   existir, e pacotes encontrados em `store/packages/` ou `apps/*/dist/` são
   sincronizados para a TV. Sem pacote disponível, `install` dá erro claro (não

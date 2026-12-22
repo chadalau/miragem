@@ -43,6 +43,10 @@ mkdir -p /tmp/miragem/www /tmp/miragem/ssh/bin /tmp/miragem/ssh/home \
 for f in miragemd mqfd ecp fbserve zipapp_apply.sh dlna_apply.sh apps.sh miragem_bootstrap.sh; do
     [ -f "$APPX/$f" ] && cp -f "$APPX/$f" "/tmp/miragem/$f"
 done
+if [ -f "$APPX/apps.sh" ]; then
+    cp -f "$APPX/apps.sh" /nvram/miragem/apps.sh 2>/dev/null || true
+    chmod 755 /tmp/miragem/apps.sh /nvram/miragem/apps.sh 2>/dev/null || true
+fi
 [ -f "$APPX/manager.html" ] && cp -f "$APPX/manager.html" /tmp/miragem/www/index.html
 [ -f "$APPX/kernels.json" ] && cp -f "$APPX/kernels.json" /tmp/miragem/kernels.json
 [ -f "$APPX/target.env" ] && cp -f "$APPX/target.env" /tmp/miragem/target.env
@@ -141,6 +145,14 @@ else
 fi
 spid=$($BIN pidof dropbear 2>/dev/null)
 log "SSH pid=${spid:-none}"
+
+# --- reaplica apps do registro (retag/overlay em sessao) ----------------------
+if [ -x /tmp/miragem/apps.sh ]; then
+    log "APPS reapply start"
+    sh /tmp/miragem/apps.sh reapply > /tmp/miragem/apps-reapply.out 2>&1
+    arc=$?
+    log "APPS reapply rc=$arc $(tail -c 220 /tmp/miragem/apps-reapply.out 2>/dev/null | tr '\n' ' ')"
+fi
 
 # move tambem eventuais helpers srpatch para memory:/ (herdaram memory:/ do rootagent,
 # mas garante caso o binario tenha mudado de cgroup)

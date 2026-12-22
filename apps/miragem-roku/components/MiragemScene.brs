@@ -9,13 +9,15 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.4"
+    m.appVersion = "1.2.5"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
     m.debugForceDiscovery = false
     m.autoApplyRoot = false
     m.autoRootStarted = false
+    m.reapplyTried = false
+    m.reapplyPending = false
 
     m.nav = ["home", "system", "control", "store", "settings"]
     m.navIndex = 0
@@ -782,7 +784,7 @@ end function
 function isManagerTag(tag as String) as Boolean
     if tag = "status" or tag = "sysinfo" or tag = "diag" or tag = "logs" then return true
     if tag = "remote" or tag = "storelocal" or tag = "storerepos" then return true
-    if tag = "apps" or tag = "slots" then return true
+    if tag = "apps" or tag = "slots" or tag = "reapply" then return true
     if tag = "storeupload" or tag = "storeinstall" or tag = "storeremove" then return true
     return false
 end function
@@ -978,6 +980,14 @@ sub processResponse(req as Object, res as Object)
             if res.status <= 0 then m.statusOnline = false
         end if
         print "MIRAGEM: manager status ok="; res.ok; " online="; m.statusOnline; " root="; jsonFlag(m.statusData, "root")
+        if m.statusOnline and m.statusData <> invalid and jsonFlag(m.statusData, "root") then
+            if not m.reapplyTried then
+                m.reapplyTried = true
+                m.reapplyPending = true
+                print "MIRAGEM: apps reapply start (manager root online)"
+                queueReq(m.manager + "/api/apps/reapply", "POST", "", "reapply", { timeout: 180 })
+            end if
+        end if
 
     else if tag = "sysinfo" then
         m.sysLoaded = true
@@ -1223,6 +1233,22 @@ sub processResponse(req as Object, res as Object)
 
     else if tag = "storeremove" then
         finishStoreAction("remove", res, req.extra)
+
+    else if tag = "reapply" then
+        m.reapplyPending = false
+        rok = false
+        if res.ok then
+            j = parseJson(res.body)
+            if j <> invalid then rok = jsonFlag(j, "ok")
+        end if
+        print "MIRAGEM: apps reapply ok="; rok; " status="; res.status; " body="; clip(res.body, 400)
+        if rok then
+            m.appsLoaded = false
+            m.appsLoading = false
+            m.slotsLoaded = false
+            m.slotsLoading = false
+            if m.view = "store" and not m.storeBusy then loadApps(false)
+        end if
 
     else if tag = "remote" then
         act = ""

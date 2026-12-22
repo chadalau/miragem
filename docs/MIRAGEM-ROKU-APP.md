@@ -1,7 +1,7 @@
 # Miragem — app/canal Roku (SceneGraph + BrightScript) — instalador + manager
 
 **Status (atualizado 2026-12-21):** app unificado **instalador + manager** em
-BrightScript/SceneGraph (**1.2.4**), com dois métodos de root (**ParseJSON UAF**
+BrightScript/SceneGraph (**1.2.5**), com dois métodos de root (**ParseJSON UAF**
 no app dev e **Ginga** preservado), manager com cinco abas (**Início, Sistema,
 Controle, Loja, Ajustes**), **Loja de apps puxando do GitHub**
 (`miragem-apps/index.json`) com instalação/remoção real pelo manager,
@@ -13,17 +13,77 @@ teve o instalador alterado.
 Validado na TV Philco 24" (H536X, Roku OS 15.0.4.5537, `192.168.18.76`,
 root+superroot ativos, manager em `0.0.0.0:8090`), sem flash/MTD/update/reboot.
 Detalhes técnicos completos, evidências e limitações:
-`brightscript-re/ROKU-APP-STORE-FIX.md`, `brightscript-re/STORE-SLOT-BUG.md`
+`brightscript-re/ROKU-APP-STORE-FIX.md`,
+`brightscript-re/STORE-SLOT-BUG.md`, `brightscript-re/STORE-SLOT-BUG2.md`
 e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.6):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.6/miragem-roku.zip>
-(3.175.926 B, md5 `860c3406780c6b6f1fcdb1bb7c1e48a4`, app **Miragem 1.2.4**).
-O **Miragem Studio 1.0.6** (PC Windows `.exe`/portátil; APK Android e builds
+**Download (release v1.0.7):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.7/miragem-roku.zip>
+(3.177.376 B, md5 `ceb893453c6663132de32ed839c6e84b`, app **Miragem 1.2.5**).
+O **Miragem Studio 1.0.7** (PC Windows `.exe`/portátil; APK Android e builds
 desktop pelos workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo
 ZIP embutido — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e
 `docs/STUDIO.md` §4. i18n PT-BR/EN/ES no Studio; no app Roku o idioma é
 automático pela TV (`GetCurrentLocale`: `pt*` → PT, outro → EN).
+
+## Correção 1.2.5 / Studio 1.0.7 — reaplicação de apps após reboot/root e persistência
+
+**Relato/causa:** após instalar o Doom em `5534` (relógio), ele rodava mas
+"voltava ao original" algum tempo depois. Na TV H536X (uptime/boot ~07:10 UTC)
+houve reboot/ciclo de energia da TV; overlays/retag são de sessão (RAM/tmpfs),
+então o slot `5534` voltou ao relógio original. Às 17:03 o dono abriu o app
+Miragem 1.2.4 e o root/superroot/manager subiram, mas o `after_root.sh` (1.2.4)
+não reaplicava os apps do registro e o `apps.sh status` ainda dizia `live:true`
+porque o ID `5534` existia de novo (era o relógio original). Resultado: Doom não
+voltava após root/reboot; o `remove/install` podia confundir o slot homônimo.
+
+**Correção:**
+- `tools/apps.sh`: `app_is_applied` valida o attr vivo (título SSO, `has_ui`,
+  `usingBytecodeURL`) para distinguir app instalado do slot original; usado em
+  `install` (não pula retag quando só o ID homônimo existe), `status` (`live`
+  real), `remove` (pula restore se não aplicado) e `reapply`. Novo comando
+  `apps.sh reapply` reaplica `.meta` habilitados (miragem primeiro), idempotente
+  e com saída JSON; `install` em meta existente não aplicado converge para o
+  mesmo ID do slot (migra meta antigo `*mir`). `resolve_package`/reapply mantém
+  pacote persistente.
+- `tools/roku_after_root.sh` e `tools/legacy_h536x/roku_after_root.sh`:
+  persistem `/nvram/miragem/apps.sh` e executam `apps.sh reapply` após
+  superroot/manager/SSH; log em `/tmp/miragem/apps.log` e `after.log`
+  (`APPS reapply start/rc=...`).
+- `tools/miragemd.c` + `tools/miragemd.arm` (md5
+  `59fc3c2c83e02a80705402b6845a4bca`): novo `POST /api/apps/reapply` (executa
+  `apps.sh reapply`, timeout 180 s, retorna `{"ok", "rc", "output"}`).
+- App Roku **1.2.5** (`manifest build_version=5`): ao receber `/api/status` com
+  root online, chama `POST /api/apps/reapply` uma vez por execução (tag
+  `reapply`), revalidando estado de apps sem travar UI; mantém `Abrir app`,
+  filtro de slots seguros etc. da 1.2.4.
+- `studio` **1.0.7** / Android `versionCode 8`/`1.0.7`; teste de regressão
+  atualizado (`store-slot-regression.test.mjs` cobre reapply/after_root/
+  endpoint/versão).
+
+**Testes TV (H536X 15.0.4.5537, sem reboot/flash/MTD):**
+- Estado pós-boot/root 17:03 (meta Doom existente, overlay off, relógio
+  original): `POST /api/apps/reapply` → `{"ok":true,"reapplied":1,"failed":0,
+  "apps":["doom"]}`; `/query/apps` `5534 Doom`; `HomeScreenVisibleTileOrder`
+  com `5534`; attr JSON `"m.title":"Doom","m.has_ui":"1",
+  "m._c.has_screensaver":"0"`; zip view md5 `1f362d8604a447bcf786130a12ac7e0f`;
+  `live:true`; `/launch/5534` → `active-app 5534 Doom` + `doom_ndk`.
+- Reapply repetido → `already=true` sem duplicar (meta/registry/LinkDB únicos).
+- Abrir app `dev` 1.2.5 / Home: log `reapply doom slot=5534 ok already=true`;
+  Doom continua em `/query/apps`/Home; `launch/5534` funciona; Home e input
+  `tvinput.hdmi1` preservam estado; root/superroot ativos (`findtask=0`,
+  `deny_mount=0`).
+- `remove` com app live: `restore attr 5534 -> 5534 (avisos=0)`, attr JSON e
+  memória voltam `Relógio analógico`, `/query/apps` sem `5534`, registry vazio;
+  reinstalar `5534` restaura Doom/live.
+- App Roku 1.2.5 instalado via portal Digest (`Install Success`, 3.177.376 B,
+  md5 `ceb893453c6663132de32ed839c6e84b`), `/query/apps` `dev 1.2.5`, log
+  `reapply doom ... already=true` ao abrir; manager/backend atualizados na TV.
+- `npm test` Windows/Node 24: **65/65**; build Windows 1.0.7 em
+  `release-v1.0.7/` (NSIS `126.036.522 B` SHA256 `7d7f0023...`; portátil
+  `163.642.274 B` SHA256 `e1f61af0...`; `app.asar` 9.593.989 B SHA256
+  `6cc140e9...` com zip md5 `ceb89345...`). Relatório:
+  `brightscript-re/STORE-SLOT-BUG2.md`.
 
 ## Correção 1.2.4 / Studio 1.0.6 — instalação em slots (Home/ECP)
 
@@ -142,14 +202,14 @@ overlay.
   texto antigo de categorias) e `splash_{fhd,hd}`; `manifest` atualizado para
   versão 1.2.4 e subtítulo sem Tweaks.
 - **Build**: `python3 tools/build_parsejson_app.py --no-compile` (binários já
-  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.175.926
-  bytes**, MD5 **860c3406780c6b6f1fcdb1bb7c1e48a4**, 58 arquivos — e cópia em
+  presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.177.376
+  bytes**, MD5 **ceb893453c6663132de32ed839c6e84b**, 58 arquivos — e cópia em
   `studio/www/resources/miragem-roku.zip` (mesmo md5).
 
 ## Estrutura
 
 - `apps/miragem-roku/`
-  - `manifest` (Miragem 1.2.4, ícones FHD/HD/SD, splash `#E7D2D8`)
+  - `manifest` (Miragem 1.2.5, ícones FHD/HD/SD, splash `#E7D2D8`)
   - `config.json` (manager `http://127.0.0.1:8090`, store GitHub, `lang=auto`,
     `launchId=dev`)
   - `source/main.brs` (entrypoint `roSGScreen` → `MiragemScene`; shims SGDEX)
@@ -219,6 +279,7 @@ instalação real.
 | Instalar app da loja pelo app | OK (Miragem NDK 2.293.189 bytes): download GitHub `status=200` → upload binário `bytes=2293189` → `POST /api/apps/install/miragem` → `store install ok id=miragem slot=291714`; registry com 1 app; UI `Instalado: Miragem NDK (291714)` e botão `Remover` |
 | Remover app da loja pelo app | OK: `store remove ok id=miragem slot=291714`; `apps.sh` restaurou attr em memória (`restore attr 291714mir -> 291714 (avisos=0)`); registry `apps:[]`; slots de volta a 52 (`696778` Hora mágica), `dev` intacto |
 | Slots 1.2.4 (TV) | OK: `+SBT (767936)` vira Doom e remove restaura +SBT; `696778` (Automático, mesmo ID) lista em `/query/apps`, aparece na Home/ECP e lança `doom_ndk`; `5534` instala/lança/remove com `avisos=0`; attr json `/tmp/ipc/plugins/*.attr`, symlinks e `description` longas restaurados |
+| Reapply 1.2.5 (TV) | OK: pós-boot/root sem app aplicado, `POST /api/apps/reapply` reaplica Doom em `5534` (`live:true`, `/query/apps`, Home/ECP, attr JSON, zip view); repetido retorna `already=true`; app `dev 1.2.5` chama reapply ao abrir; remove/reinstalar ok |
 | Logo/ícones | OK nos screenshots: wordmark Parisienne sem corte, 5 abas sem Tweaks, ícones/splash com identidade do Miragem |
 | Sair com Home | OK: `keypress/Home` → `active-app` "Tela inicial" (Roku Home); manager `/api/status` continua respondendo `root:true`/`superroot:true`; sem travamento |
 

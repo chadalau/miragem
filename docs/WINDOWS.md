@@ -2,15 +2,15 @@
 
 No Windows, dentro de `Desktop\pastas\miragem\repo`:
 
-- **Para instalar/gerenciar com o app portátil v1.0.6:** baixe o **Miragem
-  Studio 1.0.6** da release
-  <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.6>
-  ([`Miragem-Studio-1.0.6-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.6/Miragem-Studio-1.0.6-win-x64.exe)
+- **Para instalar/gerenciar com o app portátil v1.0.7:** baixe o **Miragem
+  Studio 1.0.7** da release
+  <https://github.com/teogabrielofc/miragem/releases/tag/v1.0.7>
+  ([`Miragem-Studio-1.0.7-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.7/Miragem-Studio-1.0.7-win-x64.exe)
   ou
-  [`Miragem-Studio-1.0.6-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.6/Miragem-Studio-1.0.6-win-x64-portable.zip))
+  [`Miragem-Studio-1.0.7-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.7/Miragem-Studio-1.0.7-win-x64-portable.zip))
   e o app Roku
-  [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.6/miragem-roku.zip)
-  (`Miragem 1.2.4`; o ZIP já vai embutido no Studio). O Studio fala PT-BR/EN/ES
+  [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.0.7/miragem-roku.zip)
+  (`Miragem 1.2.5`; o ZIP já vai embutido no Studio). O Studio fala PT-BR/EN/ES
   e instala pelo portal dev Digest (`:80`): **a senha do portal é definida por
   você no dev mode da TV e o campo inicia vazio/obrigatório — não há senha
   padrão no Studio**. O APK Android sai pelo workflow `studio-android.yml`.

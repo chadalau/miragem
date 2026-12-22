@@ -2161,6 +2161,25 @@ static void api_apps_slots(int c){
     send_json(c, resp);
 }
 
+static void api_apps_reapply(int c, const char *method){
+    char out[16384], eout[16600], resp[17000];
+    char *argv[] = { (char *)APPS_SH, "reapply", NULL };
+    int rc;
+    if(strcmp(method, "POST")){
+        send_json(c, "{\"ok\":false,\"msg\":\"use POST\"}");
+        return;
+    }
+    if(access(APPS_SH, X_OK) != 0){
+        send_json(c, "{\"ok\":false,\"msg\":\"apps.sh ausente (rode install_manager.sh)\"}");
+        return;
+    }
+    rc = exec_capture(argv, out, sizeof out, 180000);
+    jtext(eout, sizeof eout, out, strlen(out));
+    snprintf(resp, sizeof resp, "{\"ok\":%s,\"rc\":%d,\"output\":\"%s\"}",
+             rc == 0 ? "true" : "false", rc, eout);
+    send_json(c, resp);
+}
+
 static void api_apps_action(int c, const char *op, const char *id,
                             const char *method, const char *query,
                             const char *body){
@@ -2290,6 +2309,7 @@ static void handle(int c){
         }
         if(!strcmp(a, "apps")) { api_apps(c); close(c); return; }
         if(!strcmp(a, "apps/slots")) { api_apps_slots(c); close(c); return; }
+        if(!strcmp(a, "apps/reapply")) { api_apps_reapply(c, method); close(c); return; }
         if(!strncmp(a, "apps/install/", 13)){
             size_t blen = 0;
             char *body = NULL;

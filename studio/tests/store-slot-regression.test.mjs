@@ -19,6 +19,15 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(apps.includes('sdk_chroot_roots'), 'deve descobrir chroot do SdkLauncher');
   assert.ok(apps.includes('original.attr.json'), 'remove deve restaurar attr json em /tmp/ipc/plugins');
   assert.ok(apps.includes('write_patched_attr_json'), 'install deve sincronizar attr json em /tmp/ipc/plugins com o attr em memoria');
+  assert.ok(apps.includes('reapply)'), 'apps.sh deve ter comando reapply');
+  assert.ok(apps.includes('app_is_applied'), 'install/status/remove devem detectar se o attr vivo e o app ou o slot original homonimo');
+  assert.ok(apps.includes('nao esta aplicado nesta sessao'), 'remove deve pular restore quando o app nao esta aplicado');
+  assert.ok(apps.includes('cmd_reapply'), 'apps.sh deve reaplicar apps do registro');
+  for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
+    const ar = read(f);
+    assert.ok(ar.includes('apps.sh reapply'), f + ' deve chamar apps.sh reapply apos o root');
+    assert.ok(ar.includes('/nvram/miragem/apps.sh'), f + ' deve persistir apps.sh atualizado');
+  }
   assert.ok(apps.includes('attr json atualizado'), 'install deve logar atualizacao do attr json');
   assert.ok(apps.includes('ln -s "$PLUG_REAL/$_src.zip"'), 'remove deve devolver symlink original na plugin_view');
   const wp = apps.slice(apps.indexOf('write_patch_script()'), apps.indexOf('got_patch_start()'));
@@ -27,14 +36,16 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.4: slot picker so oculta seguros, nota/abrir app e i18n PT/EN', () => {
+test('app Roku 1.2.5: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=4'));
+  assert.ok(manifest.includes('build_version=5'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.4"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.5"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));
+  assert.ok(brs.includes('/api/apps/reapply'));
+  assert.ok(brs.includes('apps reapply start'));
   for (const key of ['store_slot_note', 'store_slot_note_sub', 'store_launch', 'store_launch_sub']) {
     const count = (brs.match(new RegExp('\\b' + key + ':', 'g')) || []).length;
     assert.ok(count >= 2, `${key} deve existir em PT e EN`);
@@ -47,4 +58,5 @@ test('miragemd: buffers de /api/apps e /api/apps/slots suportam lista maior de s
   const c = read('tools/miragemd.c');
   assert.ok(c.includes('char out[32768], sjs[16384], sljs[32768], body[65536];'));
   assert.ok(c.includes('char out[32768], sljs[32768], resp[40960];'));
+  assert.ok(c.includes('apps/reapply'));
 });
