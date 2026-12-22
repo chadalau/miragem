@@ -88,9 +88,9 @@ ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/install_dev_channel.sh
 ROKU_HOST=192.168.1.100 bash miragem-repo/apps/doom-ndk/revert_dev_channel.sh
 ```
 
-> **Loja atual (v1.0.8):** o Doom NDK também está no catálogo
+> **Loja atual (v1.0.9):** o Doom NDK também está no catálogo
 > `miragem-apps/index.json` e pode ser instalado/removido pela aba **Loja** do
-> app Roku `Miragem 1.2.6` ou pelo manager Ginga (`apps.sh`/`/api/apps/...`),
+> app Roku `Miragem 1.2.7` ou pelo manager Ginga (`apps.sh`/`/api/apps/...`),
 > com root+superroot e os helpers do `tools/install_manager.sh`
 > (`patchtool`/`pluglist`; `docs/NDK-APPS.md`, `docs/BOOTSTRAP.md`). O caminho
 > `dev`+`apply.sh`/patch GOT acima continua como laboratório/fallback.

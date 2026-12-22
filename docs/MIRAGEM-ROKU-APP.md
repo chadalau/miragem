@@ -1,7 +1,7 @@
 # Miragem — app/canal Roku (SceneGraph + BrightScript) — instalador + manager
 
 **Status (atualizado 2026-12-22):** app unificado **instalador + manager** em
-BrightScript/SceneGraph (**1.2.6**), com dois métodos de root (**ParseJSON UAF**
+BrightScript/SceneGraph (**1.2.7**), com dois métodos de root (**ParseJSON UAF**
 no app dev e **Ginga** preservado), manager com cinco abas (**Início, Sistema,
 Controle, Loja, Ajustes**), **Loja de apps puxando do GitHub**
 (`miragem-apps/index.json`) com instalação/remoção real pelo manager,
@@ -15,18 +15,49 @@ root+superroot ativos, manager em `0.0.0.0:8090`), sem flash/MTD/update/reboot.
 Detalhes técnicos completos, evidências e limitações:
 `brightscript-re/ROKU-APP-STORE-FIX.md`,
 `brightscript-re/STORE-SLOT-BUG.md`, `brightscript-re/STORE-SLOT-BUG2.md`,
-`brightscript-re/STORE-SLOT-BUG3.md` e `apps/miragem-roku/README.md`.
+`brightscript-re/STORE-SLOT-BUG3.md`, `brightscript-re/PRIVACY-APP.md` e `apps/miragem-roku/README.md`.
 
-**Download (release v1.0.8):**
-<https://github.com/teogabrielofc/miragem/releases/download/v1.0.8/miragem-roku.zip>
-(3.178.090 B, md5 `473939629f466740e1d0cb9273b4b8c4`, app **Miragem 1.2.6**).
-O **Miragem Studio 1.0.8** (PC Windows `.exe`/portátil; APK Android e builds
+**Download (release v1.0.9):**
+<https://github.com/teogabrielofc/miragem/releases/download/v1.0.9/miragem-roku.zip>
+(3.179.144 B, md5 `975a95355df0e9de7b20bc606e61b916`, app **Miragem 1.2.7**).
+O **Miragem Studio 1.0.9** (PC Windows `.exe`/portátil; APK Android e builds
 desktop pelos workflows) instala esse ZIP pelo portal dev Digest e tem o mesmo
 ZIP embutido — links em `docs/QUICKSTART.md` §1, `docs/INSTALL.md` §1 e
 `docs/STUDIO.md` §4. i18n PT-BR/EN/ES no Studio; no app Roku o idioma é
 automático pela TV (`GetCurrentLocale`: `pt*` → PT, outro → EN).
 
-## Correção 1.2.6 / Studio 1.0.8 — slot screensaver/tema ativo (5534) e migração segura
+## Correção 1.2.7 / Studio 1.0.9 — app SDK em slot oculto + Miragem Privacy 1.0.1
+
+**Correção `apps.sh`:** app BrightScript/SceneGraph (não-NDK) instalado em slot
+oculto de tema/screensaver herdava `SDKLauncherSupported=0` do tema original e
+o Roku recusava o launch (`503`/`EXIT_APP_ERROR`). O `tools/apps.sh` (md5
+`1d0cab31ebb649fa26a25fd9ed4b44ee`) agora grava `SDKLauncherSupported=1` no
+attr vivo via `rawstr` e no attr JSON (apenas não-NDK; NDK mantém
+`ndk_app_path`), e o `remove` ganhou fallback `rawstr` para restaurar chaves
+SSO (`avisos=0`). O app Roku **1.2.7** (`build_version=7`) leva o script novo;
+o Studio **1.0.9** (Android `versionCode 10`/`1.0.9`) acompanha.
+
+**Miragem Privacy 1.0.1:** app separado em `apps/miragem-privacy/`
+(`id=privacy`, BrightScript/SceneGraph puro, UI PT/EN/ES) que usa o endpoint
+root existente `POST /api/tweaks/run` para aplicar `tools/privacy.sh`:
+hosts/DNS local (16 domínios → `127.0.0.2`/`::1`, `/etc/hosts` + chroot do
+dnsmasq), firewall iptables/ip6tables (cadeias `MIRAGEM_PRIVACY`/`6`,
+SNI/Host/QUIC em texto claro, allowlist local/LAN), 11 chaves LinkDB
+(`ACR/*=false`, `AdIdTrackingDisabled=true`, `IsOptOutVoice=true`, HbbTV DNT,
+Bluetooth auto-update off) com backup/restore, e preferência/backup em
+`/nvram/miragem/privacy/`. Auto-aplica ao abrir; validação TV em `709724`
+(72 regras, 16 domínios, LinkDB 11/11; bloqueio DNS/firewall; +SBT/ECP/SSH/
+listeners de casting ok). Tudo é sessão/RAM; sem flash/MTD/firmware. Ver
+`docs/PRIVACY.md` e `brightscript-re/PRIVACY-APP.md`. **Atenção:** o restore
+mexe em mounts de `/etc/hosts` e coincidiu com reboot na validação (recuperado
+pelo Miragem; causa não determinada) — use em janela de manutenção.
+
+**Testes/build:** **69/69** testes Windows/Node 24; build Windows 1.0.9 em
+`release-v1.0.9/` (NSIS `126.038.504` B, portátil `163.643.871` B);
+`miragem-roku.zip` **3.179.144 B**, md5 `975a95355df0e9de7b20bc606e61b916`, SHA256 `8c3754c20372fdd67140e80cfdef4c52de07dc89e353728d7aad1ab7aaee54fd`;
+`miragem-privacy.zip` **337.930 B**, md5 `29fa309b906dea231dded4dfdbd1e142`, SHA256 `13028267384c3906643e6878aad5fe0ce422914dd52d31d51896185c86ba24f3`.
+
+## Correção 1.2.6 / Studio 1.0.8 (histórico) — slot screensaver/tema ativo (5534) e migração segura
 
 **Causa real do “Doom sai e o relógio volta”:** o slot `5534` (Relógio analógico)
 é o **screensaver visível/ativo** (`m._c.has_screensaver=1`, sem `m.hidden=1`).
@@ -244,7 +275,7 @@ overlay.
 ## Estrutura
 
 - `apps/miragem-roku/`
-  - `manifest` (Miragem 1.2.6, ícones FHD/HD/SD, splash `#E7D2D8`)
+  - `manifest` (Miragem 1.2.7, ícones FHD/HD/SD, splash `#E7D2D8`)
   - `config.json` (manager `http://127.0.0.1:8090`, store GitHub, `lang=auto`,
     `launchId=dev`)
   - `source/main.brs` (entrypoint `roSGScreen` → `MiragemScene`; shims SGDEX)

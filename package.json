@@ -1,6 +1,6 @@
 {
   "name": "miragem",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "description": "Instalador e gerenciador homebrew para TVs Roku: Ginga + ParseJSON UAF (descoberta dinâmica), app portatil PC/Android e autoport de kernel",
   "license": "MIT",

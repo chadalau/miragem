@@ -52,8 +52,8 @@ bloqueado.
 
 ## 1.2 Ativação automática no startup do Miragem
 
-> **Dois métodos, mesmo estado final (v1.0.8):** o app Roku unificado
-> `apps/miragem-roku` (`Miragem 1.2.6`, ParseJSON UAF, sem Ginga) roda o mesmo
+> **Dois métodos, mesmo estado final (v1.0.9):** o app Roku unificado
+> `apps/miragem-roku` (`Miragem 1.2.7`, ParseJSON UAF, sem Ginga) roda o mesmo
 > `srpatch step grsec_lock --no-prim --allow-lock` + `sroot_tool` dentro de
 > `/tmp/appx/after_root.sh` após o `rootagent_clean` destacado, e sobe
 > `miragemd`+SSH; o método Ginga continua usando `tools/miragem_bootstrap.sh`/

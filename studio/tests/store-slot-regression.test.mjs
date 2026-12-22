@@ -40,11 +40,11 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.6: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
+test('app Roku 1.2.7: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=6'));
+  assert.ok(manifest.includes('build_version=7'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.6"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.7"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));

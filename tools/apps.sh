@@ -898,11 +898,11 @@ NDKWATCH
         rm -f "$_js_t" 2>/dev/null
     }
 
-    write_patched_attr_json() { # $1=dest $2=backup_json $3=dump $4=title $5=desc $6=maj $7=min $8=bld $9=ui $10=rt $11=src $12=pkg
+    write_patched_attr_json() { # $1=dest $2=backup_json $3=dump $4=title $5=desc $6=maj $7=min $8=bld $9=ui $10=rt $11=src $12=pkg $13=ndk_path
         _wp_dst="$1"; _wp_bk="$2"; _wp_dump="$3"; _wp_title="$4"; _wp_desc="$5"
         _wp_maj="$6"; _wp_min="$7"; _wp_bld="$8"; _wp_ui="$9"
         shift 9
-        _wp_rt="$1"; _wp_src="$2"; _wp_pkg="$3"
+        _wp_rt="$1"; _wp_src="$2"; _wp_pkg="$3"; _wp_ndk="${4:-}"
         [ -f "$_wp_bk" ] || return 1
         cp -f "$_wp_bk" "$_wp_dst" 2>/dev/null || return 1
         _wp_has() { grep -q "key='$1'" "$_wp_dump" 2>/dev/null; }
@@ -926,6 +926,10 @@ NDKWATCH
         if _wp_has theme_thumb_fhd; then _wp_set theme_thumb_fhd ""; fi
         if _wp_has theme_thumb_hd; then _wp_set theme_thumb_hd ""; fi
         if _wp_has ui_resolutions; then _wp_set ui_resolutions "$_wp_ui"; fi
+        # App BrightScript/SceneGraph em slot de tema/oculto: o attr original
+        # do tema tem SDKLauncherSupported=0 e o Roku recusa o launch (503/
+        # EXIT_APP_ERROR). So NDK (`ndk_app_path`) mantem o attr original.
+        if [ -z "$_wp_ndk" ] && _wp_has SDKLauncherSupported; then _wp_set SDKLauncherSupported "1"; fi
         if _wp_has description; then _wp_set description "$(clip_attr_sso "$_wp_desc")"; fi
         if _wp_has usingBytecodeURL; then _wp_set usingBytecodeURL "0"; fi
         if _wp_has bytecodeURL; then _wp_set bytecodeURL ""; fi
@@ -980,6 +984,14 @@ NDKWATCH
             _set usingBytecodeURL "0"
             _set bytecodeURL ""
             _set bytecodeVersion "0"
+            # SDK app em slot de tema: liberar o SdkLauncher (attrset pode nao
+            # achar a chave na arvore; rawstr usa o endereco do dump).
+            if [ -z "$_ndk" ] && grep -q "key='SDKLauncherSupported'" "$_dump" 2>/dev/null; then
+                _sdk_vstr="$(sed -n "s/.*key='SDKLauncherSupported'.*vstr=\([0-9a-fA-F]*\).*/\1/p" "$_dump" | head -1)"
+                if [ -n "$_sdk_vstr" ]; then
+                    printf 'p rawstr 0x%s 1 || warn "SDKLauncherSupported"\n' "$_sdk_vstr"
+                fi
+            fi
             if [ "$_rt" != "$_src" ]; then
                 printf 'p attrsetid "$A" %s || { echo "APPS_FAIL attrsetid"; exit 1; }\n' "$(shq "$_rt")"
                 printf 'p repokey %s %s %s || { echo "APPS_FAIL repokey"; exit 1; }\n' "$REPO_OBJ" "$(shq "$_src")" "$(shq "$_rt")"
@@ -1575,7 +1587,7 @@ GOTEOF
         # (o PluginManager/ECP/servicos podem recarregar desse arquivo)
         _ajson="$PLUG_VIEW/_attr.json.$$"
         if write_patched_attr_json "$_ajson" "$_bk/original.attr.json" "$_bk/attr.dump" \
-            "$_title" "$_desc" "$_maj" "$_min" "$_bld" "$_ui" "$_rt" "$_src" "$_rt_remote"; then
+            "$_title" "$_desc" "$_maj" "$_min" "$_bld" "$_ui" "$_rt" "$_src" "$_rt_remote" "$_ndk_path"; then
             _afl="$_afile"
             [ -n "$_afl" ] || _afl="$(attr_file_of "$_rt" 2>/dev/null || true)"
             if [ -n "$_afl" ] && [ -f "$_afl" ]; then
@@ -1729,6 +1741,14 @@ GOTEOF
                     fi
                 else
                     log "remove: buffer original de $_k difere; strref nao aplicado"
+                fi
+            fi
+            if [ "$_ok" != "1" ]; then
+                # attrset pode nao achar a chave na arvore (ex.: SDKLauncherSupported);
+                # para valores SSO (<=15 bytes) grava direto no objeto string vivo.
+                _lvstr="$(printf '%s\n' "$_lline" | sed -n 's/^.* vstr=\([0-9a-fA-F]*\) vptr=.*/\1/p')"
+                if [ -n "$_lvstr" ] && "$PATCHTOOL" "$_pid" rawstr "0x$_lvstr" "$_ov" >/dev/null 2>&1; then
+                    _ok=1
                 fi
             fi
             if [ "$_ok" != "1" ]; then

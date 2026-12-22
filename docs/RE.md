@@ -7,7 +7,7 @@ onde a conclusão é parcial, está marcado.
 
 > Há **dois entrypoints** no Roku OS 15.0.4: o app **Ginga/DTV Play** (Brasil,
 > ISDB-Tb) com o estágio do Chromium 104, e o app Roku **ParseJSON UAF**
-> (`miragem-roku.zip`, `Miragem 1.2.6`) em dev mode/sideload, que descobre
+> (`miragem-roku.zip`, `Miragem 1.2.7`) em dev mode/sideload, que descobre
 > `libBrightScript`/GOT/libc em runtime e não depende de Ginga. Explicação
 > detalhada do achado: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md). O que este
 > documento descreve de kernel (seções de GhostLock/offsets) é específico do
@@ -43,7 +43,7 @@ root + superroot + `miragemd` 8090 + SSH 22 + shell 2222):
 4. **Root + escape** — `task->cred = init_cred`, `task->fs = init_fs`, fork,
    `execve` do agente root, PTY em 2222.
 
-**Fluxo ParseJSON UAF (sem Ginga, app Roku `Miragem 1.2.6` em dev mode):**
+**Fluxo ParseJSON UAF (sem Ginga, app Roku `Miragem 1.2.7` em dev mode):**
 
 1. **Sideload pelo portal dev** (`:80`, Digest) — `miragem-roku.zip` no slot
    `dev`, pelo **Miragem Studio** (PC/Android) ou instalação manual. A senha do
@@ -67,7 +67,7 @@ Detalhes de endereços, comandos e limitações: `docs/INSTALL.md`,
 O modo desenvolvedor "de verdade" (instalador 8080, sideload, dev channel) é
 um gate **nativo** com estado no NVRAM/LinkDB, não um simples arquivo de
 configuração. As flags ficam em `/nvram/system.conf.db` e são lidas/gravadas
-com `linkdbedit`. No fluxo **ParseJSON UAF** (v1.0.8), o app Roku `Miragem 1.2.6`
+com `linkdbedit`. No fluxo **ParseJSON UAF** (v1.0.9), o app Roku `Miragem 1.2.7`
 é instalado no slot `dev` justamente por esse caminho de dev mode/sideload; o
 **portal dev na porta 80** (Digest, realm `rokudev`) exige a senha definida
 pelo usuário — o Studio não tem senha padrão (campo inicia vazio e é
@@ -231,9 +231,9 @@ Reboot controlado só foi obtido com oops deliberado (`panic_on_oops=1`,
 - `exploit/pack.py` — ELF → RLD (`RLD1`).
 - `tools/miragemd.c` — status, tvsh on/off, `Developer/*`, plugins.
 - `foothold/` — página Ginga, addons mitmproxy, base V8.
-- `apps/miragem-roku/` — app Roku unificado (`Miragem 1.2.6`, ParseJSON UAF +
+- `apps/miragem-roku/` — app Roku unificado (`Miragem 1.2.7`, ParseJSON UAF +
   manager + Loja GitHub + idioma auto), `miragem-roku.zip`.
-- `studio/` — Miragem Studio 1.0.8 (PC Electron + Android Capacitor, i18n
+- `studio/` — Miragem Studio 1.0.9 (PC Electron + Android Capacitor, i18n
   PT-BR/EN/ES, instalação via portal Digest sem senha padrão, autoport/coleta
   MTD read-only, GitHub dry-run/redação).
 - `tools/fallback_kernel.py`, `tools/test_fallback_kernel.py` — autoport/coleta

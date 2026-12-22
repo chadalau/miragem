@@ -4,6 +4,77 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.0.9 — 2026-12-22
+
+### Novo app Miragem Privacy 1.0.1 (“Dumb TV”) + app Roku 1.2.7 / Studio 1.0.9
+- **Miragem Privacy 1.0.1** (`apps/miragem-privacy/`, BrightScript/SceneGraph
+  puro, sem NDK/binário nativo; `id=privacy`): app separado para bloquear
+  ACR/content recognition, telemetria/logs, anúncios, voz/áudio e atualização
+  automática do Roku OS, mantendo apps/Loja/ECP/manager/SSH e casting local.
+  - `tools/privacy.sh` (embutido como `data/privacy.sh`; agente root via
+    `POST /api/tweaks/run` do `miragemd`, sem recompilar o manager):
+    hosts/DNS em duas camadas (tmpfs sobre `/etc/hosts` e
+    `/var/run/dnsmasq/etc/hosts` + `SIGHUP`) para 16 domínios; firewall
+    iptables/ip6tables (cadeias `MIRAGEM_PRIVACY`/`MIRAGEM_PRIVACY6` em OUTPUT,
+    SNI/Host/QUIC em texto claro, allowlist LAN/loopback/link-local/multicast);
+    11 chaves oficiais do LinkDB (`ACR/*=false`, `AdIdTrackingDisabled=true`,
+    `IsOptOutVoice=true`, `HbbTVDoNotTrack=true`, Bluetooth auto-update off) com
+    backup/restore fiéis; preferência/backup persistente em
+    `/nvram/miragem/privacy/`. Tudo em sessão/RAM (sem flash/MTD/firmware).
+  - App com UI PT/EN/ES, estado/métricas (firewall, hosts/DNS, LinkDB, root),
+    **Ativar/Reaplicar**, **Desativar e restaurar**, auto-aplicação ao abrir se
+    `enabled=1`/auto, slot oculto seguro (validado em `709724`), entry na
+    `store/index.json` e pacote `store/packages/miragem-privacy.zip`.
+  - `miragem-privacy.zip` **337.930 B**, md5 `29fa309b906dea231dded4dfdbd1e142`, SHA256 `13028267384c3906643e6878aad5fe0ce422914dd52d31d51896185c86ba24f3`
+    (16 arquivos; a validação ao vivo usou o build funcional `e2f2345...`, mesmo
+    `privacy.sh`/regras; o pacote 1.0.1 difere no texto de versão/rodapé da UI).
+- **Correção em `tools/apps.sh`** (md5 `1d0cab31ebb649fa26a25fd9ed4b44ee`):
+  app BrightScript/SceneGraph em slot oculto de tema/screensaver recebe
+  `SDKLauncherSupported=1` no attr vivo (`rawstr`) e no attr JSON (só não-NDK);
+  `remove` ganhou fallback `rawstr` para restaurar chaves SSO (`avisos=0`).
+  Isso corrige launch `503`/`EXIT_APP_ERROR` de apps SDK instalados nesses
+  slots (usado pelo Miragem Privacy e por apps futuros).
+- **App Roku 1.2.7** (`build_version=7`) com o `apps.sh` corrigido; **Studio
+  1.0.9** (Android `versionCode 10`/`1.0.9`); testes `privacy-app.test.mjs`
+  (estrutura/hashes/catálogo/agente) e suíte **69/69** no Windows/Node 24.
+- **Validado na TV H536X (15.0.4.5537):**
+  - Privacy instalado em `709724`, `live:true`; UI SceneGraph 1280×720; proteção
+    ativa: 72 regras (38 IPv4 + 34 IPv6), 2 mounts hosts tmpfs, LinkDB 11/11;
+    DNS/hosts bloqueia os 16 domínios (`127.0.0.2`/`::1`) e permite
+    `api.roku.com`/`channels.roku.com`/`example.com`; payloads
+    `liberty.logs.roku.com`/`sw-update.cs.roku.com` em TCP 80/443/QUIC sofrem
+    reset/REJECT (contadores sobem) sem afetar `Host: example.com`; `rclogd`
+    fica vivo; apply/restore idempotentes; toggle automático/desligado ok;
+    `apps.sh remove` restaurou attr/attr JSON/slot com `avisos=0`.
+  - Apps/ECP/SSH/casting: `+SBT` abriu via ECP (HTTP 200), ECP 8060, manager
+    8090, SSH 22, shell 2222 e listeners locais de casting (AirPlay 7000/7250,
+    DIAL/8080/8088/8089, SSDP 1900/udp, mDNS 5353/udp) ativos. Doom permaneceu
+    em `696778`; Miragem em `dev` e apps originais preservados. Sem teste físico
+    de AirPlay/HomeKit com iPhone real.
+  - **Incidente honesto:** durante a validação a TV reiniciou inesperadamente
+    duas vezes (uma durante um `restore`/unmount de hosts e outra numa tentativa
+    de re-root), perdendo root/overlays de sessão; o fluxo foi recuperado pelo
+    app Miragem/ParseJSON UAF e o estado final revalidado estável (uptime
+    >12 min no fechamento). A causa não foi determinada; nada no script chama
+    reboot/flash. Recomenda-se janela de manutenção para `restore`/reaplicação.
+  - **Estado final TV:** `tvinput.hdmi1` (Xbox); root+superroot ativos; manager
+    8090/SSH 22/2222 ativos; Miragem Privacy 1.0.1 ativo em `709724`; Doom
+    `live:true` em `696778`; app Miragem **1.2.7** instalado via portal; proteção
+    ativa (preferência `1`, backup LinkDB em `/nvram/miragem/privacy/`).
+- **Testes/build:** `npm test` **69/69** (Windows/Node 24); build Windows 1.0.9
+  instalador NSIS `126.038.504 B` SHA256 `bf0bc1dfe937b614a9907693b0b2d20d11e0521c80b8e24c9a9846c9b1205799`, portátil `163.643.871 B`
+  SHA256 `3c11b539cf4065cace49f773df9f53c52cfc576b14d152319c9982e8f13c5e52`; `miragem-roku.zip` `3.179.144 B` md5 `975a95355df0e9de7b20bc606e61b916` SHA256
+  `8c3754c20372fdd67140e80cfdef4c52de07dc89e353728d7aad1ab7aaee54fd`; `win-unpacked` 384.718.312 B, `app.asar` 9.595.757 B SHA256
+  `d82dc994b6b63862bbc2705cc9e8b57a4b401395e6044e7d15be8c41396bb0ce`; artefatos em `release-v1.0.9/`. Relatório
+  `brightscript-re/PRIVACY-APP.md`.
+- **Limitações:** firewall/hosts/LinkDB/root são de sessão (pós-reboot: reativar
+  root pelo Miragem e abrir o Privacy); DNS/SNI em texto claro não cobre
+  DoH/ECH/IP fixo nem domínios novos fora da lista; ACR/DAI desligado via
+  LinkDB sem validação visual em Settings nem captura de tráfego ACR; o app usa
+  o endpoint root local já existente `/api/tweaks/run` (manager 8090 sem auth —
+  use rede confiável); runtime-config de kernel novo segue experimental e Semp
+  S42R só offline; sem flash/MTD/update de firmware.
+
 ## v1.0.8 — 2026-12-22
 
 ### Slot screensaver/tema ativo (5534): causa real do “Doom sai e o relógio volta”

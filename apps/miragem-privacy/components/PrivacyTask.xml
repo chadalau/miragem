@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="PrivacyTask" extends="Task">
+    <interface>
+        <field id="reqId" type="string" />
+        <field id="url" type="string" />
+        <field id="body" type="string" />
+        <field id="timeoutSec" type="integer" value="35" />
+        <field id="done" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="PrivacyTask.brs" />
+</component>
