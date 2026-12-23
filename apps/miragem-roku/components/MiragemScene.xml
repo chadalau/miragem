@@ -72,5 +72,6 @@
             </Group>
         </Group>
         <MiragemTask id="task" functionName="doRequest" />
+        <MiragemTask id="rpTask" functionName="doRequest" />
     </children>
 </component>

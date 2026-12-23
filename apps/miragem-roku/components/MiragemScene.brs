@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.9"
+    m.appVersion = "1.2.10"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
@@ -18,6 +18,13 @@ sub init()
     m.autoRootStarted = false
     m.reapplyTried = false
     m.reapplyPending = false
+    m.rpSeq = 0
+    m.rpTaskBusy = false
+    m.rpTaskReqId = ""
+    m.rpTaskTag = ""
+    m.rpTaskAction = ""
+    m.rpTaskStartedAt = 0
+    m.rpTaskTimeout = 60
 
     m.nav = ["home", "system", "control", "store", "settings"]
     m.navIndex = 0
@@ -130,6 +137,8 @@ sub init()
 
     m.task = m.top.findNode("task")
     m.task.observeField("payload", "onTaskPayload")
+    m.rpTask = m.top.findNode("rpTask")
+    m.rpTask.observeField("payload", "onRpTaskPayload")
 
     m.clockTimer = CreateObject("roSGNode", "Timer")
     m.clockTimer.duration = 20
@@ -371,6 +380,10 @@ sub setupStrings()
             set_lang: "Idioma / Language", set_launchid: "ID do app para abrir",
             set_test: "Testar conexões", set_reset: "Restaurar endereços padrão",
             set_info: "Configuração",
+            set_reapply: "Reaplicar apps do registro",
+            set_reapply_do: "Reaplicar",
+            reapply_running: "Reaplicando apps do registro…",
+            reapply_fail: "Falha ao reaplicar apps",
             lang_auto: "Automático",
             lang_detected: "detectado",
             lang_pt: "Português (PT)",
@@ -527,6 +540,10 @@ sub setupStrings()
             set_lang: "Idioma / Language", set_launchid: "App ID to launch",
             set_test: "Test connections", set_reset: "Restore default addresses",
             set_info: "Configuration",
+            set_reapply: "Reapply registry apps",
+            set_reapply_do: "Reapply",
+            reapply_running: "Reapplying registry apps…",
+            reapply_fail: "Failed to reapply apps",
             lang_auto: "Auto",
             lang_detected: "detected",
             lang_pt: "Português (PT)",
@@ -962,6 +979,15 @@ sub onPollTick()
     else
         handleTaskResult()
     end if
+    if m.rpTaskBusy then
+        rpSec = CreateObject("roDateTime").AsSeconds()
+        if rpSec - m.rpTaskStartedAt > m.rpTaskTimeout + 2 then
+            m.rpTask.control = "STOP"
+            m.rpTaskBusy = false
+            rres = { reqId: m.rpTaskReqId, ok: false, status: 0, body: "", error: "timeout (app)", url: m.manager + "/api/tweaks/run" }
+            handleRootPersistResult(m.rpTaskTag, m.rpTaskAction, rres)
+        end if
+    end if
     if m.pumpTicks > 0 then
         m.pumpTicks = m.pumpTicks - 1
         if m.pumpTicks = 0 then pumpQueue()
@@ -1044,14 +1070,6 @@ sub processResponse(req as Object, res as Object)
             if res.status <= 0 then m.statusOnline = false
         end if
         print "MIRAGEM: manager status ok="; res.ok; " online="; m.statusOnline; " root="; jsonFlag(m.statusData, "root")
-        if m.statusOnline and m.statusData <> invalid and jsonFlag(m.statusData, "root") then
-            if not m.reapplyTried then
-                m.reapplyTried = true
-                m.reapplyPending = true
-                print "MIRAGEM: apps reapply start (manager root online)"
-                queueReq(m.manager + "/api/apps/reapply", "POST", "", "reapply", { timeout: 180 })
-            end if
-        end if
 
     else if tag = "sysinfo" then
         m.sysLoaded = true
@@ -1299,55 +1317,9 @@ sub processResponse(req as Object, res as Object)
         finishStoreAction("remove", res, req.extra)
 
     else if tag = "rootstatus" or tag = "rootaction" then
-        outer = invalid
-        inner = invalid
-        out = ""
-        if res.ok then
-            outer = parseJson(res.body)
-            if outer <> invalid then out = getStr(outer, "output")
-            if out <> "" then inner = parseJson(out)
-            if inner = invalid then inner = outer
-        end if
-        if tag = "rootstatus" then
-            m.rpLoading = false
-            if inner <> invalid then
-                m.rpStatus = inner
-                m.rpError = ""
-                m.rpLoaded = true
-                print "MIRAGEM: rootpersist status="; getStr(inner, "persist_state"); " cap="; getStr(inner, "state"); " can="; jsonFlag(inner, "can_enable")
-            else
-                m.rpError = res.error
-                if m.rpError = "" and outer <> invalid then m.rpError = firstStr(outer, ["error", "msg"])
-                if m.rpError = "" then m.rpError = clip(res.body, 160)
-                print "MIRAGEM: rootpersist status fail err="; m.rpError
-            end if
-        else
-            m.rpBusy = false
-            ok = false
-            emsg = ""
-            if res.ok and inner <> invalid then
-                ok = jsonFlag(inner, "ok")
-                emsg = firstStr(inner, ["error", "msg"])
-                if ok then
-                    m.rpStatus = inner
-                    m.rpError = ""
-                    m.rpLoaded = true
-                end if
-            else
-                emsg = res.error
-                if emsg = "" and outer <> invalid then emsg = firstStr(outer, ["error", "msg"])
-                if emsg = "" then emsg = clip(res.body, 300)
-            end if
-            act = ""
-            if req.extra <> invalid then act = getStr(req.extra, "action")
-            if ok then
-                if act = "enable" then showToast(T("rp_toast_enabled")) else showToast(T("rp_toast_disabled"))
-                queueRootPersist("status", false)
-            else
-                if emsg = "" then emsg = T("rp_fail_title")
-                showModal(T("rp_fail_title"), clip(emsg, 2200), T("modal_hint"))
-            end if
-        end if
+        act = ""
+        if req.extra <> invalid then act = getStr(req.extra, "action")
+        handleRootPersistResult(tag, act, res)
 
     else if tag = "reapply" then
         m.reapplyPending = false
@@ -1362,7 +1334,13 @@ sub processResponse(req as Object, res as Object)
             m.appsLoading = false
             m.slotsLoaded = false
             m.slotsLoading = false
+            showToast(T("toast_refresh"))
             if m.view = "store" and not m.storeBusy then loadApps(false)
+        else
+            emsg = res.error
+            if emsg = "" and res.body <> "" then emsg = clip(res.body, 300)
+            if emsg = "" then emsg = T("reapply_fail")
+            showModal(T("reapply_fail"), emsg, T("modal_hint"))
         end if
 
     else if tag = "remote" then
@@ -2723,8 +2701,68 @@ function rpWrapperB64(action as String, allowExp as Boolean) as String
     return b64Encode(s)
 end function
 
+sub handleRootPersistResult(tag as String, action as String, res as Object)
+    outer = invalid
+    inner = invalid
+    out = ""
+    if res.ok then
+        outer = parseJson(res.body)
+        if outer <> invalid then out = getStr(outer, "output")
+        if out <> "" then inner = parseJson(out)
+        if inner = invalid then inner = outer
+    end if
+    if tag = "rootstatus" then
+        m.rpLoading = false
+        if inner <> invalid and jsonFlag(inner, "ok") then
+            m.rpStatus = inner
+            m.rpError = ""
+            m.rpLoaded = true
+            print "MIRAGEM: rootpersist status="; getStr(inner, "persist_state"); " cap="; getStr(inner, "state"); " can="; jsonFlag(inner, "can_enable")
+        else
+            m.rpError = res.error
+            if m.rpError = "" and outer <> invalid then m.rpError = firstStr(outer, ["error", "msg"])
+            if m.rpError = "" then m.rpError = clip(res.body, 160)
+            print "MIRAGEM: rootpersist status fail err="; m.rpError
+        end if
+    else
+        m.rpBusy = false
+        ok = false
+        emsg = ""
+        if res.ok and inner <> invalid then
+            ok = jsonFlag(inner, "ok")
+            emsg = firstStr(inner, ["error", "msg"])
+            if ok then
+                m.rpStatus = inner
+                m.rpError = ""
+                m.rpLoaded = true
+            end if
+        else
+            emsg = res.error
+            if emsg = "" and outer <> invalid then emsg = firstStr(outer, ["error", "msg"])
+            if emsg = "" then emsg = clip(res.body, 300)
+        end if
+        if ok then
+            if action = "enable" then showToast(T("rp_toast_enabled")) else showToast(T("rp_toast_disabled"))
+            queueRootPersist("status", false)
+        else
+            if emsg = "" then emsg = T("rp_fail_title")
+            showModal(T("rp_fail_title"), clip(emsg, 2200), T("modal_hint"))
+        end if
+    end if
+    refreshView()
+end sub
+
+sub onRpTaskPayload()
+    if not m.rpTaskBusy then return
+    res = m.rpTask.payload
+    if res = invalid then return
+    if res.reqId <> m.rpTaskReqId then return
+    m.rpTaskBusy = false
+    handleRootPersistResult(m.rpTaskTag, m.rpTaskAction, res)
+end sub
+
 sub queueRootPersist(action as String, allowExp as Boolean)
-    if m.rpBusy or m.rpLoading then return
+    if m.rpBusy or m.rpLoading or m.rpTaskBusy then return
     id = "rootpersist"
     kind = "restore"
     tag = "rootaction"
@@ -2739,12 +2777,27 @@ sub queueRootPersist(action as String, allowExp as Boolean)
     bridgeMarkerPrep()
     b64 = rpWrapperB64(action, allowExp)
     body = "id=" + urlEncode(id) + "&kind=" + urlEncode(kind) + "&script=" + urlEncode(b64)
+    m.rpSeq = m.rpSeq + 1
+    m.rpTaskReqId = "rp" + Str(m.rpSeq).Trim()
+    m.rpTaskTag = tag
+    m.rpTaskAction = action
+    m.rpTaskBusy = true
+    m.rpTaskStartedAt = CreateObject("roDateTime").AsSeconds()
+    m.rpTaskTimeout = 60
+    m.rpTask.reqId = m.rpTaskReqId
+    m.rpTask.url = m.manager + "/api/tweaks/run"
+    m.rpTask.method = "POST"
+    m.rpTask.body = body
+    m.rpTask.op = "http"
+    m.rpTask.filePath = ""
+    m.rpTask.contentType = ""
+    m.rpTask.timeoutSec = 60
     print "MIRAGEM: rootpersist action="; action; " id="; id; " kind="; kind
-    queueReq(m.manager + "/api/tweaks/run", "POST", body, tag, { timeout: 60, action: action })
+    m.rpTask.control = "RUN"
 end sub
 
 sub loadRootPersist(force as Boolean)
-    if m.rpLoading or m.rpBusy then return
+    if m.rpLoading or m.rpBusy or m.rpTaskBusy then return
     if m.rpLoaded and not force then return
     if not m.statusOnline then
         m.rpError = T("rp_offline")
@@ -2805,8 +2858,13 @@ sub rootPersistRowAction()
         return
     end if
     if not m.rpLoaded or m.rpStatus = invalid then
-        loadRootPersist(true)
-        showToast(T("loading"))
+        if not m.rpLoading and not m.rpBusy then
+            loadRootPersist(true)
+            showToast(T("rp_loading"))
+            refreshView()
+        else
+            showToast(T("rp_busy"))
+        end if
         return
     end if
     ps = getStr(m.rpStatus, "persist_state")
@@ -2830,12 +2888,14 @@ sub rootPersistRowAction()
 end sub
 
 sub renderSettings()
+    if not m.rpLoaded and not m.rpLoading and not m.rpBusy and not m.rpTaskBusy and m.statusOnline then loadRootPersist(false)
     setViewHeader(T("eyebrow"), T("settings_title"), T("settings_sub"))
     m.top.findNode("tiles").visible = false
     m.top.findNode("rows").translation = [416, 312]
     m.rows = []
     m.rows.Push(mkRow(T("set_rp"), rpSummaryText(), rpActionLabel(), "settings_rootpersist", invalid, rpStatusColor()))
     m.rows.Push(mkRow(T("rp_refresh"), "POST /api/tweaks/run · data/root_persist_tv.sh status", T("refresh"), "rp_refresh", invalid, "0x4B3A55FF"))
+    m.rows.Push(mkRow(T("set_reapply"), "POST /api/apps/reapply · Doom/Privacy", T("set_reapply_do"), "settings_reapply", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_manager"), m.manager, T("edit"), "settings_edit_manager", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_store"), m.storeUrl, T("edit"), "settings_edit_store", invalid, "0x4B3A55FF"))
     langSub = ""
@@ -2855,7 +2915,6 @@ sub renderSettings()
     m.rows.Push(mkRow(T("set_info"), "Miragem " + m.appVersion + " · SceneGraph · roRegistrySection(Miragem) + pkg:/config.json · store " + hostOf(m.storeUrl), "", "", invalid, "0x4B3A55FF"))
     renderRows(m.maxRows)
     m.top.findNode("footer").text = "Ajustes salvos em roRegistrySection(Miragem) · manager " + m.manager + " · loja " + m.storeUrl
-    if not m.rpLoaded and not m.rpLoading and not m.rpBusy and m.statusOnline then loadRootPersist(false)
 end sub
 
 ' ---------------------------------------------------------------- actions
@@ -2989,8 +3048,21 @@ sub activateRow(index as Integer)
         rootPersistRowAction()
     else if tag = "rp_refresh" then
         if not m.rpBusy and not m.rpLoading then
+            m.rpError = ""
             loadRootPersist(true)
             showToast(T("rp_loading"))
+            refreshView()
+        else
+            showToast(T("rp_busy"))
+        end if
+    else if tag = "settings_reapply" then
+        if not m.reapplyPending then
+            m.reapplyPending = true
+            print "MIRAGEM: apps reapply manual start"
+            queueReq(m.manager + "/api/apps/reapply", "POST", "", "reapply", { timeout: 180 })
+            showToast(T("reapply_running"))
+        else
+            showToast(T("rp_busy"))
         end if
     else if tag = "settings_edit_manager" then
         openKeyboard(T("set_manager"), m.manager, "manager")

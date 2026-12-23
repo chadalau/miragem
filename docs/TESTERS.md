@@ -10,8 +10,8 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 > própria TV**, com aviso e dev mode. O Studio **não faz flash, MTD write,
 > U-Boot, update nem reboot**; no fluxo padrão root/superroot são por sessão
 > (não rode se não aceitar o risco de reiniciar/perder a sessão). A persistência
-> opcional V2 (`tools/root_persist.sh`, H536X 15.0.4.5537, Miragem v1.1.0/Studio
-> 1.1.0, app Roku 1.2.9) é separada e também não altera firmware; veja
+> opcional V2 (`tools/root_persist.sh`, H536X 15.0.4.5537, Miragem v1.1.1/Studio
+> 1.1.1, app Roku 1.2.10) é separada e também não altera firmware; veja
 > [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ## Fluxo no PC/Android
@@ -112,7 +112,7 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
   da build; se a descoberta falhar, o app mostra fallback/bloqueio sem escrever.
 - Não há flash/MTD write/update/reboot pelo Studio; no fluxo padrão
   root/superroot somem no reboot. O root persistente V2 opcional (`tools/root_persist.sh`,
-  H536X 15.0.4.5537, Miragem v1.1.0/Studio 1.1.0; app Roku 1.2.9) restaura root/superroot/manager/SSH no boot — veja
+  H536X 15.0.4.5537, Miragem v1.1.1/Studio 1.1.1; app Roku 1.2.10) restaura root/superroot/manager/SSH no boot — veja
   [`PERSISTENCE.md`](PERSISTENCE.md).
 - Testes unitários no Windows: `npm test` (inclui paridade H536X/Semp e
   geração de zip/runtime-config/test-result; sem fixtures reais os 2 testes de

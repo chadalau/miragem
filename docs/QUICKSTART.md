@@ -1,4 +1,4 @@
-# Guia rápido — do zero ao root (v1.1.0)
+# Guia rápido — do zero ao root (v1.1.1)
 
 Este é o caminho curto. O Miragem tem **dois fluxos** que convergem para o
 mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
@@ -6,7 +6,7 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
 
 | Caminho | Para quem | Requer | Como o root sobe |
 |---|---|---|---|
-| **A. Miragem Studio + app Roku `miragem-roku.zip`** (ParseJSON UAF, sem Ginga) | TVs com **dev mode/sideload** (mesmo fora do Brasil ou sem Ginga) | TV no **Roku OS 15.0.4**, dev mode ativo, portal dev na **80** (Digest) com **senha definida por você**, **Control by mobile apps = Enabled** (ECP; separado do dev mode/portal), PC/Android na mesma LAN | O app `Miragem 1.2.9` no slot `dev` executa o ParseJSON UAF com descoberta dinâmica em runtime e aplica root/superroot |
+| **A. Miragem Studio + app Roku `miragem-roku.zip`** (ParseJSON UAF, sem Ginga) | TVs com **dev mode/sideload** (mesmo fora do Brasil ou sem Ginga) | TV no **Roku OS 15.0.4**, dev mode ativo, portal dev na **80** (Digest) com **senha definida por você**, **Control by mobile apps = Enabled** (ECP; separado do dev mode/portal), PC/Android na mesma LAN | O app `Miragem 1.2.10` no slot `dev` executa o ParseJSON UAF com descoberta dinâmica em runtime e aplica root/superroot |
 | **B. Ginga/DTV Play** (preservado) | TVs com **Ginga / ISDB-Tb** (Brasil), inclusive **sem** dev mode | TV no **Roku OS 15.0.4** com Ginga, PC Linux com Python 3 na mesma LAN (pendrive FAT32 opcional) | App Ginga/DTV Play (USB ou `/installer`) + servidores no PC (`gx_bind.rld` conecta de volta no PC) |
 
 > **Requisitos comuns:** Roku OS **15.0.4** (verificado no H536X / Philco
@@ -48,7 +48,7 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
    → Control by mobile apps → Network access → Enabled** (evita HTTP 403 em
    `/query/apps` e falhas de keypress/launch ECP; é separado do dev mode/portal
    Digest).
-2. No PC/Android: abra o **Miragem Studio 1.1.0** (downloads da release `v1.1.0`
+2. No PC/Android: abra o **Miragem Studio 1.1.1** (downloads da release `v1.1.1`
    abaixo). Na **primeira vez** ele abre o **assistente guiado** (dev mode/portal
    + controle por apps móveis → IP/senha → instalar/atualizar app → checar
    suporte → root/Manager); nas vezes seguintes pede só IP + senha e abre o
@@ -56,7 +56,7 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
 3. O assistente conecta pelo IP ou scan LAN, digita a senha do portal (campo
    vazio/obrigatório; o Studio não tem senha padrão), envia o ZIP ao portal
    (`POST /plugin_install` com Digest), confere `/query/apps` e instala/atualiza
-   o `miragem-roku.zip` embutido (1.2.9) no slot `dev`; também detecta novas
+   o `miragem-roku.zip` embutido (1.2.10) no slot `dev`; também detecta novas
    versões do app/Studio. Se `/query/apps` responder HTTP 403, o Studio mostra
    um card/aviso acionável e não bloqueia o fluxo: o portal Digest pode
    continuar funcionando, mas confirmação/lista de apps e launch/keypress ECP
@@ -85,16 +85,16 @@ mesmo estado na TV (**root + superroot**, gerenciador `miragemd` na **8090**,
 
 ---
 
-## 1. Release v1.1.0 — onde baixar cada coisa
+## 1. Release v1.1.1 — onde baixar cada coisa
 
-Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.1.0>
+Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.1.1>
 (fallback: <https://github.com/teogabrielofc/miragem/releases/latest>)
 
-| Arquivo | Link direto (v1.1.0) | O que é |
+| Arquivo | Link direto (v1.1.1) | O que é |
 |---|---|---|
-| **App Roku** | [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/miragem-roku.zip) | app Roku `Miragem 1.2.9` (instalador ParseJSON UAF/Ginga + manager + Loja; Ajustes com root persistente V2); **não** é o Studio nem o pacote USB do Ginga. 3.472.060 B, md5 `15f341cf12b21b3f0f49f192ff7dada8` (o Studio já traz cópia embutida) |
-| **Miragem Studio — Windows (instalador)** | [`Miragem-Studio-1.1.0-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/Miragem-Studio-1.1.0-win-x64.exe) | instalador NSIS (PC) — 126.351.415 B |
-| **Miragem Studio — Windows (portátil)** | [`Miragem-Studio-1.1.0-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/Miragem-Studio-1.1.0-win-x64-portable.zip) | ZIP portátil da pasta `win-unpacked` (PC) — 163.967.434 B |
+| **App Roku** | [`miragem-roku.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.1/miragem-roku.zip) | app Roku `Miragem 1.2.10` (instalador ParseJSON UAF/Ginga + manager + Loja; Ajustes com root persistente V2); **não** é o Studio nem o pacote USB do Ginga. 3.472.635 B, md5 `aeb6d1dac24385f7469560eab2583996` (o Studio já traz cópia embutida) |
+| **Miragem Studio — Windows (instalador)** | [`Miragem-Studio-1.1.1-win-x64.exe`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.1/Miragem-Studio-1.1.1-win-x64.exe) | instalador NSIS (PC) — 126.352.102 B |
+| **Miragem Studio — Windows (portátil)** | [`Miragem-Studio-1.1.1-win-x64-portable.zip`](https://github.com/teogabrielofc/miragem/releases/download/v1.1.1/Miragem-Studio-1.1.1-win-x64-portable.zip) | ZIP portátil da pasta `win-unpacked` (PC) — 163.967.927 B |
 | **Android APK / builds desktop (Linux/macOS)** | workflow [`studio-android.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-android.yml) e [`studio-desktop.yml`](https://github.com/teogabrielofc/miragem/actions/workflows/studio-desktop.yml) | APK debug é gerado no GitHub Actions (`assembleDebug`); builds Linux/macOS também saem dos workflows/releases (nomes dos artefatos do Actions podem variar) |
 | **Pacote USB do fluxo Ginga** | `/gerador` do site ou `site/index.html` | gerador local no navegador (não é download da release; monta `miragem-usb.zip` com `MANIFEST` da TV) |
 
@@ -127,7 +127,7 @@ e o fluxo **Ginga** continua no pacote USB/instalador.
 
 ### 2.2 No Studio (PC Electron ou Android Capacitor)
 
-Baixe o Studio da release `v1.1.0` (Windows `.exe` ou portátil; Android pelo
+Baixe o Studio da release `v1.1.1` (Windows `.exe` ou portátil; Android pelo
 workflow `studio-android.yml`) ou rode do código (`cd studio && npm ci &&
 node scripts/prepare-web.mjs && npm start`; testes: `npm test`). Mais detalhes
 em `docs/STUDIO.md` e `studio/README.md`.
@@ -142,7 +142,7 @@ em `docs/STUDIO.md` e `studio/README.md`.
    obrigatório para conectar/instalar e fica salvo só no `localStorage` do seu
    aparelho — não há senha padrão/hardcoded). Sem senha o portal é apenas
    sondado sem Digest e aparece aviso/`needsPassword`.
-3. Em **Instalar Miragem**, escolha o ZIP embutido (`miragem-roku.zip` 1.2.9)
+3. Em **Instalar Miragem**, escolha o ZIP embutido (`miragem-roku.zip` 1.2.10)
    ou selecione um ZIP local/baixe o `miragem-roku.zip` da release. Dá para
    rodar **dry-run** antes: ele testa o Digest (GET autenticado) e monta o
    multipart em memória **sem enviar o ZIP**.
@@ -156,7 +156,7 @@ em `docs/STUDIO.md` e `studio/README.md`.
    Studio avisa que não consegue confirmar/listar apps nem usar `keypress`/
    `launch` ECP até ativar **Control by mobile apps → Network access →
    Enabled**; como fallback, abra o app `Miragem` manualmente na TV.
-5. Na TV, o app `Miragem 1.2.9` executa a **descoberta dinâmica em runtime**
+5. Na TV, o app `Miragem 1.2.10` executa a **descoberta dinâmica em runtime**
    (`discovery_class.json` → `discovery_split.json` → base ELF do
    `libBrightScript` → GOT `strtod` → libc `system` via `DT_GNU_HASH`;
    `brightscript_targets.json` é opcional/fallback), sobe o shell uid 501,
@@ -174,7 +174,7 @@ python3 ../brightscript-re/tvtest/install_dev_app.py apps/miragem-roku/dist/mira
 curl -X POST http://<tv>:8060/launch/dev
 ```
 
-### 2.3 O app Roku na TV (`Miragem 1.2.9`)
+### 2.3 O app Roku na TV (`Miragem 1.2.10`)
 
 - **Abas:** `Início · Sistema · Controle · Loja · Ajustes` (**sem Tweaks**).
 - **Loja de apps:** lê o catálogo do GitHub
@@ -410,7 +410,7 @@ recompilar nada): o `install_manager.sh` restaura o Dropbear de
 `Miragem` no slot `dev` (ou reenvie/relance conforme o caso) e o app refaz a
 descoberta/root; em ambos root/superroot são de sessão.
 
-> **Opcional (Miragem v1.1.0 / app 1.2.9 / Studio 1.1.0):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV (`S20nvram_sharedobject`/`SharedObjectNumPages`); **H536X 15.0.4.5537 é o único alvo validado em reboot real**, alvos derivados usam runtime-config/`target.env` estrito em modo experimental e `needs_port` quando faltam offsets. Restaura root/superroot/manager/SSH sem abrir o app; o **Miragem Privacy é reaplicado automaticamente no boot** (firewall/hosts continuam de sessão). Requer root/superroot iniciais, tem avisos/rollback e não reinicia sozinho — veja [`PERSISTENCE.md`](PERSISTENCE.md).
+> **Opcional (Miragem v1.1.1 / app 1.2.10 / Studio 1.1.1):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV (`S20nvram_sharedobject`/`SharedObjectNumPages`); **H536X 15.0.4.5537 é o único alvo validado em reboot real**, alvos derivados usam runtime-config/`target.env` estrito em modo experimental e `needs_port` quando faltam offsets. Restaura root/superroot/manager/SSH sem abrir o app; o **Miragem Privacy é reaplicado automaticamente no boot** (firewall/hosts continuam de sessão). Requer root/superroot iniciais, tem avisos/rollback e não reinicia sozinho — veja [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ### 3.8 Problemas comuns
 
@@ -447,7 +447,7 @@ descoberta/root; em ambos root/superroot são de sessão.
 | Item | Caminho |
 |---|---|
 | App portátil PC/Android (código, testes, `README`) | `studio/` (`studio/www`, `studio/electron`, `studio/android`, `studio/scripts/test-tv.mjs`) |
-| App Roku unificado 1.2.9 | `apps/miragem-roku/` e `apps/miragem-roku/dist/miragem-roku.zip`; app de privacidade em repo próprio [github.com/teogabrielofc/miragem-privacy](https://github.com/teogabrielofc/miragem-privacy) (release v1.0.2, `docs/PRIVACY.md` aponta para lá); build em `tools/build_parsejson_app.py` |
+| App Roku unificado 1.2.10 | `apps/miragem-roku/` e `apps/miragem-roku/dist/miragem-roku.zip`; app de privacidade em repo próprio [github.com/teogabrielofc/miragem-privacy](https://github.com/teogabrielofc/miragem-privacy) (release v1.0.2, `docs/PRIVACY.md` aponta para lá); build em `tools/build_parsejson_app.py` |
 | Servidores e ferramentas do PC (Ginga/SSH/manager/apps) | `tools/start_servers.sh`, `tools/auto_root.py`, `tools/install_manager.sh`, `tools/ssh_setup.sh`, `tools/apps.sh`, `tools/tvsh`, `tools/tvcmd.py`, `tools/tvput.py`, `tools/tvget.py` |
 | Autoport/coleta de kernel (uid 501) | `tools/fallback_kernel.py`, `tools/test_fallback_kernel.py` (testes leves; `--help` lista `--scan-mtd`, `--dump-mtd`, `--analyze-dump`, `--update-roku`, `--kernel`, `--emit-json`) |
 | Docs | `docs/QUICKSTART.md`, `docs/INSTALL.md`, `docs/STUDIO.md`, `docs/MIRAGEM-ROKU-APP.md`, `docs/PORTING.md`, `docs/KERNELS.md`, `docs/SUPERROOT.md`, `docs/SSH.md`, `docs/SITE.md`, `docs/RE.md` |
@@ -457,9 +457,9 @@ descoberta/root; em ambos root/superroot são de sessão.
 
 ## Quick guide (EN, short)
 
-Miragem v1.1.0 has **two paths** that reach the same state (root + superroot,
+Miragem v1.1.1 has **two paths** that reach the same state (root + superroot,
 manager 8090, SSH 22, shell 2222) on Roku OS **15.0.4** (verified on H536X /
-PTV24G5YR2CP). **Do not update to 16.0**; by default the root does not survive a reboot (optional root persistence V2 on H536X 15.0.4.5537: Miragem v1.1.0 / Studio 1.1.0, see [`PERSISTENCE.md`](PERSISTENCE.md); app Roku 1.2.9 unchanged).
+PTV24G5YR2CP). **Do not update to 16.0**; by default the root does not survive a reboot (optional root persistence V2 on H536X 15.0.4.5537: Miragem v1.1.1 / Studio 1.1.1, see [`PERSISTENCE.md`](PERSISTENCE.md); app Roku 1.2.10 unchanged).
 
 - **Path A — Miragem Studio + Roku app `miragem-roku.zip` (ParseJSON UAF, no
   Ginga):** works on TVs in developer mode (also outside Brazil / without
@@ -471,16 +471,16 @@ PTV24G5YR2CP). **Do not update to 16.0**; by default the root does not survive a
   while `/query/device-info` may still answer. `/plugin_install` (Digest portal
   on port 80) may keep working; enabling the setting fixes app confirmation/ECP
   and, if launch stays blocked, open the Miragem app manually on the TV.
-  Download the Studio (`Miragem-Studio-1.1.0-win-x64.exe` or
+  Download the Studio (`Miragem-Studio-1.1.1-win-x64.exe` or
   `-portable.zip`; Android APK via the `studio-android.yml` workflow) and
   `miragem-roku.zip` from release
-  `https://github.com/teogabrielofc/miragem/releases/tag/v1.1.0`. On the TV,
+  `https://github.com/teogabrielofc/miragem/releases/tag/v1.1.1`. On the TV,
   enable developer mode and set the **dev portal password** (user-defined; the
   Studio has **no built-in/default password** — the field starts empty and is
   required, stored only on the device). In the Studio, connect to the TV by IP
   or LAN scan, type the portal password, install `miragem-roku.zip` (embedded
   or selected; dry-run tests Digest without sending the ZIP). The app
-  `Miragem 1.2.9` discovers the exploit addresses at runtime
+  `Miragem 1.2.10` discovers the exploit addresses at runtime
   (`libBrightScript`/GOT `strtod`/libc `system`), checks kernel/build against
   `kernels.json`, applies GhostLock + superroot, starts manager 8090, SSH 22
   and shell 2222; its UI has 5 tabs (Home, System, Control, Store, Settings —

@@ -470,7 +470,7 @@ Regras do teste:
 
 - **Não reinicie a TV.** No fluxo padrão o root não é persistente (veja `docs/RE.md`) e o reboot
   apaga o root e o estado da sessão. Teste tudo numa sessão só. (O root
-  persistente V2 opcional — Miragem v1.1.0/Studio 1.1.0, H536X 15.0.4.5537 —
+  persistente V2 opcional — Miragem v1.1.1/Studio 1.1.1, H536X 15.0.4.5537 —
   é uma exceção validada; veja [`PERSISTENCE.md`](PERSISTENCE.md), e não o use
   em kernel/build novo sem revalidar.)
 - Se o `read` falhar ou vier lixo, **pare** antes de tentar `root`/`esc`.
@@ -496,7 +496,7 @@ Regras do teste:
   startup do Miragem (reaplicada a cada boot; `/nvram/miragem/srpatch` é só o
   binário persistido, o estado do grsec não persiste entre reboots). O root
   persistente V2 opcional (`tools/root_persist.sh`, H536X 15.0.4.5537,
-  Miragem v1.1.0/Studio 1.1.0, app Roku 1.2.9) apenas automatiza o boot dessa
+  Miragem v1.1.1/Studio 1.1.1, app Roku 1.2.10) apenas automatiza o boot dessa
   cadeia — veja [`PERSISTENCE.md`](PERSISTENCE.md).
 - **Não** commite firmware, `.pkg`/`.jwt`, chaves, certificados, dumps ou
   credenciais. O `.gitignore` cobre os binários, mas revise o `git status`.

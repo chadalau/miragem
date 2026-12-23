@@ -1,6 +1,6 @@
-# Root persistente pós-boot (V2) — Miragem 1.1.0 / Studio 1.1.0 / app 1.2.9
+# Root persistente pós-boot (V2) — Miragem 1.1.1 / Studio 1.1.1 / app 1.2.10
 
-> **Disponível na Miragem v1.1.0, app Roku 1.2.9 e Studio 1.1.0.** Recurso
+> **Disponível na Miragem v1.1.1, app Roku 1.2.10 e Studio 1.1.1.** Recurso
 > **opcional** com **detecção por capacidade** (não por modelo fixo). **H536X /
 > Philco PTV24G5YR2CP, Roku OS 15.0.4 build 5537 (`G1G.04E05537A`), kernel
 > 4.9.118** é o **único alvo validado em reboot real** até hoje. Outras
@@ -38,7 +38,7 @@ O diagnóstico combina isso com o alvo do dispositivo (kernel `uname -r`,
 | `needs_port` | Mecanismo presente, mas sem payload/offsets válidos para este kernel/build | Não — derive o port no Studio/autoport (`docs/PORTING.md`) |
 | `unsupported` | Mecanismo ausente nesta TV/build (ou alvo sem semântica de hook) | Não |
 
-O app Roku 1.2.9 (Ajustes) e o Studio 1.1.0 (wizard passo 6 e card do Manager)
+O app Roku 1.2.10 (Ajustes) e o Studio 1.1.1 (wizard passo 6 e card do Manager)
 mostram esse diagnóstico, o estado real (`hook`, `ENABLED`, `attempts`,
 `MANIFEST.md5`, `mode`, `target_id`) e só oferecem ativar quando o estado é
 `validated` ou `experimental`.
@@ -55,7 +55,7 @@ mostram esse diagnóstico, o estado real (`hook`, `ENABLED`, `attempts`,
 ## 2. Bundle V2 portátil (30 arquivos)
 
 O bundle fica em `/nvram/miragem/rootpersist/` e é montado **na TV** pelo app
-1.2.9 (`pkg:/bin` + `pkg:/data` ou `/nvram/incoming/dev.zip`) ou pelo PC
+1.2.10 (`pkg:/bin` + `pkg:/data` ou `/nvram/incoming/dev.zip`) ou pelo PC
 (`tools/root_persist.sh`, que lê o app `miragem-roku.zip`); os dois caminhos
 geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
 `restore_hook.sh`, `MANIFEST.md5`, `SOURCE.txt` e `MODE`:
@@ -104,7 +104,7 @@ S20nvram_sharedobject (rcS, uid=501)
   volta a 0. Logs persistentes em `last-boot.log`, `last-boot-gx.stderr`,
   `last-boot-after.log`, etc.
 - **Privacy auto no boot:** `tools/roku_after_root.sh` e
-  `tools/legacy_h536x/roku_after_root.sh` (usados pelo app 1.2.9/bundle)
+  `tools/legacy_h536x/roku_after_root.sh` (usados pelo app 1.2.10/bundle)
   checam `/nvram/miragem/apps/privacy.meta` e
   `/nvram/miragem/privacy/enabled` (≠ `0`); usam o `privacy.sh` persistido em
   `/nvram/miragem/privacy/privacy.sh` ou extraem `data/privacy.sh` de
@@ -115,7 +115,7 @@ S20nvram_sharedobject (rcS, uid=501)
 
 ## 4. Como usar
 
-### 4.1 Pelo app Roku 1.2.9 / Studio 1.1.0 (na TV)
+### 4.1 Pelo app Roku 1.2.10 / Studio 1.1.1 (na TV)
 
 - **App Roku:** *Ajustes → Root persistente pós-boot (V2)* mostra estado,
   capacidade/alvo e permite **Ativar/Desativar** com confirmação (aviso de SSH
@@ -184,8 +184,10 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
   sessão (agora reaplicados no boot pelo Privacy auto); LinkDB do Privacy já é
   persistente no NVRAM real; apps do registro são reaplicados em sessão pelo
   `apps.sh reapply`.
-- **Versões/artefatos:** app Roku **1.2.9** (`build_version=9`), Studio
-  **1.1.0** (`versionCode 13`/`versionName 1.1.0`); ZIPs e instaladores 1.1.0
-  a serem gerados/publicados pelo Commander (sem hashes inventados; atualize
-  após o build final). O `miragemd.arm` ganhou `GET /api/persistence`
-  (read-only) e o app 1.2.9 leva `data/root_persist_{tv,boot,restore_hook}.sh`.
+- **Versões/artefatos:** app Roku **1.2.10** (`build_version=10`), Studio
+  **1.1.1** (`versionCode 14`/`versionName 1.1.1`) na release **v1.1.1**
+  (`miragem-roku.zip` 3.472.635 B md5 `aeb6d1dac24385f7469560eab2583996`;
+  Windows exe/portátil e APK debug Android). O `miragemd.arm` ganhou
+  `GET /api/persistence` (read-only) e o app 1.2.10 leva
+  `data/root_persist_{tv,boot,restore_hook}.sh`; em Ajustes o diagnóstico usa
+  `rpTask` dedicada e o reapply de apps ficou manual (`Reaplicar apps do registro`).

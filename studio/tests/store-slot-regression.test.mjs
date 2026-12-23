@@ -40,23 +40,29 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.9: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
+test('app Roku 1.2.10: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=9'));
+  assert.ok(manifest.includes('build_version=10'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.9"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.10"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));
   assert.ok(brs.includes('/api/apps/reapply'));
-  assert.ok(brs.includes('apps reapply start'));
+  assert.ok(brs.includes('settings_reapply'));
+  assert.ok(brs.includes('apps reapply manual start'));
+  assert.equal(brs.includes('apps reapply start (manager root online)'), false, 'nao pode bloquear o status de persistencia no startup');
   for (const key of ['store_slot_note', 'store_slot_note_sub', 'store_launch', 'store_launch_sub']) {
     const count = (brs.match(new RegExp('\\b' + key + ':', 'g')) || []).length;
     assert.ok(count >= 2, `${key} deve existir em PT e EN`);
   }
   assert.ok(/store_slot_sub: "Automático/.test(brs));
   assert.ok(/store_slot_sub: "Automatic/.test(brs));
-  // 1.2.9: root persistente V2 na UI (Ajustes), strings PT/EN, capability/confirmacao
+  // 1.2.10: root persistente V2 direto em rpTask (sem fila lenta) + strings PT/EN
+  assert.ok(brs.includes('id="rpTask"') || read('apps/miragem-roku/components/MiragemScene.xml').includes('id="rpTask"'));
+  assert.ok(brs.includes('onRpTaskPayload'));
+  assert.ok(brs.includes('handleRootPersistResult'));
+  assert.ok(brs.includes('m.rpTask.control = "RUN"'));
   assert.ok(brs.includes('/api/tweaks/run'));
   assert.ok(brs.includes('root_persist_tv.sh'));
   assert.ok(brs.includes('settings_rootpersist'));

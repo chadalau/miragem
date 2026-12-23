@@ -13,8 +13,8 @@ como novas entradas em `kernels.json` (basta portar o GhostLock —
 recusar o GhostLock em kernel desconhecido (e o app ParseJSON abre o fallback
 uid 501 `u501sh` 2223 para coleta/port).
 
-> O root persistente pós-boot V2 (**Miragem v1.1.0 / Studio 1.1.0 — em
-> preparação; app Roku 1.2.8 inalterado**) foi validado **somente** nesta
+> O root persistente pós-boot V2 (**Miragem v1.1.1 / Studio 1.1.1 — em
+> app Roku 1.2.10) foi validado **somente** nesta
 > entrada H536X 15.0.4.5537 / kernel 4.9.118 / build `04E05537A`; `boot.sh`
 > valida kernel/build/MD5 e aborta em alvo diferente. Ver
 > [`PERSISTENCE.md`](PERSISTENCE.md).

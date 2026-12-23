@@ -160,7 +160,7 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - Por padrão não há hook de boot persistente: root, superroot, retag, patch
   NDK e watcher de overlay são de sessão (RAM); os únicos estados persistentes
   são pacotes/registro/backups e o `srpatch` (binário), que só é aplicado
-  quando o Miragem inicia. **Exceção opcional (Miragem v1.1.0 / Studio 1.1.0, app Roku 1.2.9):** na H536X 15.0.4.5537,
+  quando o Miragem inicia. **Exceção opcional (Miragem v1.1.1 / Studio 1.1.1, app Roku 1.2.10):** na H536X 15.0.4.5537,
   `tools/root_persist.sh` instala o hook V2 que restaura root/superroot/
   manager/SSH sozinho no boot e então executa este bootstrap/`apps.sh
   reapply`; retag/overlay continuam de sessão e o firewall/hosts do Privacy
@@ -188,7 +188,7 @@ Para `install` o `apps.sh` na TV, com root + superroot:
 - **Persistência de sessão x reboot:** overlays/retag/NDK são RAM-only. Depois
   de reboot/power-cycle ou queda de root, os slots voltam aos apps originais;
   ao reativar root pelo app Miragem (root→manager), `after_root.sh` chama
-  `apps.sh reapply` e o app 1.2.8 chama `/api/apps/reapply`, restaurando os
+  `apps.sh reapply` e o app 1.2.10 oferece `/api/apps/reapply` manual em Ajustes (sem rodar automático no startup), restaurando os
   apps do registro nos mesmos slots/IDs (sem duplicar); o `remove` continua
   devolvendo os originais. Se o app estiver num slot **screensaver/tema
   visível/ativo** (sem `m.hidden=1`, ex. `5534` Relógio analógico), que o Roku

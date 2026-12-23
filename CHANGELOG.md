@@ -4,6 +4,14 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.1.1 — 2026-12-23
+
+### Correção — diagnóstico de persistência travado atrás do reapply no app (app Roku 1.2.10 + Studio 1.1.1)
+- **Sintoma/causa:** em **Ajustes**, o root persistente V2 podia ficar em “Consultando persistência… / Diagnóstico não carregado” por 10–30 s (parecendo travado) porque o `POST /api/tweaks/run` de `status` entrava na fila única (`queueReq`) atrás do `POST /api/apps/reapply` automático do startup do app; no manager single-thread da TV o reapply bloqueia os demais requests enquanto reaplica Doom/Privacy.
+- **Correção app Roku 1.2.10 (`build_version=10`):** `MiragemTask` dedicada `rpTask` para `status`/ativar/desativar persistência (fora da fila principal e do reapply), `handleRootPersistResult`/`onRpTaskPayload` com timeout e `rpTask` timeout no poll; carregamento imediato “Consultando persistência…” ao entrar em Ajustes; removido o `/api/apps/reapply` automático no startup (o `after_root.sh` já reaplica no boot/root) e adicionado **Reaplicar apps do registro** manual em Ajustes com estado/erro. Ativar/desativar continua com confirmação e sem reboot automático.
+- **Validação TV H536X (sem reboot):** app 1.2.10 instalado via portal Digest (Install Success); abrindo Ajustes logo após o launch, `rootpersist status=enabled cap=validated can=true` apareceu em <5 s sem reapply automático no `apps.log`; refresh manual repetiu `status=enabled cap=validated can=true`; root/superroot (`0 0`), hook `/nvram/SharedObjectNumPages`, `MODE=validated`, `attempts=0`, Privacy (`enabled=1`, firewall 39/35, LinkDB real) e input `tvinput.hdmi1` (Xbox) preservados.
+- **Testes/build:** testes atualizados (74/74 Node no Windows); build Windows 1.1.1 (NSIS 126.352.102 B SHA256 `F49721DA7A89146351059F9E75D1C3767E7E4163DD43DE3E8E5C9CCB54CB98AE`; portátil 163.967.927 B SHA256 `BB8CA5512487999521E10CDC2B6F4C748B31D0250E834A7DDD8362D2CF76ABE0`; `app.asar` 10.029.001 B SHA256 `6A7AEB221A3DA07B14359E1A7EBF1BE3C0CDDC6EDC20AFD18D474EE0CDDA9904`); app ZIP 3.472.635 B md5 `aeb6d1dac24385f7469560eab2583996` SHA256 `51a14e9d1a2724fef673e02d74d76374bc14165cfecf15b543895c32b0ca539c`; APK debug Android via workflow; release **v1.1.1** (tag `v1.1.1`).
+
 ## v1.1.0 — 2026-12-23
 
 ### Miragem 1.1.0 / app Roku 1.2.9 / Studio 1.1.0 — root persistente V2 portátil, Privacy auto e Loja no Studio
