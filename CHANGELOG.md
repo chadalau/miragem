@@ -4,6 +4,17 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## v1.1.0 — 2026-12-23
+
+### Miragem v1.1.0 — root persistente pós-boot (V2) na H536X (app Roku 1.2.8 inalterado)
+- **Novo recurso opcional:** `tools/root_persist.sh` + `tools/root_persist_boot.sh` + `tools/root_persist_restore_hook.sh` instalam um hook de boot reversível (via `/nvram/SharedObjectNumPages` lido por `/etc/init.d/S20nvram_sharedobject`) que restaura automaticamente **root + superroot + manager 8090 + SSH 22 + shell 2222** e reaplica os apps do registro (Doom/Privacy) após reboot, sem abrir o app nem depender do PC.
+- **Como funciona (V2):** `boot.sh` roda como uid=501 no S20, aguarda o Application assentar (`/tmp/app_perf/start_app` + 20 s; fallback 45 s), copia o bundle validado (`miragem-roku.zip` 1.2.8/legacy H536X) para `/tmp/appx`, executa `gx_bind_soft esc` → GhostLock → `rootagent_clean` → `after_root.sh` (superroot/manager/SSH/apps reapply). O `Roku::VirtualMemorySettings::Init` do Application apaga `/nvram/SharedObjectNumPages` por volta de 9 s após o boot; o wrapper `after_root.sh` + `restore_hook.sh` recriam o hook depois (wrapper atrasado e no fim), mantendo o próximo boot armado.
+- **Robustez/diagnóstico:** `attempts` persistente com limite 3 (anti-bootloop), logs persistentes em `/nvram/miragem/rootpersist/` (`last-boot*.log`, `last-boot-gx.stderr`), validação de kernel/build (`4.9.118`/`04E05537A`) e MD5 do bundle antes de executar; `disable` remove/restaura o hook e `purge --confirm-purge` limpa o staging. Sem flash/MTD/U-Boot/firmware, sem alterar plugins/LinkDB reais.
+- **Validação real (H536X 15.0.4.5537):** reboot controlado autorizado; root subiu sozinho (~53 s), `worker: SUCCESS ... attempts=0`, `after.log` com `SUPERROOT status findtask=0 lock=0`, manager/SSH ativos, `APPS reapply rc=0 {"reapplied":2,"apps":["doom","privacy"]}`, `restore_hook.sh` recriou o hook (`uptime=66,15 s`), portas 22/2222/8090/8060 abertas. Firewall/hosts do Privacy continuam de sessão (reativados ao abrir o app).
+- **Correções pós-teste:** `tools/root_persist.sh check` teve o grep cosmético do marker V1→V2 corrigido; `cmd_enable` valida o staging remoto via `rssh`; defaults de IP sanitizados para `192.168.1.100` (use `ROKU_HOST=<tv>`).
+- **Docs:** novo [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md); README/QUICKSTART/INSTALL/SUPERROOT/BOOTSTRAP/SSH/PORTING/KERNELS/TESTERS e README do app atualizados para diferenciar o fluxo padrão de sessão do root persistente opcional **Miragem 1.1.0 / Studio 1.1.0**.
+- **Escopo/versões:** **app Roku 1.2.8 inalterado**; `package.json`/`studio/package.json`/ZIPs/artefatos não foram bumpados neste commit — build/release **Miragem 1.1.0 / Studio 1.1.0** e publicação ficam para o Commander. Persistência validada só na H536X 15.0.4.5537/kernel 4.9.118/build `04E05537A`; não usar em outra build sem revalidar.
+
 ## v1.0.11 — 2026-12-22
 
 ### Issue #2 — HTTP 403 em `/query/apps`: “Control by mobile apps” documentado + tratamento no Studio

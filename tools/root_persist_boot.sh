@@ -1,0 +1,325 @@
+#!/bin/sh
+# root_persist_boot.sh - hook de boot (uid=501/app) para o H536X 15.0.4.5537.
+#
+# Instalado em /nvram/miragem/rootpersist/boot.sh. E' chamado pelo comando
+# injetado em /nvram/SharedObjectNumPages lido por /etc/init.d/S20nvram_sharedobject:
+#
+#   su app -c "shared_object_alloc ; /bin/sh /nvram/miragem/rootpersist/boot.sh"
+#
+# Assim o shared_object_alloc continua sendo chamado SEM argumentos (tamanho
+# stock do /tmp/ipc/SharedObjects) e o hook roda como uid=501 no boot, sem
+# depender de dev=1, app, Ginga ou PC.
+#
+# Modos:
+#   boot.sh            -> (boot) valida tudo e destaca o worker em background
+#   boot.sh --check    -> somente leitura/validacao (nao explora)
+#   boot.sh --selftest -> testa staging/exec como uid atual em /tmp (nao explora)
+#   boot.sh --worker   -> interno (rodado destacado); faz GhostLock -> root
+#
+# Seguranca:
+# - nao faz flash/MTD/U-Boot/update; nao altera plugins/LinkDB/apps;
+# - so roda GhostLock com grsec_lock=1 (boot limpo), kernel 4.9.118 e sufixo
+#   de build 04E05537A conferidos;
+# - verifica MD5 de todos os arquivos do bundle antes de executar;
+# - limite de tentativas persistente (default 3) evita bootloop se o kernel
+#   reiniciar antes de root/manager subirem; tentativas volta a 0 no sucesso.
+
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+BASE="${MIRAGEM_RP_BASE:-/nvram/miragem/rootpersist}"
+APPX="${MIRAGEM_RP_APPX:-/tmp/appx}"
+MAX_ATTEMPTS="${MIRAGEM_RP_MAX_ATTEMPTS:-3}"
+MARKER="MIRAGEM_ROOT_PERSIST_BOOT_V2"
+SETTLE_SECS="${MIRAGEM_RP_SETTLE_SECS:-20}"
+
+say() {
+    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')" "$*"
+}
+
+die() {
+    say "ERRO: $*"
+    exit 1
+}
+
+target_ok() {
+    kr=$(uname -r 2>/dev/null)
+    [ "$kr" = "4.9.118" ] || { say "kernel inesperado: ${kr:-?}"; return 1; }
+    grep -q "04E05537A" /etc/build-info 2>/dev/null || { say "build-info sem 04E05537A"; return 1; }
+    return 0
+}
+
+verify_manifest() {
+    [ -f "$BASE/MANIFEST.md5" ] || { say "MANIFEST.md5 ausente"; return 1; }
+    [ -d "$BASE/appx" ] || { say "appx ausente"; return 1; }
+    saved_pwd=$(pwd 2>/dev/null || echo /)
+    cd "$BASE" || return 1
+    bad=0
+    while read -r sum f; do
+        [ -n "$sum" ] || continue
+        case "$f" in
+            \*|'') continue ;;
+        esac
+        if [ ! -f "$f" ]; then
+            say "manifest: faltando $f"
+            bad=1
+            continue
+        fi
+        got=$(/usr/bin/md5sum "$f" 2>/dev/null)
+        got=${got%% *}
+        if [ "$got" != "$sum" ]; then
+            say "manifest: md5 divergente $f (got=$got exp=$sum)"
+            bad=1
+        fi
+    done < "$BASE/MANIFEST.md5"
+    cd "$saved_pwd" 2>/dev/null || cd /
+    [ "$bad" = 0 ] || return 1
+    for req in appx/gx_bind_soft appx/rootagent_clean appx/after_root.sh \
+               appx/after_root_orig.sh appx/restore_hook.sh \
+               appx/srpatch appx/sroot_tool appx/miragemd appx/apps.sh \
+               appx/ssh_dropbear appx/ssh_start.sh boot.sh restore_hook.sh; do
+        [ -f "$BASE/$req" ] || { say "obrigatorio ausente: $req"; return 1; }
+    done
+    return 0
+}
+
+uptime_s() {
+    set -- $(cat /proc/uptime 2>/dev/null)
+    printf '%s' "${1:-0}"
+}
+
+preserve_logs() {
+    for pair in "gx.log:last-boot-gx.log" "rootagent.log:last-boot-rootagent.log" "after.log:last-boot-after.log"; do
+        src=${pair%%:*}; dst=${pair#*:}
+        if [ -f "$APPX/$src" ]; then
+            cp -f "$APPX/$src" "$BASE/$dst" 2>/dev/null || true
+        fi
+    done
+}
+
+wait_for_settle() {
+    i=0
+    while [ "$i" -lt 75 ]; do
+        up=$(uptime_s); up=${up%%.*}
+        if [ -f /tmp/app_perf/start_app ]; then
+            set -- $(cat /tmp/app_perf/start_app 2>/dev/null)
+            sapp=${1:-0}; sapp=${sapp%%.*}
+            if [ "$up" -ge $((sapp + SETTLE_SECS)) ] 2>/dev/null; then
+                say "settle=ok uptime=$up app_start=$sapp wait=$SETTLE_SECS"
+                return 0
+            fi
+        elif [ "$up" -ge 45 ] 2>/dev/null; then
+            say "settle=marker_ausente uptime=$up (seguindo)"
+            return 0
+        fi
+        if [ $((i % 5)) -eq 0 ]; then
+            say "worker: aguardando settle uptime=$up start_app=$([ -f /tmp/app_perf/start_app ] && echo yes || echo no) i=$i"
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    say "settle=timeout75 uptime=$(uptime_s)"
+    return 0
+}
+
+already_active() {
+    # uid=501 nao le /proc/sys/kernel/grsecurity/* (0600 root); usa sinais
+    # legiveis: install.done/after.log do after_root e pidof (se visivel).
+    [ "$(id -u 2>/dev/null)" = "0" ] && return 0
+    lk=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null || true)
+    [ "$lk" = "0" ] && return 0
+    if [ -f "$APPX/install.done" ]; then
+        return 0
+    fi
+    if [ -f "$APPX/after.log" ] && grep -q 'STATUS uid=0' "$APPX/after.log" 2>/dev/null; then
+        return 0
+    fi
+    if [ -n "$(/bin/busybox pidof miragemd 2>/dev/null)" ]; then
+        return 0
+    fi
+    return 1
+}
+
+read_attempts() {
+    n=$(cat "$BASE/attempts" 2>/dev/null | tr -dc '0-9')
+    [ -n "$n" ] || n=0
+    printf '%s' "$n"
+}
+
+write_attempts() {
+    printf '%s\n' "$1" > "$BASE/attempts.new" 2>/dev/null || return 1
+    mv -f "$BASE/attempts.new" "$BASE/attempts" 2>/dev/null || return 1
+    sync 2>/dev/null || true
+    return 0
+}
+
+do_check() {
+    say "check: $MARKER"
+    say "uid=$(id -u 2>/dev/null) app=$(id -un 2>/dev/null || echo '?')"
+    say "uname=$(uname -a 2>/dev/null)"
+    say "build=$(cat /etc/build-info 2>/dev/null | tr -d '\r\n') plid=$(cat /etc/BUILD_PLID 2>/dev/null | tr -d '\r\n')"
+    say "grsec_lock=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null || echo unreadable) findtask=$(cat /proc/sys/kernel/grsecurity/chroot_findtask 2>/dev/null || echo unreadable) tpe=$(cat /proc/sys/kernel/grsecurity/tpe 2>/dev/null || echo unreadable)"
+    say "cmdline_dev1=$(grep -c 'dev=1' /proc/cmdline 2>/dev/null || true)"
+    if target_ok; then
+        say "target=OK"
+    else
+        say "target=MISMATCH"
+        return 1
+    fi
+    if verify_manifest; then
+        say "manifest=OK files=$(ls "$BASE/appx" 2>/dev/null | wc -l | tr -d ' ')"
+    else
+        say "manifest=FAIL"
+        return 1
+    fi
+    if already_active; then
+        say "state=ALREADY_ACTIVE (boot hook faria no-op)"
+    else
+        say "state=COLD_BOOT_CANDIDATE (lock!=0 e sem miragemd/install.done)"
+    fi
+    say "attempts=$(read_attempts)/$MAX_ATTEMPTS"
+    return 0
+}
+
+do_selftest() {
+    d="/tmp/miragem-rp-selftest.$$"
+    say "selftest: $d"
+    rm -rf "$d" 2>/dev/null || true
+    mkdir -p "$d" || die "selftest mkdir falhou"
+    chmod 700 "$d" || die "selftest chmod falhou"
+    cp /bin/busybox "$d/busybox" || die "selftest cp busybox falhou"
+    chmod 755 "$d/busybox" || die "selftest chmod busybox falhou"
+    out=$("$d/busybox" id 2>&1) || { rm -rf "$d"; die "selftest exec busybox falhou: $out"; }
+    say "selftest exec: $out"
+    case "$out" in
+        *"uid=$(id -u)"*) : ;;
+        *) rm -rf "$d"; die "selftest uid inesperado";;
+    esac
+    cp "$BASE/appx/gx_bind_soft" "$d/gx_bind_soft" || { rm -rf "$d"; die "selftest cp bundle falhou"; }
+    chmod 755 "$d/gx_bind_soft" || { rm -rf "$d"; die "selftest chmod bundle falhou"; }
+    [ -x "$d/gx_bind_soft" ] || { rm -rf "$d"; die "selftest bundle nao executavel"; }
+    [ "$(ls -ld "$d" | awk '{print $1}')" = "drwx------" ] || say "selftest aviso: modo do dir mudou"
+    rm -rf "$d" || true
+    say "selftest=OK (exec uid=$(id -u) em dir proprio; gx_bind_soft NAO executado)"
+    return 0
+}
+
+do_worker() {
+    # Log persistente pequeno (sobrevive a reboot para diagnostico).
+    if : > "$BASE/last-boot.log" 2>/dev/null; then
+        exec >> "$BASE/last-boot.log" 2>&1
+    fi
+    set -- $(cat /proc/$$/stat 2>/dev/null)
+    pgrp=${5:-?}; sid=${6:-?}
+    say "worker: $MARKER start uid=$(id -u 2>/dev/null) pid=$$ ppid=$PPID pgrp=$pgrp sid=$sid uptime=$(uptime_s)"
+    say "worker: oom_score_adj=$(cat /proc/self/oom_score_adj 2>/dev/null || echo '?')"
+    target_ok || die "target mismatch; GhostLock abortado"
+    verify_manifest || die "manifest invalido; GhostLock abortado"
+
+    if ! mkdir /tmp/miragem-rootpersist-worker.lock 2>/dev/null; then
+        say "worker: ja existe worker nesta sessao (/tmp/miragem-rootpersist-worker.lock); saindo"
+        exit 0
+    fi
+    if already_active; then
+        say "worker: root/superroot ja ativo; nada a fazer"
+        exit 0
+    fi
+    lk=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null || true)
+    if [ -n "$lk" ] && [ "$lk" != "1" ]; then
+        say "worker: grsec_lock='$lk' (esperado 1 em boot limpo); abortando por seguranca"
+        exit 0
+    fi
+
+    n=$(read_attempts)
+    if [ "$n" -ge "$MAX_ATTEMPTS" ]; then
+        say "worker: limite de tentativas atingido ($n/$MAX_ATTEMPTS); abortando (remova /nvram/SharedObjectNumPages ou rode disable)"
+        exit 0
+    fi
+    new=$((n + 1))
+    write_attempts "$new" || die "nao consegui gravar attempts; abortando"
+    say "worker: tentativa $new/$MAX_ATTEMPTS"
+
+    # Evita a janela de startup do Application (VirtualMemorySettings::Init
+    # apaga /nvram/SharedObjectNumPages e o boot limpa /tmp/processos antigos).
+    wait_for_settle
+
+    # Reconfere o bundle e so entao monta /tmp/appx (depois do boot assentar).
+    verify_manifest || die "manifest invalido pos-settle; GhostLock abortado"
+    umask 022
+    rm -rf "$APPX" 2>/dev/null || true
+    mkdir -p "$APPX" || die "mkdir $APPX falhou"
+    chmod 700 "$APPX" || die "chmod $APPX falhou"
+    for f in "$BASE/appx"/*; do
+        [ -f "$f" ] || continue
+        b=${f##*/}
+        cp -f "$f" "$APPX/$b" || die "cp $b falhou"
+        chmod 755 "$APPX/$b" || die "chmod $b falhou"
+    done
+    for req in gx_bind_soft rootagent_clean after_root.sh after_root_orig.sh \
+               restore_hook.sh srpatch sroot_tool; do
+        [ -x "$APPX/$req" ] || die "$req nao ficou executavel em $APPX"
+    done
+    say "worker: bundle copiado para $APPX uptime=$(uptime_s) (owner uid=$(id -u))"
+
+    # Mesmo padrao validado pelo app Miragem 1.2.8 (legacy_h536x):
+    # subshell fecha fds 0..127, mas preserva stderr direto em $BASE para
+    # diagnostico persistente (sem herdar fds do app/rcS), e usa setsid.
+    : > "$BASE/last-boot-gx.stderr" 2>/dev/null || true
+    ( cd /; i=0; while [ "$i" -lt 128 ]; do eval "exec $i>&-"; i=$((i+1)); done; exec 0</dev/null 1>/dev/null 2>>"$BASE/last-boot-gx.stderr"; exec /bin/busybox setsid "$APPX/gx_bind_soft" esc )
+    grc=$?
+    say "worker: gx_bind_soft retornou rc=$grc uptime=$(uptime_s)"
+    preserve_logs
+
+    waited=0
+    beats=0
+    while [ "$waited" -lt 600 ]; do
+        if [ -f "$APPX/install.done" ]; then
+            if grep -q 'STATUS uid=0' "$APPX/after.log" 2>/dev/null || \
+               [ -n "$(/bin/busybox pidof miragemd 2>/dev/null)" ]; then
+                preserve_logs
+                if [ -x "$BASE/restore_hook.sh" ]; then
+                    /bin/sh "$BASE/restore_hook.sh" >> "$BASE/last-boot.log" 2>&1 || true
+                fi
+                write_attempts 0 || true
+                say "worker: SUCCESS root+superroot+manager ativos (install.done+STATUS uid=0); attempts=0 uptime=$(uptime_s)"
+                exit 0
+            fi
+        fi
+        if [ $((beats % 5)) -eq 0 ]; then
+            preserve_logs
+            say "worker: heartbeat uptime=$(uptime_s) waited=${waited}s install_done=$([ -f "$APPX/install.done" ] && echo yes || echo no) gx_log=$([ -f "$APPX/gx.log" ] && echo yes || echo no)"
+        fi
+        beats=$((beats + 1))
+        sleep 2
+        waited=$((waited + 2))
+    done
+    preserve_logs
+    if [ -x "$BASE/restore_hook.sh" ]; then
+        /bin/sh "$BASE/restore_hook.sh" >> "$BASE/last-boot.log" 2>&1 || true
+    fi
+    say "worker: timeout 600s aguardando install.done+STATUS uid=0; attempts ficou em $new/$MAX_ATTEMPTS uptime=$(uptime_s)"
+    exit 0
+}
+
+case "${1:-}" in
+    --check) do_check; exit $? ;;
+    --selftest) do_check >/dev/null 2>&1 || exit 1; do_selftest; exit $? ;;
+    --worker) do_worker; exit $? ;;
+    --help|-h)
+        sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0 ;;
+    "")
+        target_ok || die "target mismatch"
+        verify_manifest || die "manifest invalido"
+        if already_active; then
+            say "root/superroot ja ativo; boot hook no-op"
+            exit 0
+        fi
+        umask 022
+        set -- $(cat /proc/uptime 2>/dev/null)
+        printf '[uptime=%s] default launch uid=%s pid=%s ppid=%s\n' "${1:-?}" "$(id -u 2>/dev/null)" "$$" "$PPID" >> "$BASE/last-boot-launch.log" 2>/dev/null || true
+        /bin/busybox setsid /bin/sh "$BASE/boot.sh" --worker </dev/null >/tmp/miragem-rootpersist-boot.log 2>&1 &
+        say "boot hook: worker destacado (log em $BASE/last-boot.log)"
+        exit 0 ;;
+    *)
+        echo "uso: boot.sh [--check|--selftest|--worker]" >&2
+        exit 2 ;;
+esac

@@ -8,8 +8,11 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 > **RISCO / ESCOPO:** GhostLock escreve na memória do kernel; um offset
 > derivado errado pode causar **panic/reboot** na TV. Teste **somente na sua
 > própria TV**, com aviso e dev mode. O Studio **não faz flash, MTD write,
-> U-Boot, update nem reboot**; root/superroot são por sessão. Não rode se não
-> aceitar o risco de reiniciar/perder a sessão.
+> U-Boot, update nem reboot**; no fluxo padrão root/superroot são por sessão
+> (não rode se não aceitar o risco de reiniciar/perder a sessão). A persistência
+> opcional V2 (`tools/root_persist.sh`, H536X 15.0.4.5537, Miragem v1.1.0/Studio
+> 1.1.0 em preparação) é separada e também não altera firmware; veja
+> [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ## Fluxo no PC/Android
 
@@ -107,8 +110,11 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
   validação em hardware automática para kernels novos.
 - O ParseJSON UAF/descoberta dinâmica depende do layout `libBrightScript`/libc
   da build; se a descoberta falhar, o app mostra fallback/bloqueio sem escrever.
-- Não há flash/MTD write/update/reboot pelo Studio; root/superroot somem no
-  reboot.
+- Não há flash/MTD write/update/reboot pelo Studio; no fluxo padrão
+  root/superroot somem no reboot. O root persistente V2 opcional (`tools/root_persist.sh`,
+  H536X 15.0.4.5537, Miragem v1.1.0/Studio 1.1.0 em preparação; app Roku 1.2.8
+  inalterado) restaura root/superroot/manager/SSH no boot — veja
+  [`PERSISTENCE.md`](PERSISTENCE.md).
 - Testes unitários no Windows: `npm test` (inclui paridade H536X/Semp e
   geração de zip/runtime-config/test-result; sem fixtures reais os 2 testes de
   paridade pulam; também cobre ECP 403 em `/query/apps` e paridade i18n

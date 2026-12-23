@@ -403,12 +403,20 @@ Superroot (Ajustes) fica disponível.
 
 ### 3.7 Depois de reiniciar a TV
 
-O root **não persiste**. A TV volta ao normal; o PC pode continuar com os
+O root **não persiste** no fluxo padrão. A TV volta ao normal; o PC pode continuar com os
 servidores no ar. Basta abrir o instalador e repetir o passo 3.5 (não precisa
 recompilar nada): o `install_manager.sh` restaura o Dropbear de
 `/nvram/miragem/ssh` e sobe o SSH na 22 de novo. No caminho A, reabra o app
 `Miragem` no slot `dev` (ou reenvie/relance conforme o caso) e o app refaz a
 descoberta/root; em ambos root/superroot são de sessão.
+
+> **Opcional (Miragem v1.1.0 / Studio 1.1.0 — em preparação, app Roku 1.2.8
+> inalterado):** na **H536X 15.0.4.5537** há root persistente pós-boot V2
+> validado em reboot real com `tools/root_persist.sh` (`stage`/`check`/
+> `enable --confirm-enable`/`disable`): restaura root/superroot/manager/SSH
+> automaticamente após ligar, sem abrir o app; firewall/hosts do Privacy
+> continuam de sessão. Requer root/superroot iniciais e tem riscos/rollback —
+> veja [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ### 3.8 Problemas comuns
 
@@ -457,7 +465,7 @@ descoberta/root; em ambos root/superroot são de sessão.
 
 Miragem v1.0.11 has **two paths** that reach the same state (root + superroot,
 manager 8090, SSH 22, shell 2222) on Roku OS **15.0.4** (verified on H536X /
-PTV24G5YR2CP). **Do not update to 16.0**; root does not survive a reboot.
+PTV24G5YR2CP). **Do not update to 16.0**; by default the root does not survive a reboot (optional root persistence V2 on H536X 15.0.4.5537: Miragem v1.1.0 / Studio 1.1.0, see [`PERSISTENCE.md`](PERSISTENCE.md); app Roku 1.2.8 unchanged).
 
 - **Path A — Miragem Studio + Roku app `miragem-roku.zip` (ParseJSON UAF, no
   Ginga):** works on TVs in developer mode (also outside Brazil / without

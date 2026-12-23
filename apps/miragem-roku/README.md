@@ -107,7 +107,12 @@ kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.m
 - **App SDK em slot oculto de tema/screensaver (correção 1.2.7)**: `tools/apps.sh` (md5 `1d0cab31ebb649fa26a25fd9ed4b44ee`) define `SDKLauncherSupported=1` no attr vivo (`rawstr`) e no attr JSON para apps BrightScript/SceneGraph não-NDK (evita `503`/`EXIT_APP_ERROR` no launch), e o `remove` restaura valores SSO via fallback `rawstr` (`avisos=0`). Validado na H536X com o **Miragem Privacy 1.0.1** no slot oculto `709724`; relatório `brightscript-re/PRIVACY-APP.md`.
 - **Slot screensaver/tema ativo (correção 1.2.6)**: o Roku restaura o pacote/attr original de slots screensaver/tema visíveis (ex.: `5534` Relógio analógico, `m._c.has_screensaver=1` sem `m.hidden=1`), mesmo com root. O `apps.sh` agora detecta slots voláteis (`attr_file_volatile`/`meta_slot_volatile`), só considera seguros theme/screensaver ocultos (`m.hidden=1`), recusa novo `install` em slot volátil e o `reapply` **migra** o app para slot oculto seguro (Auto → `696778`), preservando pacote/registro/LinkDB e restaurando o original do slot antigo. Na TV H536X: Doom migrado `5534 -> 696778` (`live:true`, Home/ECP/launch `doom_ndk`, estável após ocioso), 5534 de volta ao Relógio analógico; app 1.2.6/Studio 1.0.8; relatório `brightscript-re/STORE-SLOT-BUG3.md`.
 - **Reaplicação após root/reboot (correção 1.2.5)**: o retag/overlay é de
-  sessão (RAM/tmpfs). `after_root.sh` (legacy H536X e runtime-config) agora
+  sessão (RAM/tmpfs). O root persistente pós-boot V2 opcional (**Miragem v1.1.0
+  / Studio 1.1.0 — em preparação; app Roku 1.2.8 inalterado**, H536X
+  15.0.4.5537, `tools/root_persist.sh`) restaura root/superroot/manager/SSH
+  automaticamente no boot e executa este `reapply`; firewall/hosts do Privacy
+  continuam de sessão — veja [`docs/PERSISTENCE.md`](../../docs/PERSISTENCE.md).
+  `after_root.sh` (legacy H536X e runtime-config) agora
   persiste `/nvram/miragem/apps.sh` e executa `apps.sh reapply` depois de subir
   superroot/manager/SSH; o app **1.2.5**, ao abrir no manager com root online,
   chama `POST /api/apps/reapply` uma vez por execução (`miragemd` novo endpoint)

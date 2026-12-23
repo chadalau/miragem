@@ -85,6 +85,13 @@ multi-app/NDK depende do superroot e, quando o Miragem inicia, reaplica
 somente apps já instalados no registro (não instala NDK automaticamente). O uso manual abaixo (§3) continua disponível para diagnóstico e
 validação passo a passo.
 
+> **Root persistente opcional (Miragem v1.1.0 / Studio 1.1.0 — em preparação;
+> app Roku 1.2.8 inalterado):** na H536X 15.0.4.5537, `tools/root_persist.sh`
+> instala um hook de boot V2 validado que sobe root/superroot/manager/SSH e
+> reaplica os apps do registro automaticamente após reboot; o estado do grsec
+> continua sendo reaplicado a cada boot (não fica gravado no firmware). Ver
+> [`PERSISTENCE.md`](PERSISTENCE.md).
+
 ## 2. O que é desligado (H536X / 15.0.4.5537)
 
 Bloco de flags do grsec: base **`0x8091e518`** (tabela `ctl_table` em
@@ -349,4 +356,7 @@ O `tools/install_manager.sh` instala também `mqfd`, `ecp` e os dois helpers em
 ## 7. Aviso
 
 Desligar o grsecurity reduz a proteção do aparelho — use só na **sua** TV,
-para pesquisa. Nada disso persiste no boot e nada é redistribuído.
+para pesquisa. Nada disso persiste no boot (o root persistente V2 opcional é
+uma automação separada que reaplica o superroot a cada boot na H536X
+15.0.4.5537 — Miragem v1.1.0/Studio 1.1.0 em preparação; ver
+[`PERSISTENCE.md`](PERSISTENCE.md)) e nada é redistribuído.

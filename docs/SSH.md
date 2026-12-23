@@ -133,9 +133,14 @@ aponta o subsystem `sftp` para `/tmp/miragem/ssh/bin/sftp-server`.
 
 ## Subir / reinstalar / restaurar após reboot
 
-O root da TV continua sendo **por boot** (não persiste no flash; ver
-`docs/RE.md`). Os binários e chaves SSH ficam em `/nvram/miragem/ssh`; quando o
-root sobe de novo, basta um script restaurar `/tmp/miragem/ssh` e iniciar:
+O root da TV continua sendo **por boot** no fluxo padrão (não persiste no flash; ver
+`docs/RE.md`). Na **H536X 15.0.4.5537** há a opção validada de root persistente
+pós-boot V2 (**Miragem v1.1.0 / Studio 1.1.0 — em preparação; app Roku 1.2.8
+inalterado**) via `tools/root_persist.sh`: nesse caso o Dropbear/SSH 22 sobe
+sozinho no boot junto com root/superroot/manager (veja
+[`PERSISTENCE.md`](PERSISTENCE.md)). Os binários e chaves SSH ficam em
+`/nvram/miragem/ssh`; quando o root sobe de novo (manual ou persistente), um
+script restaura `/tmp/miragem/ssh` e inicia:
 
 ```sh
 # instala/atualiza binários + authorized_keys e sobe o Dropbear na 22
@@ -286,9 +291,12 @@ dados de apps/pendrive; só ocupa `/nvram/miragem/ssh` (~650 KB) e `/tmp`.
   (senha definida pelo usuário, sem default) e acompanha o manager. Em ambos
   os fluxos o SSH/SCP/SFTP (porta 22) é instalado no pós-root e persiste
   binários/chaves em `/nvram/miragem/ssh`.
-- **Root pós-reboot**: continua por sessão; o `/nvram/miragem/ssh` só evita
+- **Root pós-reboot**: no fluxo padrão continua por sessão; o `/nvram/miragem/ssh` só evita
   reenviar binários/chaves, mas o Dropbear só sobe de novo após reaplicar o
-  root/exploit (aí `install_manager.sh`/bootstrap restauram e iniciam).
+  root/exploit (aí `install_manager.sh`/bootstrap restauram e iniciam). Com o
+  root persistente V2 opcional na H536X 15.0.4.5537 (**Miragem v1.1.0 /
+  Studio 1.1.0 — em preparação**), o `after_root.sh` já restaura e sobe o
+  Dropbear automaticamente no boot — veja [`PERSISTENCE.md`](PERSISTENCE.md).
 - **SFTP**: subset v3 (sem extensões OpenSSH, sem `statvfs`/`copy-data`);
   `sftp` básico (ls/get/put/mkdir/rm/rename/chmod) funciona. `scp` moderno e
   `scp -O` testados; `scp -O` com espaços no caminho é reconstruído no lado

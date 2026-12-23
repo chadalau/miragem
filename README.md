@@ -27,6 +27,24 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 
 ---
 
+## 🔁 Root persistente entre reboots (opcional, H536X validado)
+
+> **Disponível na Miragem v1.1.0 / Studio 1.1.0 (em preparação; app Roku 1.2.8 inalterado).** Os downloads públicos abaixo continuam sendo os da v1.0.11 até o Commander gerar/publicar os artefatos 1.1.0.
+
+Por padrão o fluxo é **de sessão** (root/superroot/manager/SSH se perdem no reboot). Em **Roku H536X 15.0.4.5537** (`G1G.04E05537A`, kernel 4.9.118) há uma opção **reversível e validada em reboot real**: `tools/root_persist.sh` instala um hook de boot que restaura **root + superroot + manager `8090` + SSH `22` + shell `2222`** automaticamente e reaplica os apps do registro (Doom/Privacy). O firewall/hosts do Miragem Privacy continua de sessão.
+
+```sh
+ROKU_HOST=192.168.1.100 bash tools/root_persist.sh stage
+ROKU_HOST=192.168.1.100 bash tools/root_persist.sh check
+ROKU_HOST=192.168.1.100 bash tools/root_persist.sh enable --confirm-enable
+# reinicie a TV manualmente quando quiser (o enable NÃO reinicia)
+ROKU_HOST=192.168.1.100 bash tools/root_persist.sh disable   # rollback
+```
+
+⚠️ **Riscos/limites:** é opcional e depende de root/superroot ativos inicialmente; usa GhostLock (pode travar/reiniciar em caso raro; há limite de 3 tentativas anti-bootloop e recuperação pelo app Miragem em `dev` + `disable`); deixa SSH root automático no boot (rede confiável); **não** faz flash/MTD/U-Boot/firmware; validado só nesta build/kernel. Documentação completa: [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md).
+
+---
+
 ## ⚠️ Antes de conectar: controle por apps móveis (evita 403 em `/query/apps`)
 
 > Na TV Roku, ative **Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled** (em versões/aparelhos antigos o menu pode aparecer como **External control → Network access → Enabled/Default** ou **Mobile app control**; em alguns modelos o caminho pode ir direto para **Enabled/Permissive** — evite *Permissive* fora de necessidade). Na interface em português, os nomes equivalentes são **Configurações → Sistema → Configurações avançadas do sistema → Controle por aplicativos móveis → Acesso à rede → Ativado**.
@@ -77,6 +95,7 @@ Site e documentação: **[landing/site](docs/SITE.md)** · **[quickstart](docs/Q
 | 🧷 **Correção 1.0.9 (app SDK em slot oculto + reapply)** | `tools/apps.sh` corrigido define `SDKLauncherSupported=1` no attr vivo/JSON para apps BrightScript/SceneGraph (não-NDK) em slots ocultos de tema/screensaver e adiciona fallback `rawstr` no restore (`avisos=0`); App Roku **1.2.7** com o `apps.sh` novo + Studio **1.0.9**; suíte **69/69** Windows; validado na TV H536X com o app Miragem Privacy em `709724` (`live:true`, UI 1280×720) |
 | 🧹 **Correção 1.0.10 (Privacy em repo próprio + hook de remoção)** | App Miragem Privacy movido para https://github.com/teogabrielofc/miragem-privacy (release v1.0.2, LinkDB persistente no NVRAM real via bind alias; firewall/hosts de sessão); repo principal sem `apps/miragem-privacy`/pacote/teste; `tools/apps.sh` (md5 `f59b5439...`) chama `linkdb-restore` antes de remover `privacy`, sem tocar hosts/overlay; App Roku **1.2.8** + Studio **1.0.10**; **65/65** testes Windows |
 | ⚠️ **Correção 1.0.11 (issue #2: 403 em `/query/apps`)** | **Control by mobile apps = Enabled** documentado em README/QUICKSTART/INSTALL §3.3/STUDIO §0/TESTERS/SITE/landing (PT/EN/ES), separado do dev mode/portal Digest; Studio **1.0.11** detecta 403 em `/query/apps`/ECP (card/aviso acionável, portal Digest preservado, wizard não bloqueia, `test-tv.mjs` `apps.forbidden`), i18n 1268 chaves; app Roku 1.2.8 inalterado; **67/67** testes Windows |
+| 🔁 **Root persistente pós-boot V2 (Miragem 1.1.0 / Studio 1.1.0 — em preparação, app Roku 1.2.8 inalterado)** | `tools/root_persist.sh` + `tools/root_persist_boot.sh` + `tools/root_persist_restore_hook.sh`: hook de boot reversível via `/nvram/SharedObjectNumPages`/`S20nvram_sharedobject`; V2 aguarda o Application assentar, usa `gx_bind_soft` legacy/GhostLock/after_root, recria o hook após o `VirtualMemorySettings::Init` apagá-lo (~9 s), limita tentativas a 3 e mantém logs persistentes. **Validado em reboot real na H536X 15.0.4.5537**: root/superroot/manager/SSH sozinhos, apps reaplicados; `disable` reverte. Ver [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md) |
 
 ---
 
@@ -204,7 +223,7 @@ payload/      binários publicados por alvo (opcional)
 | **Tela no PC** | `tools/screen.sh` / `tvscreen.py` (fb1 por tiles; UI apenas, sem vídeo fb0/áudio) — [`docs/SCREEN.md`](docs/SCREEN.md) |
 | **Site/API** | `/`, `/installer`, `/manager`, `/gerador`, `/api/targets`, `/api/payload`, `/api/manager` — [`docs/SITE.md`](docs/SITE.md) |
 
-> Apps NDK/overlays/root são **de sessão** (não persistem reboot). Nada de flash/MTD/U-Boot/update de firmware. Dados de Half-Life/Fruit Ninja não são distribuídos; detalhes nos READMEs de cada app.
+> Apps NDK, overlays, firewall/hosts do Privacy e o root do fluxo padrão são **de sessão** (não persistem reboot); a exceção opcional é o root persistente V2 da Miragem v1.1.0 em `tools/root_persist.sh` (H536X 15.0.4.5537; ver [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md)), que restaura root/superroot/manager/SSH e reaplica os apps do registro, mas não persiste firewall/hosts do Privacy. Nada de flash/MTD/U-Boot/update de firmware. Dados de Half-Life/Fruit Ninja não são distribuídos; detalhes nos READMEs de cada app.
 
 ---
 
@@ -220,7 +239,7 @@ payload/      binários publicados por alvo (opcional)
 ## ⚠️ Aviso e limites
 
 - Use **somente na sua TV**. O fluxo Ginga usa MITM/exploit V8 e o GhostLock explora o kernel: pode haver implicações legais/termos de uso em aparelhos de terceiros.
-- **Root/superroot/SSH/manager são de sessão** e se perdem no reboot; reaplique/ative no app.
+- **Por padrão, root/superroot/SSH/manager são de sessão** e se perdem no reboot; reaplique/ative no app. Opcionalmente, na **H536X 15.0.4.5537**, o root persistente V2 (`tools/root_persist.sh`, **Miragem v1.1.0 / Studio 1.1.0 — em preparação**) restaura root/superroot/manager/SSH automaticamente no boot (ver [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md)); firewall/hosts do Privacy continuam de sessão.
 - **Offsets de kernel são específicos por build**; offsets errados podem causar panic/corrupção. A Semp S42R ainda **não foi validada em TV**.
 - **SSH:** usa chave pública opcional ou senha root padrão **`miragem`** em `/nvram/miragem/ssh/shadow` — troque com `tools/ssh_setup.sh --password 'nova'`. As portas legadas **2222/2323** não têm autenticação enquanto os agentes estão ativos; desligue quando não usar (`docs/SSH.md`).
 - **Senha do portal dev:** definida por você; o Studio não possui valor padrão e exige que você a digite (salva apenas localmente).
@@ -243,6 +262,7 @@ payload/      binários publicados por alvo (opcional)
 | Documento | Conteúdo |
 |---|---|
 | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | Do zero ao root (ParseJSON UAF/Studio e Ginga), portas e problemas comuns |
+| [`docs/PERSISTENCE.md`](docs/PERSISTENCE.md) | Root persistente pós-boot V2 (opcional, Miragem 1.1.0, H536X 15.0.4.5537): como funciona, comandos, validação real, riscos/rollback e limites |
 | [`docs/INSTALL.md`](docs/INSTALL.md) | Instalação detalhada, releases, loja de apps, fallback/autoport |
 | [`docs/STUDIO.md`](docs/STUDIO.md) | Miragem Studio: arquitetura, uso, idiomas, wizard, payload runtime-config, build/CI e segurança |
 | [`docs/TESTERS.md`](docs/TESTERS.md) | Guia de testadores em TVs/kernels novos: risco, fluxo do Studio, coleta, retry, `test-result.json` e issue |

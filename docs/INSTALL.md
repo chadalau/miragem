@@ -554,10 +554,15 @@ Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
 
 ### 4.10 Limites conhecidos
 
-- Root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
+- No fluxo padrão, root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
   U-Boot e o payload nativo não executa (PaX MPROTECT / mounts `noexec`).
   Reabra o instalador (Ginga) ou o app `Miragem`/Studio (ParseJSON) depois de
-  ligar a TV. Ver `docs/RE.md`.
+  ligar a TV. Ver `docs/RE.md`. **Exceção opcional validada (Miragem v1.1.0 /
+  Studio 1.1.0 — em preparação; app Roku 1.2.8 inalterado):** na H536X
+  15.0.4.5537, `tools/root_persist.sh` instala o root persistente pós-boot V2
+  (root/superroot/manager/SSH restaurados automaticamente; firewall/hosts do
+  Privacy continuam de sessão); veja [`PERSISTENCE.md`](PERSISTENCE.md),
+  riscos e rollback.
 - **Ginga** ainda depende do PC na instalação inicial: o loader nativo abre
   TCP direto para o host e o `gx_bind` usa o IP do PC (informado no
   instalador). O site, o instalador, o catálogo, `tools/ssh/*` e os

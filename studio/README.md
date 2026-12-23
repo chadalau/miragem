@@ -163,7 +163,7 @@ node scripts/test-tv.mjs --host 192.168.18.76 --password '<senha-do-portal-dev>'
 # ou: ROKU_PORTAL_PASS='<senha-do-portal-dev>' node scripts/test-tv.mjs --host 192.168.18.76
 ```
 
-Só faz leituras/GETs (ECP, portal com Digest, manager se ativo) e teste de portas; nunca instala, não envia `/launch`, teclas, root ou reboot. A senha do portal dev é definida pelo usuário no dev mode da TV e **não tem valor padrão no app**: informe em `--password` ou `ROKU_PORTAL_PASS` (sem ela o teste pula o Digest/portal e avisa no relatório). TV de referência: H536X / Philco PTV24G5YR2CP, Roku OS 15.0.4.5537 (build `G1G.04E05537A`), kernel 4.9.118, manager 8090/root/superroot ativos (por boot).
+Só faz leituras/GETs (ECP, portal com Digest, manager se ativo) e teste de portas; nunca instala, não envia `/launch`, teclas, root ou reboot. A senha do portal dev é definida pelo usuário no dev mode da TV e **não tem valor padrão no app**: informe em `--password` ou `ROKU_PORTAL_PASS` (sem ela o teste pula o Digest/portal e avisa no relatório). TV de referência: H536X / Philco PTV24G5YR2CP, Roku OS 15.0.4.5537 (build `G1G.04E05537A`), kernel 4.9.118, manager 8090/root/superroot ativos (por boot no fluxo padrão; root persistente pós-boot V2 opcional na H536X — Miragem v1.1.0 / Studio 1.1.0 em preparação, app Roku 1.2.8 inalterado — ver `docs/PERSISTENCE.md`).
 
 ## Documentação
 
