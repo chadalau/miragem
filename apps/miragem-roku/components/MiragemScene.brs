@@ -3571,6 +3571,35 @@ function dynPtrHasZero(p as LongInteger) as Boolean
     end for
     return false
 end function
+function dynAlignLabel(addr as LongInteger) as String
+    if addr = 0 then return "zero"
+    if (addr and &hfff) = 0 then return "4K"
+    if (addr and 255) = 0 then return "256B"
+    return "unaligned"
+end function
+sub dynNote(st as Object, msg as String)
+    if st = invalid then return
+    if st["dynDiag"] = invalid then st["dynDiag"] = []
+    if st["dynDiag"].Count() < 24 then st["dynDiag"].Push(msg)
+    print "MIRAGEM: dyn diag "; msg
+end sub
+sub dynFailSummary(st as Object, msg as String)
+    if st <> invalid then st["summary"] = msg
+    dynNote(st, msg)
+    if m <> invalid and m.installer <> invalid then m.installer.discSummary = msg
+end sub
+function dynWalkSummary(st as Object) as String
+    w = invalid
+    if st <> invalid then w = st["dynWalk"]
+    if w = invalid or type(w) <> "roAssociativeArray" then return "sem dados da caminhada"
+    return "steps=" + Str(w.steps).Trim() + " lastNext=0x" + dynPtrHex(w.lastNext) + " lastName=0x" + dynPtrHex(w.lastName) + " exit=" + w.exit + " hdrMax=" + Str(w.maxHeaderLen).Trim() + " hdrCurto=" + Str(w.shortHeaders).Trim() + " hdrVazio=" + Str(w.emptyHeaders).Trim()
+end function
+function dynLibScanSummary(st as Object) as String
+    s = invalid
+    if st <> invalid then s = st["dynLibScan"]
+    if s = invalid or type(s) <> "roAssociativeArray" then return "sem dados do scan ELF"
+    return "checked=" + Str(s.checked).Trim() + " ok4=" + Str(s.ok).Trim() + " curtos=" + Str(s.short).Trim() + " vazios=" + Str(s.empty).Trim() + " exit=" + s.exit
+end function
 function dynChooseBufBase(addr as LongInteger, marginStart as LongInteger) as LongInteger
     mrg = marginStart
     w = addr - mrg
@@ -3646,6 +3675,7 @@ sub dynPrepTemplate(st as Object)
 end sub
 sub dynSetupReader(st as Object, domain as LongInteger, addr as LongInteger)
     dynPrepTemplate(st)
+    st["readerOk"] = false
     st["seq"] = st["seq"] + 1
     src = st["pre"] + dynUniq8(st["seq"]) + st["suf"]
     rdataHex = "41414141" + dynHex32Raw(domain) + dynHex32Raw(addr) + "41414141"
@@ -3671,6 +3701,12 @@ sub dynSetupReader(st as Object, domain as LongInteger, addr as LongInteger)
     if st["setupRefs"] = invalid then st["setupRefs"] = []
     st["setupRefs"].Push({ hold: hold, drain: drain })
     j = ParseJSON(src)
+    if j = invalid then
+        st["rJ"] = invalid
+        st["rYs"] = invalid
+        st["out"] = invalid
+        return
+    end if
     for i = 0 to ys.Count() - 1
         ys[i].FromHexString(rdataHex)
     end for
@@ -3681,15 +3717,33 @@ sub dynSetupReader(st as Object, domain as LongInteger, addr as LongInteger)
     out = CreateObject("roByteArray")
     out.FromAsciiString("PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP")
     st["out"] = out
+    st["readerOk"] = true
 end sub
 function dynFakeRead(st as Object, domain as LongInteger, addr as LongInteger) as Object
     rdataHex = "41414141" + dynHex32Raw(domain) + dynHex32Raw(addr) + "41414141"
-    ys = st["rYs"]
-    for i = 0 to ys.Count() - 1
-        ys[i].FromHexString(rdataHex)
+    rys = st["rYs"]
+    if rys = invalid then
+        st["dynReadUnavailable"] = true
+        return CreateObject("roByteArray")
+    end if
+    for i = 0 to rys.Count() - 1
+        rys[i].FromHexString(rdataHex)
     end for
-    v = st["rJ"]["a"]
+    rj = st["rJ"]
+    if rj = invalid then
+        st["dynReadUnavailable"] = true
+        return CreateObject("roByteArray")
+    end if
+    v = rj["a"]
     out = st["out"]
+    if out = invalid then
+        out = CreateObject("roByteArray")
+        st["out"] = out
+    end if
+    if v = invalid or (type(v) <> "String" and type(v) <> "roString") then
+        st["dynReadInvalid"] = true
+        return CreateObject("roByteArray")
+    end if
     r = out.FromAsciiString(v)
     return out
 end function
@@ -3705,40 +3759,129 @@ end sub
 function dynFindClassByName(st as Object, domain as LongInteger, page as LongInteger, wantHex as String, startCls as LongInteger) as LongInteger
     cls = startCls
     seen = 0
+    visited = []
+    exitWhy = "not_found"
+    lastNext = 0
+    lastName = 0
+    shortHeaders = 0
+    emptyHeaders = 0
+    shortNames = 0
+    emptyNames = 0
+    maxHeaderLen = 0
+    wantLen = Int(Len(wantHex) / 2)
     while cls > 4096 and seen < 64
+        dup = false
+        for each oldCls in visited
+            if oldCls = cls then dup = true
+        end for
+        if dup then
+            exitWhy = "cycle"
+            exit while
+        end if
+        visited.Push(cls)
         seen = seen + 1
         b = dynFakeRead(st, domain, cls)
-        if b.Count() < 12 then return 0
+        bh = b.Count()
+        if bh > maxHeaderLen then maxHeaderLen = bh
+        if bh < 12 then
+            if bh <= 0 then
+                emptyHeaders = emptyHeaders + 1
+                exitWhy = "header_empty"
+            else
+                shortHeaders = shortHeaders + 1
+                exitWhy = "short_header(" + Str(bh).Trim() + "B<NUL?)"
+            end if
+            exit while
+        end if
         nxt = dynU32(b.GetSignedLong(1))
         namep = dynU32(b.GetSignedLong(2))
-        if namep <= 4096 then return 0
+        lastNext = nxt
+        lastName = namep
+        if namep <= 4096 then
+            exitWhy = "name_ptr_invalid"
+            exit while
+        end if
         nb = dynFakeRead(st, domain, namep)
-        if nb.Count() > 0 and nb.ToHexString() = wantHex then return cls
-        if nxt = cls or nxt <= 4096 then return 0
-        if (nxt and &hfff00000) <> (page and &hfff00000) then return 0
+        nh = nb.Count()
+        if nh > 0 then
+            if nb.ToHexString() = wantHex then
+                return cls
+            end if
+            if nh < wantLen then shortNames = shortNames + 1
+        else
+            emptyNames = emptyNames + 1
+        end if
+        if nxt = cls then
+            exitWhy = "self_loop"
+            exit while
+        end if
+        if nxt <= 4096 then
+            exitWhy = "next_invalid"
+            exit while
+        end if
+        if (nxt and &hfff00000) <> (page and &hfff00000) then
+            exitWhy = "next_out_of_region"
+            exit while
+        end if
         cls = nxt
     end while
+    if exitWhy = "not_found" and seen >= 64 then exitWhy = "step_limit"
+    st["dynWalk"] = { start: startCls, found: 0, steps: seen, lastCls: cls, lastNext: lastNext, lastName: lastName, exit: exitWhy, maxHeaderLen: maxHeaderLen, shortHeaders: shortHeaders, emptyHeaders: emptyHeaders, shortNames: shortNames, emptyNames: emptyNames }
+    dynNote(st, "walk " + wantHex + " start=0x" + dynPtrHex(startCls) + " steps=" + Str(seen).Trim() + " lastNext=0x" + dynPtrHex(lastNext) + " lastName=0x" + dynPtrHex(lastName) + " exit=" + exitWhy + " hdrMax=" + Str(maxHeaderLen).Trim() + " hdrCurto=" + Str(shortHeaders).Trim() + " hdrVazio=" + Str(emptyHeaders).Trim() + " namesCurto=" + Str(shortNames).Trim() + " namesVazio=" + Str(emptyNames).Trim())
     return 0
 end function
 function dynFindLibBaseByReader(st as Object, domain as LongInteger, ptr as LongInteger) as LongInteger
     page = Int(ptr / 4096) * 4096
+    checked = 0
+    okReads = 0
+    shortReads = 0
+    emptyReads = 0
+    emptyStreak = 0
+    exitWhy = "not_found"
     for i = 0 to 1024
+        if page < 4096 then
+            exitWhy = "below_min"
+            exit for
+        end if
+        checked = checked + 1
         b = dynFakeRead(st, domain, page)
-        if b.Count() >= 4 then
+        cnt = b.Count()
+        if cnt >= 4 then
+            okReads = okReads + 1
+            emptyStreak = 0
             hx = b.ToHexString()
             if Left(hx, 8) = "7F454C46" then return page
+        else if cnt > 0 then
+            shortReads = shortReads + 1
+            emptyStreak = emptyStreak + 1
+        else
+            emptyReads = emptyReads + 1
+            emptyStreak = emptyStreak + 1
         end if
-        if page < 4096 then exit for
+        if emptyStreak >= 128 then
+            exitWhy = "empty_streak_128"
+            exit for
+        end if
         page = page - 4096
     end for
+    if exitWhy = "not_found" then exitWhy = "page_limit"
+    st["dynLibScan"] = { start: ptr, found: 0, checked: checked, ok: okReads, short: shortReads, empty: emptyReads, exit: exitWhy }
+    dynNote(st, "libscan start=0x" + dynPtrHex(ptr) + " falhou checked=" + Str(checked).Trim() + " ok4=" + Str(okReads).Trim() + " curtos=" + Str(shortReads).Trim() + " vazios=" + Str(emptyReads).Trim() + " exit=" + exitWhy)
     return 0
 end function
 function dynFullFakeGroom(st as Object, tplFile as String, keyLetter as String, robaClass as LongInteger, page as LongInteger, bufBase as LongInteger) as Object
     domain = page + 1
     listNext = page + &h30
     listPrev = page + &h34
-    if dynPtrHasZero(robaClass) or dynPtrHasZero(domain) or dynPtrHasZero(listNext) or dynPtrHasZero(listPrev) or dynPtrHasZero(bufBase) then
-        print "MIRAGEM: dyn fake ptr contem byte zero; abortando"
+    badPtrs = ""
+    if dynPtrHasZero(robaClass) then badPtrs = badPtrs + " robaClass"
+    if dynPtrHasZero(domain) then badPtrs = badPtrs + " domain"
+    if dynPtrHasZero(listNext) then badPtrs = badPtrs + " listNext"
+    if dynPtrHasZero(listPrev) then badPtrs = badPtrs + " listPrev"
+    if dynPtrHasZero(bufBase) then badPtrs = badPtrs + " bufBase"
+    if badPtrs <> "" then
+        print "MIRAGEM: dyn fake ptr contem byte zero; abortando:"; badPtrs
+        dynNote(st, "fake groom recusado: ponteiro com byte zero (" + badPtrs + ") pageAlign=" + dynAlignLabel(page))
         return invalid
     end if
     fakeHex = dynJsonEscHex32(listNext) + dynJsonEscHex32(listPrev) + dynJsonEscHex32(robaClass) + dynJsonEscHex32(&h41414141) + dynJsonEscHex32(&h42424242) + dynJsonEscHex32(domain) + dynJsonEscHex32(bufBase) + dynJsonEscHex32(&h20202020) + "ffffff"
@@ -3746,10 +3889,16 @@ function dynFullFakeGroom(st as Object, tplFile as String, keyLetter as String, 
     rba.FromHexString(fakeHex)
     fakeEsc = rba.ToAsciiString()
     raw = ReadAsciiFile(tplFile)
-    if raw = invalid or raw = "" then return invalid
+    if raw = invalid or raw = "" then
+        dynNote(st, "fake groom: template ausente/vazio " + tplFile)
+        return invalid
+    end if
     marker = "FAKEPLACEHOLDER00"
     mp = Instr(1, raw, marker)
-    if mp = 0 then return invalid
+    if mp = 0 then
+        dynNote(st, "fake groom: marker FAKEPLACEHOLDER00 ausente em " + tplFile)
+        return invalid
+    end if
     pre = Left(raw, mp - 1)
     suf = Mid(raw, mp + Len(marker))
     src = pre + fakeEsc + suf
@@ -3762,7 +3911,10 @@ function dynFullFakeGroom(st as Object, tplFile as String, keyLetter as String, 
     if st["fakeHolds"] = invalid then st["fakeHolds"] = []
     st["fakeHolds"].Push(hold)
     j = ParseJSON(src)
-    if j = invalid then return invalid
+    if j = invalid then
+        dynNote(st, "fake groom: ParseJSON invalid em " + tplFile)
+        return invalid
+    end if
     if st["fakeJs"] = invalid then st["fakeJs"] = []
     st["fakeJs"].Push(j)
     return j[keyLetter]
@@ -3943,73 +4095,104 @@ function dynPrepareParseJson() as Boolean
             b3 = (high3 >> 16) and 255
             if b1 <> 0 and b2 <> 0 and b3 <> 0 then exit for
         end if
+        if leak > 0 then dynNote(st, "leak try=" + Str(attempt).Trim() + " rejeitado: low=0x" + dynHex2(leak and 255) + " high3=0x" + dynPtrHex(high3))
         leak = 0
     end for
     if leak <= 0 then
-        st["summary"] = "Discovery dinamica: p11b/split nao retornou classHigh3 valido apos tentativas"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: p11b/split nao retornou classHigh3 valido apos 4 tentativas")
         return false
     end if
+    ' bucket de 256 B (classHigh3 << 8); nao exigir alinhamento 4K
     page = (leak >> 8) * 256
     domain = page + 1
-    print "MIRAGEM: dyn classHigh3=0x"; dynPtrHex(leak >> 8); " page=0x"; dynPtrHex(page)
+    align = dynAlignLabel(page)
+    print "MIRAGEM: dyn classHigh3=0x"; dynPtrHex(leak >> 8); " page=0x"; dynPtrHex(page); " align="; align
     dynSetupReader(st, domain, page + 4)
+    if st["rJ"] = invalid then
+        dynFailSummary(st, "Discovery dinamica: falha ao criar reader split (ParseJSON invalid) sem leituras")
+        return false
+    end if
     found = 0
     libNamePtr = 0
+    scanReadOk = 0
+    scanShort = 0
+    scanEmpty = 0
+    scanMaxLen = 0
+    scanNameShort = 0
+    scanNameEmpty = 0
+    scanNameBad = 0
+    wantRO = "726F537472696E67"
+    wantLen = Int(Len(wantRO) / 2)
     for low = 0 to 252 step 4
         b = dynFakeRead(st, domain, page + low)
-        if b.Count() = 12 then
+        cnt = b.Count()
+        if cnt > scanMaxLen then scanMaxLen = cnt
+        if cnt >= 12 then
+            scanReadOk = scanReadOk + 1
             np = dynU32(b.GetSignedLong(2))
             if np > 4096 and np < 4294967296.0 then
                 nb = dynFakeRead(st, domain, np)
-                if nb.Count() > 0 and nb.ToHexString() = "726F537472696E67" then
-                    found = page + low
-                    libNamePtr = np
-                    exit for
+                ncnt = nb.Count()
+                if ncnt > 0 then
+                    if nb.ToHexString() = wantRO then
+                        found = page + low
+                        libNamePtr = np
+                        exit for
+                    end if
+                    if ncnt < wantLen then
+                        scanNameShort = scanNameShort + 1
+                    else
+                        scanNameBad = scanNameBad + 1
+                    end if
+                else
+                    scanNameEmpty = scanNameEmpty + 1
                 end if
             end if
+        else if cnt > 0 then
+            scanShort = scanShort + 1
+        else
+            scanEmpty = scanEmpty + 1
         end if
     end for
     if found = 0 then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: classe roString nao encontrada em page=0x" + dynPtrHex(page)
-        m.installer.discSummary = st["summary"]
+        st["dynScan"] = { bucket: page, align: align, slots: 64, ok12: scanReadOk, short: scanShort, empty: scanEmpty, maxLen: scanMaxLen, nameShort: scanNameShort, nameEmpty: scanNameEmpty, nameBad: scanNameBad }
+        msg = "Discovery dinamica: roString nao localizada/confirmada em bucket=0x" + dynPtrHex(page) + " align=" + align + " (varredura 64 slots: header>=12B=" + Str(scanReadOk).Trim() + ", curtos/NUL=" + Str(scanShort).Trim() + ", vazios=" + Str(scanEmpty).Trim() + ", maxLen=" + Str(scanMaxLen).Trim() + ", name curto=" + Str(scanNameShort).Trim() + ", name vazio=" + Str(scanNameEmpty).Trim() + ")"
+        if scanShort > 0 or scanEmpty > 0 or scanNameShort > 0 or scanNameEmpty > 0 then
+            msg = msg + "; leituras curtas/NUL impedem header de 12B ou nome completo (layout 16.0 nao assumido)"
+        end if
+        dynFailSummary(st, msg)
         return false
     end if
     roba = dynFindClassByName(st, domain, page, "726F427974654172726179", found)
     if roba = 0 then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: classe roByteArray nao encontrada a partir de 0x" + dynPtrHex(found)
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: roByteArray nao encontrada a partir de roString=0x" + dynPtrHex(found) + " (" + dynWalkSummary(st) + ")")
         return false
     end if
     libBase = dynFindLibBaseByReader(st, domain, libNamePtr)
     if libBase = 0 then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: base ELF libBrightScript nao encontrada a partir de 0x" + dynPtrHex(libNamePtr)
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: base ELF libBrightScript nao encontrada a partir de namePtr=0x" + dynPtrHex(libNamePtr) + " (" + dynLibScanSummary(st) + ")")
         return false
     end if
     print "MIRAGEM: dyn roString=0x"; dynPtrHex(found); " roByteArray=0x"; dynPtrHex(roba); " libBrightScript=0x"; dynPtrHex(libBase)
     buf1 = dynChooseBufBase(libBase, &h111104)
     if buf1 = 0 then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: nao foi possivel escolher janela de leitura para libBrightScript"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: nao foi possivel escolher janela de leitura para libBrightScript (base=0x" + dynPtrHex(libBase) + ")")
         return false
     end if
     v1 = dynFullFakeGroom(st, "pkg:/discovery_fake_lib.json", "b", roba, page, buf1)
     if v1 = invalid then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: falha ao criar fake roByteArray (libBrightScript)"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: falha ao criar fake roByteArray (libBrightScript)")
         return false
     end if
     verify = dynFaU32(v1, buf1, libBase)
     if verify <> &h464c457f then
         dynCleanupReader(st)
-        st["summary"] = "Discovery dinamica: fake roByteArray nao leu ELF libBrightScript (verify=" + Str(verify).Trim() + ")"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: fake roByteArray nao leu ELF libBrightScript (base=0x" + dynPtrHex(libBase) + " verify=0x" + dynPtrHex(verify) + ")")
         return false
     end if
     dynCleanupReader(st)
@@ -4017,62 +4200,54 @@ function dynPrepareParseJson() as Boolean
     x = Val("1")
     info1 = dynElfInfo(v1, buf1, libBase)
     if info1 = invalid then
-        st["summary"] = "Discovery dinamica: ELF libBrightScript invalido"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: ELF libBrightScript invalido (base=0x" + dynPtrHex(libBase) + ")")
         return false
     end if
     dyn1 = dynReadDynamic(v1, buf1, info1)
     gotStrtod = dynFindGotForSymbol(v1, buf1, info1, dyn1, "strtod")
     if gotStrtod <= 0 then
-        st["summary"] = "Discovery dinamica: GOT strtod nao encontrado via ELF/dynamic/rel.plt"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: GOT strtod nao encontrado via ELF/dynamic/rel.plt (libBase=0x" + dynPtrHex(libBase) + ")")
         return false
     end if
     strtod = dynFaU32(v1, buf1, gotStrtod)
     if strtod <= 0 then
-        st["summary"] = "Discovery dinamica: GOT strtod invalida"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: GOT strtod invalida (got=0x" + dynPtrHex(gotStrtod) + " val=0x" + dynPtrHex(strtod) + ")")
         return false
     end if
     print "MIRAGEM: dyn GOT strtod=0x"; dynPtrHex(gotStrtod); " strtod=0x"; dynPtrHex(strtod)
     buf2 = dynChooseBufBase(strtod, &h400104)
     if buf2 = 0 then
-        st["summary"] = "Discovery dinamica: nao foi possivel escolher janela de leitura para libc"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: nao foi possivel escolher janela de leitura para libc (strtod=0x" + dynPtrHex(strtod) + ")")
         return false
     end if
     v2 = dynFullFakeGroom(st, "pkg:/discovery_fake_libc.json", "p", roba, page, buf2)
     if v2 = invalid then
-        st["summary"] = "Discovery dinamica: falha ao criar fake roByteArray (libc)"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: falha ao criar fake roByteArray (libc)")
         return false
     end if
     libcBase = dynFindLibBaseByFake(v2, buf2, strtod)
     if libcBase = 0 then
-        st["summary"] = "Discovery dinamica: base ELF libc nao encontrada a partir de strtod=0x" + dynPtrHex(strtod)
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: base ELF libc nao encontrada a partir de strtod=0x" + dynPtrHex(strtod))
         return false
     end if
     info2 = dynElfInfo(v2, buf2, libcBase)
     if info2 = invalid then
-        st["summary"] = "Discovery dinamica: ELF libc invalido"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: ELF libc invalido (base=0x" + dynPtrHex(libcBase) + ")")
         return false
     end if
     dyn2 = dynReadDynamic(v2, buf2, info2)
     sysAddr = dynLookupGnuSymbol(v2, buf2, info2, dyn2, "system")
     if sysAddr <= 0 then
-        st["summary"] = "Discovery dinamica: symbol system nao encontrado em libc (GNU_HASH)"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: symbol system nao encontrado em libc (GNU_HASH; libcBase=0x" + dynPtrHex(libcBase) + ")")
         return false
     end if
     idxG = gotStrtod - buf1
     if idxG < 0 or idxG > &hfffffc then
-        st["summary"] = "Discovery dinamica: offset da GOT fora da janela"
-        m.installer.discSummary = st["summary"]
+        dynFailSummary(st, "Discovery dinamica: offset da GOT fora da janela (got=0x" + dynPtrHex(gotStrtod) + " buf=0x" + dynPtrHex(buf1) + ")")
         return false
     end if
     st["discPage"] = page
+    st["discPageAlign"] = align
     st["discRoString"] = found
     st["discRoByteArray"] = roba
     st["discLibBase"] = libBase
@@ -4085,7 +4260,7 @@ function dynPrepareParseJson() as Boolean
     st["discBuf2"] = buf2
     st["discV1"] = v1
     st["discV2"] = v2
-    summary = "libBrightScript=0x" + dynPtrHex(libBase) + " roString=0x" + dynPtrHex(found) + " roByteArray=0x" + dynPtrHex(roba) + " GOT strtod=0x" + dynPtrHex(gotStrtod) + " strtod=0x" + dynPtrHex(strtod) + " libc=0x" + dynPtrHex(libcBase) + " system=0x" + dynPtrHex(sysAddr)
+    summary = "libBrightScript=0x" + dynPtrHex(libBase) + " roString=0x" + dynPtrHex(found) + " roByteArray=0x" + dynPtrHex(roba) + " GOT strtod=0x" + dynPtrHex(gotStrtod) + " strtod=0x" + dynPtrHex(strtod) + " libc=0x" + dynPtrHex(libcBase) + " system=0x" + dynPtrHex(sysAddr) + " bucketAlign=" + align
     st["summary"] = summary
     m.installer.discSummary = summary
     m.installer.fakeV = v1
@@ -4395,6 +4570,15 @@ sub startParseJsonInstall()
         resetInstallerLog()
         instLogLine("Descoberta dinamica falhou / alvo nao suportado: " + m.installer.deviceInfo)
         if m.installer.discSummary <> "" then instLogLine(m.installer.discSummary)
+        stD = m.installer.disc
+        if stD <> invalid and stD["dynDiag"] <> invalid then
+            nD = stD["dynDiag"].Count()
+            if nD > 0 then
+                for iD = 0 to nD - 1
+                    if iD >= nD - 8 then instLogLine("  " + stD["dynDiag"][iD])
+                end for
+            end if
+        end if
         instLogLine("Nada foi escrito na GOT/kernel; ParseJSON UAF bloqueado por seguranca.")
         instLogLine("Use o metodo Ginga ou verifique os logs MIRAGEM: dyn ... (estruturas/classes/ELF nao reconhecidas).")
         renderInstallerView()

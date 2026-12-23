@@ -154,7 +154,7 @@ Saídas: [`brightscript-re/fallback/h536x-mtd-u501/`](https://github.com/teogabr
 | Kernel | **Linux 4.9.118 ARMv7**, sem KASLR no H536X; outros kernels via autoport/port manual |
 | Região | Brasil (Ginga/ISDB-Tb) **ou** fora do Brasil via ParseJSON UAF + dev mode/sideload |
 | Root / superroot | Sessão (por boot); superroot obrigatório para apps NDK/multi-plugin/manager |
-| Roku OS 16.0 | Não validado; o 16.0 remove a cadeia de certificados usada no MITM do fluxo Ginga |
+| Roku OS 16.0 | **Não validado / não suportado.** O 16.0 remove a cadeia de certificados usada no MITM do fluxo Ginga, e o relato de campo do **16.0.4 build 853 (issue #3)** mostra leak/reader funcionando mas falha estrutural na descoberta de classes (leituras curtas/NUL, header de 12 B não confiável, walk sem `previous`) com app kill antes de GOT/kernel. O app registra diagnóstico (`MIRAGEM: dyn diag`) e bloqueia sem escrever; **não atualize para 16.0** — detalhes em [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) §5 |
 | Persistência de root | Não persistente (por sessão/boot); root e superroot são reaplicados no startup enquanto houver sessão |
 
 ---

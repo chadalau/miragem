@@ -575,4 +575,8 @@ Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
 - **Semp S42R** (`update.roku.tcl.roku`) segue como alvo derivado
   estaticamente e **não validado em TV** (`TODO` de `os`/modelo/KASLR).
 - Roku OS 16.0 quebra a cadeia de certificados do Ginga; o ParseJSON UAF não
-  foi validado no 16.0.
+  foi validado no 16.0. O relato de campo do **16.0.4 build 853 (issue #3)**
+  mostra falha estrutural na descoberta de classes (leituras curtas/NUL, header
+  de 12 B não confiável, walk sem `previous`) e app kill antes de GOT/kernel —
+  **não suportado/não corrigido**; o app só registra diagnóstico e bloqueia
+  sem escrever. Detalhes: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.

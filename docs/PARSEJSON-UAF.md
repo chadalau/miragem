@@ -104,9 +104,13 @@ implementada em BrightScript (`MiragemScene.brs`, funções `dyn*`) faz:
 2. **Reader reutilizável (`dynSetupReader`):** split-UAF com drain `N=1024` e
    `bigkey` único por parse cria um fake `roString` reutilizável; o
    `dataPtr` é trocado sem novo `ParseJSON`.
-3. **Página de classes:** varredura de 4 em 4 bytes acha `roString` e
-   `roByteArray` **pelo nome**; o ponteiro de nome leva à base ELF do
-   `libBrightScript.so` descendo páginas.
+3. **Janela/bucket de classes:** varredura de 4 em 4 bytes no bucket de
+   256 B (`(classHigh3 << 8)`, que **não precisa ser alinhado a 4 KiB**)
+   acha `roString` e `roByteArray` **pelo nome**; o ponteiro de nome leva à
+   base ELF do `libBrightScript.so` descendo páginas. Leituras curtas
+   (string delimitada por comprimento que para no primeiro `0x00`) não são
+   completadas com zeros: header/nome incompletos contam como falha
+   diagnóstica e bloqueiam a etapa com segurança.
 4. **Fake `roByteArray` full-overwrite:** cria janelas de leitura de até
    ~16 MB (`lastUsed=0x00ffffff`) para o `libBrightScript` e para a libc.
 5. **ELF32/ARM em BRS:** lê `PT_DYNAMIC`, `DT_SYMTAB/STRTAB`, `DT_REL`/
@@ -187,7 +191,69 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
   `u501sh` na porta **2223** (uid 501, somente leitura) para coleta/autoport
   com [`tools/fallback_kernel.py`](../tools/fallback_kernel.py).
 
-## 5. Estado atual e validação
+## 5. Relato de campo — Roku OS 16.0.4 build 853 (issue #3)
+
+> **Status:** relato de campo **não validado** como suporte e **não corrigido**
+> nesta rodada. O Roku OS **16.0.4 build 853** (sem entrada em
+> `brightscript_targets.json`, descoberta dinâmica pura) **não completa** a
+> cadeia: o leak e o reader funcionam, mas a localização de classes falha e a
+> execução termina em app kill antes de qualquer GOT/kernel write. **Não
+> atualize uma TV para 16.0 para testar** e **não trate 16.0.4 como alvo
+> suportado**.
+
+Dados observados no relato (RJohnsonPGH, [#3](https://github.com/teogabrielofc/miragem/issues/3)):
+
+| Item | Observado em 16.0.4 build 853 |
+|---|---|
+| `dynLeak` | estável (`classHigh3=0x455D9B`), derivando `0x455D9B00` |
+| Alinhamento derivado | `0x455D9B00` é **256B-alinhado, não 4K-alinhado** (bucket de 256 B; não assumir página 4K) |
+| `roString` localizado | `0x455D9BD4` (dentro do bucket `0x455D9B00`) |
+| Reader | funciona e devolve string **delimitada por comprimento**, parando no primeiro `0x00` (ex.: `len=9`, às vezes `len=0`) |
+| Qualidade da região | página/bucket só ~30% legível (`readOk=19/64`, `full12=2`, máx. 128 B) |
+| Walk de classes | `[+4]=next`, `[+8]=name` chega a `next=0x00000000` e `name_ptr_invalid` após ~2 passos |
+| Leituras deslocadas | `+1`/`+2` não se comportam como o mesmo buffer deslocado; **proveniência dos ponteiros não confirmada** |
+| Fim da execução | app kill durante a descoberta; **nenhum GOT/kernel write** |
+| GOT/kernel | não alcançados; GhostLock nunca rodou nesse relato |
+
+**O que é fato observado vs. hipótese:**
+
+- **Fato:** o header fixo de 12 B e a premissa de leitura densa/contínua não se
+  sustentam nesse build; leituras curtas por `0x00` fazem `Count() < 12` e o
+  modelo `next/name` só para frente termina em nulo/nome inválido.
+- **Hipótese (não confirmada):** a causa do app kill (leitura em região não
+  mapeada, comprimento tratado como válido ou layout divergente). Não há crash
+  dump nem mensagem de runtime capturada do build.
+- **Não estabelecido:** layout/offsets reais do 16.0.4, existência de
+  ponteiro `previous`, ordem/byte-swap dos campos, semântica exata do reader
+  (absoluto vs. posição fixa do buffer). Nada disso virou constante nem
+  entrada em `brightscript_targets.json`.
+
+**Melhorias seguras no app (diagnóstico/guardas, não suporte a 16.0):** o app
+agora registra alinhamento do bucket (4K/256B/unaligned), contagem de leituras
+`>=12 B`/curtas-NUL/vazias e `maxLen` na varredura, motivo de saída do walk
+com `lastNext`/`lastName`/passos/ciclo e resumo do scan ELF; trata `Count() < 12`
+e reader inválido sem `GetSignedLong` fora de faixa, limpa o resultado em
+leitura inválida e nunca mascara a falha. Isso **não** valida nem corrige o
+16.0.4 — apenas evita crash silencioso/loop e deixa a causa visível nos logs
+`MIRAGEM: dyn diag` e no resumo do instalador.
+
+**Próximos experimentos sugeridos (somente em sessão própria, sem
+GhostLock/escritas enquanto classes/ELF/GOT não forem validados):**
+
+1. Identificar o name pointer: ler os alvos dos ponteiros do registro em
+   `roString` e decodificar como ASCII; procurar um que forme `roString`.
+2. Procurar `previous`: ler a palavra anterior ao registro (ex.: `-4`) e ver se
+   ela aponta para outro registro de classe (walk para trás).
+3. Testar endianness: interpretar os mesmos campos como big-endian e ver se o
+   ponteiro de nome resolve para uma string de nome válida.
+4. Confirmar a semântica do reader: ler `roString` e `roString+4` (e endereços
+   com deslocamento conhecido) e checar se os bytes mudam exatamente como
+   esperado; comparar com a hipótese de buffer fixo/cacheado.
+5. Só depois de layout/nome confirmados, reavaliar a localização de
+   `roByteArray`, a base ELF e a GOT — e ainda assim validar em hardware antes
+   de qualquer tabela/versão.
+
+## 6. Estado atual e validação
 
 - **Alvo de referência:** H536X / Philco **PTV24G5YR2CP**, Roku OS
   **15.0.4.5537** (`G1G.04E05537A`), kernel **Linux 4.9.118** ARMv7, sem
@@ -207,7 +273,7 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
   (`miragem-roku.zip` 1.2.8, Studio 1.0.11 Windows/Android e builds Linux/macOS
   pelos workflows).
 
-## 6. Limitações e escopo honesto
+## 7. Limitações e escopo honesto
 
 - A descoberta dinâmica/ParseJSON UAF foi validada **apenas na H536X
   15.0.4.5537**. Outras builds/TVs precisam de teste: layout do parser,
@@ -228,14 +294,19 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 - **O UAF sozinho dá uid 501, não root.** Root/superroot vêm do GhostLock com
   offsets específicos da build; offset errado pode causar panic/corrupção.
 - **Roku OS 16.0 não foi validado** (o 16.0 também remove a cadeia de
-  certificados usada no fluxo Ginga). Não há promessa para firmware futuro.
+  certificados usada no fluxo Ginga). O relato de campo do **16.0.4 build 853
+  (issue #3)** mostra leak/reader funcionando mas falha estrutural na
+  localização de classes (leituras curtas por NUL, header de 12 B não
+  confiável, walk sem `previous`) e app kill antes de GOT/kernel; isso
+  **não é suportado nem corrigido** — veja §5. Não há promessa para firmware
+  futuro.
 - **Escopo legal/ético:** pesquisa na própria TV, sem burlar DRM, sem
   firmware/dumps/chaves/credenciais no repositório. Exemplos usam `TV`/`<ip>`,
   nunca IP/serial/senha reais. O fluxo Ginga/DTV Play foi preservado e é
   alternativa em TVs com Ginga; este documento cobre o caminho ParseJSON UAF
   (uid 501), distinto do foothold Ginga/Chromium (uid 500).
 
-## 7. Referências no repositório
+## 8. Referências no repositório
 
 - [`README.md`](../README.md) — visão geral, releases, compatibilidade e avisos.
 - [`docs/INSTALL.md`](INSTALL.md) — instalação pelos dois fluxos e artefatos.

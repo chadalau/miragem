@@ -83,9 +83,11 @@ caminho dinâmico para testes):
 2. `discovery_split.json` (drain JSON N=1024 + bigkey único por chamada):
    cria um fake `roString` **reutilizável**; 64 buffers de 16 B capturam o
    remainder `R`, e o `dataPtr` é trocado sem novo `ParseJSON`.
-3. Varredura da página da classe acha `roString` (`0x43eaf0e4`) e percorre a
-   lista `+4` até `roByteArray` (`0x43eaf440`); o ponteiro de nome leva à base
-   ELF do `libBrightScript.so` (`0x43e40000`) descendo páginas.
+3. Varredura do bucket de 256 B da classe (`classHigh3 << 8`, **sem exigir
+   alinhamento 4K**; em 15.0.4 coincide com página 4K) acha `roString`
+   (`0x43eaf0e4`) e percorre a lista `+4` até `roByteArray` (`0x43eaf440`);
+   o ponteiro de nome leva à base ELF do `libBrightScript.so`
+   (`0x43e40000`) descendo páginas.
 4. `discovery_fake_lib.json` / `discovery_fake_libc.json` (namespaces de chaves
    frescos, placeholder `FAKEPLACEHOLDER00`): criam fake `roByteArray` com
    classe descoberta, `domain=page+1`, `bufBase` dinâmico (janela <=16 MB, sem
@@ -109,6 +111,26 @@ do fake sem byte zero (JSON rejeita `\x00`) e de padding gravável em
 continua específico (`kernels.json`/GhostLock) com fallback uid501. Se a
 descoberta validada falhar, o app bloqueia sem escrever (ou usa a tabela se
 presente). Detalhes/evidências: `brightscript-re/MIRAGEM-PORT-CONT.md` §8.
+
+**Relato de campo 16.0.4 build 853 (issue #3) — NÃO validado/não corrigido:**
+em Roku OS 16.0.4 build 853 (sem entrada na tabela, descoberta pura), o
+relato de campo mostra `dynLeak` estável (`classHigh3=0x455D9B`, bucket
+`0x455D9B00` **256B-alinhado e não 4K-alinhado**, `roString` em
+`0x455D9BD4`) e reader funcionando, porém com leituras **delimitadas por
+comprimento e truncadas no primeiro NUL** (ex. `len=9`, header de 12 B não
+confiável; região ~30% legível), walk só para frente (`[+4]=next`,
+`[+8]=name`) terminando em `next=0`/`name_ptr_invalid`, leituras deslocadas
+com proveniência não confirmada e app kill antes de GOT/kernel write (causa
+do kill é hipótese). Não há suporte nem entrada de tabela para 16.0.4; **não
+atualize para 16.0 para testar**. O app ganhou apenas diagnóstico/guardas
+(alinhamento do bucket, contagem de leituras curtas/NUL, motivo de saída do
+walk/ciclo, `Count()<12` sem `GetSignedLong` fora de faixa, reader inválido
+sem resultado stale) e continua bloqueando sem escrita. Próximos experimentos
+no aparelho: identificar o name pointer (decodificar alvos como ASCII),
+procurar ponteiro `previous` antes do registro, testar big-endian e confirmar
+a semântica do reader lendo endereços com deslocamento conhecido — só depois
+reavaliar layout/base ELF/GOT. Detalhes: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md)
+§5.
 
 ### Fallback uid 501 (kernel/build desconhecido), autoport e coleta do kernel
 
