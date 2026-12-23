@@ -36,6 +36,10 @@ test('descoberta ParseJSON (issue #3): diagnostico de alinhamento/leitura curta,
 
   // Bucket 256B: nao assumir 4K, nao mascarar para 4K.
   assert.ok(brs.includes('function dynAlignLabel(addr as LongInteger) as String'));
+  // P-spray marker (0x5050505A) seen on second run in same session/16.0.4: never accept as classHigh3
+  assert.ok(brs.includes('h <> &h505050'));
+  assert.ok(brs.includes('high3 <> &h505050'));
+  assert.ok(brs.includes('marcador P-spray 0x505050'));
   assert.ok(brs.includes('if (addr and &hfff) = 0 then return "4K"'));
   assert.ok(brs.includes('if (addr and 255) = 0 then return "256B"'));
   assert.ok(brs.includes('page = (leak >> 8) * 256'), 'bucket 256B deve continuar sendo classHigh3 << 8');

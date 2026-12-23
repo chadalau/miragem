@@ -273,6 +273,19 @@ GhostLock/escritas enquanto classes/ELF/GOT não forem validados):**
   (`miragem-roku.zip` 1.2.8, Studio 1.0.11 Windows/Android e builds Linux/macOS
   pelos workflows).
 
+## 5.1 Segundo relato de campo — mesmo 16.0.4 build 853 em Roku Express 4K
+
+Relato adicional na issue #3 (Roku Express 4K; ECP `3940BR2`, app `3940X2`;
+Roku OS `.04E00853A` build 853) reproduziu o **mesmo padrão** com o app 1.2.10
+e o `MiragemScene.brs` de diagnóstico da main: `leak=0x440B9B5A`,
+`page=0x440B9B00` (`256B`), `roString=0x440B9BD4` (**mesmos low 12 bits
+`0xBD4`**), walk `steps=2`, `lastNext=0x440B9B48`, `lastName=0x440A2240`,
+saída `short_header(4B<NUL?)`. O app ficou vivo e nada de kernel foi tocado.
+Numa **segunda tentativa na mesma sessão** o leak voltou como marcador
+P-spray `0x5050505A` (`0x50505000`); agora ele é **rejeitado explicitamente**
+como `classHigh3` (`0x505050`) para não prosseguir num bucket falso — o retry
+nessa condição falha de forma segura e diagnosticada.
+
 ## 7. Limitações e escopo honesto
 
 - A descoberta dinâmica/ParseJSON UAF foi validada **apenas na H536X

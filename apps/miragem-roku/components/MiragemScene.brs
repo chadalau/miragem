@@ -3647,7 +3647,7 @@ function dynLeak(st as Object) as LongInteger
                 b1 = h and 255
                 b2 = (h >> 8) and 255
                 b3 = (h >> 16) and 255
-                if b1 <> 0 and b2 <> 0 and b3 <> 0 then
+                if b1 <> 0 and b2 <> 0 and b3 <> 0 and h <> &h505050 then
                     best = v
                     exit for
                 end if
@@ -4093,9 +4093,15 @@ function dynPrepareParseJson() as Boolean
             b1 = high3 and 255
             b2 = (high3 >> 8) and 255
             b3 = (high3 >> 16) and 255
-            if b1 <> 0 and b2 <> 0 and b3 <> 0 then exit for
+            if b1 <> 0 and b2 <> 0 and b3 <> 0 and high3 <> &h505050 then exit for
         end if
-        if leak > 0 then dynNote(st, "leak try=" + Str(attempt).Trim() + " rejeitado: low=0x" + dynHex2(leak and 255) + " high3=0x" + dynPtrHex(high3))
+        if leak > 0 then
+            if high3 = &h505050 then
+                dynNote(st, "leak try=" + Str(attempt).Trim() + " rejeitado: marcador P-spray 0x505050")
+            else
+                dynNote(st, "leak try=" + Str(attempt).Trim() + " rejeitado: low=0x" + dynHex2(leak and 255) + " high3=0x" + dynPtrHex(high3))
+            end if
+        end if
         leak = 0
     end for
     if leak <= 0 then
