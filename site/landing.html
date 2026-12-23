@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e7d2d8">
 <title>Miragem · root e gerenciador para TVs Roku (Ginga + ParseJSON UAF)</title>
-<meta name="description" content="Miragem v1.0.11: root e gerenciador homebrew em TVs Roku OS 15.0.4 por dois métodos — Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta em runtime). Inclui Miragem Studio para PC e Android e autoport de kernel via uid 501.">
+<meta name="description" content="Miragem v1.1.0: root e gerenciador homebrew em TVs Roku OS 15.0.4 por dois métodos — Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta em runtime). Inclui Miragem Studio para PC e Android e autoport de kernel via uid 501.">
 <link rel="icon" href="assets/logo.png">
 <style>
 @font-face{font-family:'Parisienne';font-style:normal;font-weight:400;font-display:swap;
@@ -117,11 +117,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 
 <div class="hero">
   <div>
-    <p class="eyebrow" data-i18n="eyebrow">TV digital · homebrew · v1.0.11</p>
+    <p class="eyebrow" data-i18n="eyebrow">TV digital · homebrew · v1.1.0</p>
     <h1><span data-i18n="h1a">Sua TV,</span><br><em data-i18n="h1b">outras possibilidades.</em></h1>
     <p class="lede" data-i18n="lede">Root e gerenciador homebrew para TVs Roku OS 15.0.4 por dois métodos: Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta de endereços em runtime). Inclui o Miragem Studio para PC e celular e autoport de kernel via uid 501.</p>
     <div class="cta">
-      <a class="btn" href="#downloads" data-i18n="cta_download">Baixar v1.0.11</a>
+      <a class="btn" href="#downloads" data-i18n="cta_download">Baixar v1.1.0</a>
       <a class="btn ghost" href="#como" data-i18n="cta_how">Ver como funciona</a>
       <a class="btn ghost" href="/gerador" data-i18n="cta_usb">Instalar via USB (Ginga)</a>
     </div>
@@ -135,7 +135,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   </div>
   <div class="screen">
     <div class="screen-logo" aria-label="Miragem">miragem</div>
-    <div class="ver">v1.0.11 · Ginga + ParseJSON UAF</div>
+    <div class="ver">v1.1.0 · Ginga + ParseJSON UAF</div>
     <div class="state">
       <span><i></i><span data-i18n="st_root">root uid 0</span></span>
       <span><span data-i18n="st_shell">shell 2222</span></span>
@@ -179,7 +179,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       <p data-i18n="studio3_p">Abre issue ou PR via API com kernels.draft.json, report.md e collect.log redigidos (sem token/IP/serial/MAC/firmware/dumps); dry-run simula sem rede. Validado com 67/67 testes Node e build Windows (instalador NSIS + ZIP portátil).</p></div>
   </div>
   <p class="note" data-i18n="studio_mobile_note">Antes de conectar: na TV, ative Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado do dev mode/portal Digest; versões antigas: External control → Network access; alguns modelos: Mobile app control). Sem isso, /query/apps pode responder HTTP 403 e keypress/launch ECP podem falhar, mesmo com /query/device-info respondendo; o POST /plugin_install pode continuar funcionando.</p>
-  <p class="note" data-i18n="studio_note">O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; o build Windows validado está na release v1.0.11. Na 1.0.11: issue #2 (HTTP 403 em /query/apps) — docs/wizard e Studio avisam para ativar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado do dev mode/portal Digest), detecta 403 sem bloquear, i18n 1268 chaves; app Roku 1.2.8 inalterado + Studio 1.0.11; 1.0.10: Miragem Privacy 1.0.2 em repo proprio github.com/teogabrielofc/miragem-privacy (LinkDB persistente no NVRAM real; firewall/hosts de sessao; restore em janela de manutencao; hook de remocao restaura LinkDB); app Roku 1.2.8 (hook remove privacy; apps.sh SDKLauncherSupported em slot oculto) + Studio 1.0.11; 1.0.9: novo app Miragem Privacy 1.0.1 (Dumb TV: bloqueia ACR/telemetria/anuncios/voz/update automatico via hosts/DNS + firewall IPv4+IPv6 + LinkDB; mantem apps/casting/ECP/SSH; restore em janela de manutencao); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migração de apps de slots screensaver/tema ativos (ex. 5534) para slot oculto seguro (696778), preservando pacote/registro e restaurando o original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicação de apps pós-reboot/root (after_root/apps.sh reapply + app 1.2.5 chama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: correção do bug de instalação em slots da Loja/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/relógio validados, botão Abrir app); 1.0.5: correção do freeze H536X (app 1.2.3 usa binários legacy 1.2.0 validados no alvo H536X; runtime-config para kernel novo), payload GhostLock runtime-config e “Gerar payload e tentar root” para testadores em kernels novos; 1.0.3: porte JS completo do fallback_kernel.py (Capstone WASM, paridade H536X/Semp); 1.0.2: tema claro e logo oficial do Miragem, assistente guiado na primeira vez, atualização do app Miragem e do Studio.</p>
+  <p class="note" data-i18n="studio_note">O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; a release pública atual é a v1.1.0 (app Roku 1.2.9 + Studio 1.1.0; APK debug Android e builds Linux/macOS pelos workflows). Na 1.1.0: app Roku 1.2.9 (Ajustes com root persistente V2: status/capacidade + ativar/desativar com confirmação), Studio 1.1.0 (wizard passo 6 com persistência por capacidade validated/experimental/needs_port/unsupported e Privacy; aba Loja com catálogo GitHub de 6 apps, slots seguros e instalar/remover via manager; cards no Manager), Privacy reaplicado automaticamente no boot com root persistente, bundle V2 portátil legacy H536X validado ou runtime-config derivado experimental, detecção por capacidade do init script/SharedObjectNumPages, i18n 1437 chaves; na 1.1.0: issue #2 (HTTP 403 em /query/apps) — docs/wizard e Studio avisam para ativar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado do dev mode/portal Digest), detecta 403 sem bloquear, i18n 1268 chaves; app Roku 1.2.8 inalterado + Studio 1.1.0; 1.0.10: Miragem Privacy 1.0.2 em repo proprio github.com/teogabrielofc/miragem-privacy (LinkDB persistente no NVRAM real; firewall/hosts de sessao; restore em janela de manutencao; hook de remocao restaura LinkDB); app Roku 1.2.8 (hook remove privacy; apps.sh SDKLauncherSupported em slot oculto) + Studio 1.1.0; 1.0.9: novo app Miragem Privacy 1.0.1 (Dumb TV: bloqueia ACR/telemetria/anuncios/voz/update automatico via hosts/DNS + firewall IPv4+IPv6 + LinkDB; mantem apps/casting/ECP/SSH; restore em janela de manutencao); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migração de apps de slots screensaver/tema ativos (ex. 5534) para slot oculto seguro (696778), preservando pacote/registro e restaurando o original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicação de apps pós-reboot/root (after_root/apps.sh reapply + app 1.2.5 chama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: correção do bug de instalação em slots da Loja/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/relógio validados, botão Abrir app); 1.0.5: correção do freeze H536X (app 1.2.3 usa binários legacy 1.2.0 validados no alvo H536X; runtime-config para kernel novo), payload GhostLock runtime-config e “Gerar payload e tentar root” para testadores em kernels novos; 1.0.3: porte JS completo do fallback_kernel.py (Capstone WASM, paridade H536X/Semp); 1.0.2: tema claro e logo oficial do Miragem, assistente guiado na primeira vez, atualização do app Miragem e do Studio.</p>
 </section>
 
 <section id="kernel">
@@ -214,10 +214,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <section id="downloads">
   <div class="sec-head">
     <div>
-      <h2 data-i18n="dl_title">Downloads · Release v1.0.11</h2>
+      <h2 data-i18n="dl_title">Downloads · Release v1.1.0</h2>
       <p class="sub" data-i18n="dl_sub">Baixe o app Roku (ParseJSON UAF) ou o Miragem Studio (PC + celular). O fluxo Ginga preservado continua no pacote USB/instalador.</p>
     </div>
-    <a class="btn ghost" href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.11" rel="noopener" data-i18n="dl_release_btn">Ver release v1.0.11</a>
+    <a class="btn ghost" href="https://github.com/teogabrielofc/miragem/releases/tag/v1.1.0" rel="noopener" data-i18n="dl_release_btn">Ver release v1.1.0</a>
   </div>
   <div class="dlgrid">
     <div class="dltile">
@@ -226,25 +226,25 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       <span class="file">miragem-roku.zip</span>
       <p data-i18n="dl_roku_p">É o app Roku unificado (instalador + manager) para o slot dev, sem Ginga. Não é o Miragem Studio nem o pacote USB do fluxo Ginga.</p>
       <div class="links">
-        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/miragem-roku.zip" rel="noopener" data-i18n="dl_roku_btn">Baixar miragem-roku.zip</a>
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/miragem-roku.zip" rel="noopener" data-i18n="dl_roku_btn">Baixar miragem-roku.zip</a>
       </div>
     </div>
     <div class="dltile">
       <div class="k" data-i18n="dl_studio_k">Miragem Studio · PC Windows x64</div>
       <b data-i18n="dl_win_t">Instalador Windows</b>
-      <span class="file">Miragem-Studio-1.0.11-win-x64.exe</span>
+      <span class="file">Miragem-Studio-1.1.0-win-x64.exe</span>
       <p data-i18n="dl_win_p">Instalador NSIS do Studio para PC (Electron), com o mesmo codebase do Android. Build Windows validado; senha do portal não é embutida.</p>
       <div class="links">
-        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/Miragem-Studio-1.0.11-win-x64.exe" rel="noopener" data-i18n="dl_win_btn">Baixar instalador .exe</a>
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/Miragem-Studio-1.1.0-win-x64.exe" rel="noopener" data-i18n="dl_win_btn">Baixar instalador .exe</a>
       </div>
     </div>
     <div class="dltile">
       <div class="k" data-i18n="dl_portable_k">Miragem Studio · PC Windows x64</div>
       <b data-i18n="dl_portable_t">ZIP portátil</b>
-      <span class="file">Miragem-Studio-1.0.11-win-x64-portable.zip</span>
+      <span class="file">Miragem-Studio-1.1.0-win-x64-portable.zip</span>
       <p data-i18n="dl_portable_p">Versão portátil do Studio para Windows, sem instalação. Mesmo app PC: instalar por Digest, manager, coleta uid 501, autoport e GitHub PR/issue com dry-run.</p>
       <div class="links">
-        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.0.11/Miragem-Studio-1.0.11-win-x64-portable.zip" rel="noopener" data-i18n="dl_portable_btn">Baixar ZIP portátil</a>
+        <a class="primary" href="https://github.com/teogabrielofc/miragem/releases/download/v1.1.0/Miragem-Studio-1.1.0-win-x64-portable.zip" rel="noopener" data-i18n="dl_portable_btn">Baixar ZIP portátil</a>
       </div>
     </div>
     <div class="dltile">
@@ -271,12 +271,12 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       <b data-i18n="dl_docs_t">Métodos, Studio e autoport</b>
       <p data-i18n="dl_docs_p">Detalhes dos dois métodos, do Studio, do autoport via uid 501 e do catálogo de kernels ficam em docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md e docs/KERNELS.md.</p>
       <div class="links">
-        <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.0.11" rel="noopener" data-i18n="dl_tag_btn">Release v1.0.11</a>
+        <a href="https://github.com/teogabrielofc/miragem/releases/tag/v1.1.0" rel="noopener" data-i18n="dl_tag_btn">Release v1.1.0</a>
         <a href="/kernels.json" data-i18n="dl_kernels_btn">kernels.json</a>
       </div>
     </div>
   </div>
-  <p class="note" data-i18n="dl_note">Links diretos apontam para a release v1.0.11 em github.com/teogabrielofc/miragem. miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.</p>
+  <p class="note" data-i18n="dl_note">Links diretos apontam para a release pública v1.1.0 em github.com/teogabrielofc/miragem (release v1.1.0 com app Roku 1.2.9 + Studio 1.1.0; APK Android debug/builds desktop via workflows). miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.</p>
 </section>
 
 <section id="aviso">
@@ -296,7 +296,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 </section>
 
 <footer>
-  <span>miragem v1.0.11 · <span data-i18n="foot_note">pesquisa no próprio aparelho</span> · MIT</span>
+  <span>miragem v1.1.0 · <span data-i18n="foot_note">pesquisa no próprio aparelho</span> · MIT</span>
   <span>
     <a href="#downloads" data-i18n="nav_downloads">Downloads</a> ·
     <a href="/gerador" data-i18n="nav_usb">Pacote USB</a> ·
@@ -315,9 +315,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   var STR = {
     pt:{
       nav_how:"Métodos",nav_studio:"Studio",nav_compat:"Compatibilidade",nav_downloads:"Downloads",nav_warn:"Aviso",nav_usb:"Pacote USB",nav_install:"Instalar",
-      eyebrow:"TV digital · homebrew · v1.0.11",h1a:"Sua TV,",h1b:"outras possibilidades.",
+      eyebrow:"TV digital · homebrew · v1.1.0",h1a:"Sua TV,",h1b:"outras possibilidades.",
       lede:"Root e gerenciador homebrew para TVs Roku OS 15.0.4 por dois métodos: Ginga (Brasil/ISDB-Tb, preservado) e ParseJSON UAF sem Ginga (dev mode/sideload, descoberta de endereços em runtime). Inclui o Miragem Studio para PC e celular e autoport de kernel via uid 501.",
-      cta_download:"Baixar v1.0.11",cta_how:"Ver como funciona",cta_usb:"Instalar via USB (Ginga)",
+      cta_download:"Baixar v1.1.0",cta_how:"Ver como funciona",cta_usb:"Instalar via USB (Ginga)",
       chip_noginga:"sem Ginga",chip_others:"outros modelos: autoport via uid 501",
       st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gerenciador 8090",st_studio:"Studio PC/Android",
       how_title:"Dois métodos, um objetivo",how_sub:"Ginga preservado e ParseJSON UAF sem Ginga chegam ao GhostLock e ao root por sessão — sem flash, MTD write ou troca de firmware.",
@@ -336,7 +336,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       studio2_p:"Fala com o manager 8090/ECP, coleta kernel e MTD somente leitura via u501sh (2223), analisa uImage/ELF/gzip/xz e gera kernels.draft.json. O autoport usa tools/fallback_kernel.py no PC.",
       studio3_k:"portar · publicar",studio3_t:"GitHub issue/PR com dry-run",
       studio3_p:"Abre issue ou PR via API com kernels.draft.json, report.md e collect.log redigidos (sem token/IP/serial/MAC/firmware/dumps); dry-run simula sem rede. Validado com 67/67 testes Node e build Windows (instalador NSIS + ZIP portátil).",
-      studio_note:"O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; o build Windows validado está na release v1.0.11. Na 1.0.11: issue #2 (HTTP 403 em /query/apps) — docs/wizard e Studio avisam para ativar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado do dev mode/portal Digest), detecta 403 sem bloquear, i18n 1268 chaves; app Roku 1.2.8 inalterado + Studio 1.0.11; 1.0.10: Miragem Privacy 1.0.2 em repo proprio github.com/teogabrielofc/miragem-privacy (LinkDB persistente no NVRAM real; firewall/hosts de sessao; restore em janela de manutencao; hook de remocao restaura LinkDB); app Roku 1.2.8 (hook remove privacy; apps.sh SDKLauncherSupported em slot oculto) + Studio 1.0.11; 1.0.9: novo app Miragem Privacy 1.0.1 (Dumb TV: bloqueia ACR/telemetria/anuncios/voz/update automatico via hosts/DNS + firewall IPv4+IPv6 + LinkDB; mantem apps/casting/ECP/SSH; restore em janela de manutencao); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migração de apps de slots screensaver/tema ativos (ex. 5534) para slot oculto seguro (696778), preservando pacote/registro e restaurando o original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicação de apps pós-reboot/root (after_root/apps.sh reapply + app 1.2.5 chama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: correção do bug de instalação em slots da Loja/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/relógio validados, botão Abrir app); 1.0.5: correção do freeze H536X (app 1.2.3 usa binários legacy 1.2.0 validados no alvo H536X; runtime-config para kernel novo), payload GhostLock runtime-config e “Gerar payload e tentar root” para testadores em kernels novos; 1.0.3: porte JS completo do fallback_kernel.py (Capstone WASM, paridade H536X/Semp); 1.0.2: tema claro e logo oficial do Miragem, assistente guiado na primeira vez, atualização do app Miragem e do Studio.",
+      studio_note:"O APK Android e builds Linux/macOS saem pelos workflows do GitHub Actions e ficam disponíveis na release/Actions; a release pública atual é a v1.1.0 (app Roku 1.2.9 + Studio 1.1.0; APK debug Android e builds Linux/macOS pelos workflows). Na 1.1.0: app Roku 1.2.9 (Ajustes com root persistente V2: status/capacidade + ativar/desativar com confirmação), Studio 1.1.0 (wizard passo 6 com persistência por capacidade validated/experimental/needs_port/unsupported e Privacy; aba Loja com catálogo GitHub de 6 apps, slots seguros e instalar/remover via manager; cards no Manager), Privacy reaplicado automaticamente no boot com root persistente, bundle V2 portátil legacy H536X validado ou runtime-config derivado experimental, detecção por capacidade do init script/SharedObjectNumPages, i18n 1437 chaves; na 1.1.0: issue #2 (HTTP 403 em /query/apps) — docs/wizard e Studio avisam para ativar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado do dev mode/portal Digest), detecta 403 sem bloquear, i18n 1268 chaves; app Roku 1.2.8 inalterado + Studio 1.1.0; 1.0.10: Miragem Privacy 1.0.2 em repo proprio github.com/teogabrielofc/miragem-privacy (LinkDB persistente no NVRAM real; firewall/hosts de sessao; restore em janela de manutencao; hook de remocao restaura LinkDB); app Roku 1.2.8 (hook remove privacy; apps.sh SDKLauncherSupported em slot oculto) + Studio 1.1.0; 1.0.9: novo app Miragem Privacy 1.0.1 (Dumb TV: bloqueia ACR/telemetria/anuncios/voz/update automatico via hosts/DNS + firewall IPv4+IPv6 + LinkDB; mantem apps/casting/ECP/SSH; restore em janela de manutencao); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migração de apps de slots screensaver/tema ativos (ex. 5534) para slot oculto seguro (696778), preservando pacote/registro e restaurando o original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicação de apps pós-reboot/root (after_root/apps.sh reapply + app 1.2.5 chama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: correção do bug de instalação em slots da Loja/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/relógio validados, botão Abrir app); 1.0.5: correção do freeze H536X (app 1.2.3 usa binários legacy 1.2.0 validados no alvo H536X; runtime-config para kernel novo), payload GhostLock runtime-config e “Gerar payload e tentar root” para testadores em kernels novos; 1.0.3: porte JS completo do fallback_kernel.py (Capstone WASM, paridade H536X/Semp); 1.0.2: tema claro e logo oficial do Miragem, assistente guiado na primeira vez, atualização do app Miragem e do Studio.",
       kernel_title:"Kernel só com uid 501 + autoport",
       kernel_sub:"Sem root, o uid 501 lê /dev/mtdblock_* (grupo app) em modo somente leitura via READCHUNK e o autoport deriva os offsets do GhostLock e o bloco superroot.",
       kernel_h536x_t:"H536X / Firmware (validado):",
@@ -346,9 +346,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       compat_title:"Modelos e kernels",compat_sub:"O Miragem roda em Roku OS 15.0.4: pelo Ginga em TVs com Ginga/ISDB-Tb (Brasil) ou pelo ParseJSON UAF em TVs com dev mode/portal, inclusive sem Ginga. O que muda por modelo é o kernel do GhostLock.",
       compat_pick:"Gerar USB",compat_loading:"Carregando o catálogo…",
       compat_foot:"Seu modelo não está aqui? Use o Miragem Studio ou o autoport via uid 501 para coletar o kernel e derivar os offsets; veja docs/PORTING.md e docs/KERNELS.md.",
-      dl_title:"Downloads · Release v1.0.11",
+      dl_title:"Downloads · Release v1.1.0",
       dl_sub:"Baixe o app Roku (ParseJSON UAF) ou o Miragem Studio (PC + celular). O fluxo Ginga preservado continua no pacote USB/instalador.",
-      dl_release_btn:"Ver release v1.0.11",
+      dl_release_btn:"Ver release v1.1.0",
       dl_roku_k:"App Roku · ParseJSON UAF / dev sideload",
       dl_roku_p:"É o app Roku unificado (instalador + manager) para o slot dev, sem Ginga. Não é o Miragem Studio nem o pacote USB do fluxo Ginga.",
       dl_roku_btn:"Baixar miragem-roku.zip",
@@ -374,9 +374,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       dl_docs_k:"Documentação",
       dl_docs_t:"Métodos, Studio e autoport",
       dl_docs_p:"Detalhes dos dois métodos, do Studio, do autoport via uid 501 e do catálogo de kernels ficam em docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md e docs/KERNELS.md.",
-      dl_tag_btn:"Release v1.0.11",
+      dl_tag_btn:"Release v1.1.0",
       dl_kernels_btn:"kernels.json",
-      dl_note:"Links diretos apontam para a release v1.0.11 em github.com/teogabrielofc/miragem. miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.",
+      dl_note:"Links diretos apontam para a release pública v1.1.0 em github.com/teogabrielofc/miragem (release v1.1.0 com app Roku 1.2.9 + Studio 1.1.0; APK Android debug/builds desktop via workflows). miragem-roku.zip é o app Roku (ParseJSON/dev sideload); o Miragem Studio é o app de PC e celular; o Ginga continua no pacote USB/instalador.",
       warn_title:"Antes de instalar",
       warn_1_t:"Roku OS 15.0.4 (Ginga ou dev mode).",
       warn_1_p:" Não aceite a atualização 16.0: ela remove a cadeia de certificados que o fluxo Ginga usa e o GhostLock deixa de valer; o ParseJSON UAF/descoberta dinâmica também não foi validado no 16.0. Se a TV já estiver na 16.0, pare aqui.",
@@ -394,9 +394,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     },
     en:{
       nav_how:"Methods",nav_studio:"Studio",nav_compat:"Compatibility",nav_downloads:"Downloads",nav_warn:"Notice",nav_usb:"USB package",nav_install:"Install",
-      eyebrow:"Digital TV · homebrew · v1.0.11",h1a:"Your TV,",h1b:"other possibilities.",
+      eyebrow:"Digital TV · homebrew · v1.1.0",h1a:"Your TV,",h1b:"other possibilities.",
       lede:"Root and a homebrew manager for Roku OS 15.0.4 TVs through two methods: Ginga (Brazil/ISDB-Tb, preserved) and ParseJSON UAF without Ginga (dev mode/sideload, runtime address discovery). Includes Miragem Studio for PC and phone and kernel autoport via uid 501.",
-      cta_download:"Download v1.0.11",cta_how:"See how it works",cta_usb:"Install via USB (Ginga)",
+      cta_download:"Download v1.1.0",cta_how:"See how it works",cta_usb:"Install via USB (Ginga)",
       chip_noginga:"no Ginga",chip_others:"other models: autoport via uid 501",
       st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"manager 8090",st_studio:"Studio PC/Android",
       how_title:"Two methods, one goal",how_sub:"Ginga preserved and ParseJSON UAF without Ginga both reach GhostLock and session root — no flash, MTD write or firmware swap.",
@@ -415,7 +415,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       studio2_p:"Talks to manager 8090/ECP, collects kernel and MTD read-only via u501sh (2223), analyzes uImage/ELF/gzip/xz and builds kernels.draft.json. Autoport runs tools/fallback_kernel.py on the PC.",
       studio3_k:"port · publish",studio3_t:"GitHub issue/PR with dry-run",
       studio3_p:"Opens an issue or PR via API with kernels.draft.json, report.md and collect.log redacted (no token/IP/serial/MAC/firmware/dumps); dry-run simulates without network. Validated with 67/67 Node tests and a Windows build (NSIS installer + portable ZIP).",
-      studio_note:"The Android APK and Linux/macOS builds come from GitHub Actions workflows and are available on the release/Actions page; the validated Windows build is on release v1.0.11. In 1.0.11: issue #2 (HTTP 403 on /query/apps) — docs/wizard and Studio tell you to enable Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separate from dev mode/Digest portal), detect 403 without blocking, i18n 1268 keys; Roku app 1.2.8 unchanged + Studio 1.0.11; 1.0.10: Miragem Privacy 1.0.2 moved to its own repo github.com/teogabrielofc/miragem-privacy (LinkDB now persists in real NVRAM; firewall/hosts remain session; restore in a maintenance window; removal hook restores LinkDB); Roku app 1.2.8 (remove hook; apps.sh SDKLauncherSupported on hidden slot) + Studio 1.0.11; 1.0.9: new Miragem Privacy 1.0.1 app (Dumb TV: blocks ACR/telemetry/ads/voice/auto-update via hosts/DNS + IPv4/IPv6 firewall + LinkDB; apps/casting/ECP/SSH still work; restore in a maintenance window); Roku app 1.2.7/Studio 1.0.9; 1.0.8: migration of apps from visible/active screensaver/theme slots (e.g. 5534) to a safe hidden slot (696778), preserving package/registry and restoring the original; app 1.2.6/Studio 1.0.8; 1.0.7: app reapply after reboot/root (after_root/apps.sh reapply + app 1.2.5 calls /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: store/home slot install bug fix (app 1.2.4 + `apps.sh`/`miragemd` backend; +SBT/hidden/clock validated, Open app button); 1.0.5: H536X freeze fix (app 1.2.3 uses validated legacy 1.2.0 binaries on H536X; runtime-config for new kernels), runtime-config GhostLock payload and “Generate payload & try root” for testers on new kernels; 1.0.3: full JS port of fallback_kernel.py (Capstone WASM, H536X/Semp parity); 1.0.2: Miragem light theme and official logo, first-run guided wizard, Miragem app and Studio update checks.",
+      studio_note:"The Android APK and Linux/macOS builds come from GitHub Actions workflows and are available on the release/Actions page; the current public release is v1.1.0 (Roku app 1.2.9 + Studio 1.1.0; Android debug APK and Linux/macOS builds via the workflows). In 1.1.0: Roku app 1.2.9 (Settings with persistent root V2: status/capability + enable/disable with confirmation), Studio 1.1.0 (step 6 wizard with capability-based persistence validated/experimental/needs_port/unsupported and Privacy; Store tab with 6-app GitHub catalog, safe slots and install/remove via manager; Manager cards), Privacy auto-applied on boot with persistent root, portable V2 bundle validated H536X legacy or experimental derived runtime-config, capability detection via init script/SharedObjectNumPages, i18n 1437 keys; in 1.1.0: issue #2 (HTTP 403 on /query/apps) — docs/wizard and Studio tell you to enable Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separate from dev mode/Digest portal), detect 403 without blocking, i18n 1268 keys; Roku app 1.2.8 unchanged + Studio 1.1.0; 1.0.10: Miragem Privacy 1.0.2 moved to its own repo github.com/teogabrielofc/miragem-privacy (LinkDB now persists in real NVRAM; firewall/hosts remain session; restore in a maintenance window; removal hook restores LinkDB); Roku app 1.2.8 (remove hook; apps.sh SDKLauncherSupported on hidden slot) + Studio 1.1.0; 1.0.9: new Miragem Privacy 1.0.1 app (Dumb TV: blocks ACR/telemetry/ads/voice/auto-update via hosts/DNS + IPv4/IPv6 firewall + LinkDB; apps/casting/ECP/SSH still work; restore in a maintenance window); Roku app 1.2.7/Studio 1.0.9; 1.0.8: migration of apps from visible/active screensaver/theme slots (e.g. 5534) to a safe hidden slot (696778), preserving package/registry and restoring the original; app 1.2.6/Studio 1.0.8; 1.0.7: app reapply after reboot/root (after_root/apps.sh reapply + app 1.2.5 calls /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: store/home slot install bug fix (app 1.2.4 + `apps.sh`/`miragemd` backend; +SBT/hidden/clock validated, Open app button); 1.0.5: H536X freeze fix (app 1.2.3 uses validated legacy 1.2.0 binaries on H536X; runtime-config for new kernels), runtime-config GhostLock payload and “Generate payload & try root” for testers on new kernels; 1.0.3: full JS port of fallback_kernel.py (Capstone WASM, H536X/Semp parity); 1.0.2: Miragem light theme and official logo, first-run guided wizard, Miragem app and Studio update checks.",
       kernel_title:"Kernel with uid 501 only + autoport",
       kernel_sub:"Without root, uid 501 reads /dev/mtdblock_* (app group) read-only via READCHUNK and autoport derives the GhostLock offsets and superroot block.",
       kernel_h536x_t:"H536X / Firmware (validated):",
@@ -425,9 +425,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       compat_title:"Models and kernels",compat_sub:"Miragem runs on Roku OS 15.0.4: via Ginga on TVs with Ginga/ISDB-Tb (Brazil) or via ParseJSON UAF on TVs with dev mode/portal, including without Ginga. Only the GhostLock kernel changes from model to model.",
       compat_pick:"Generate USB",compat_loading:"Loading the catalog…",
       compat_foot:"Not listed? Use Miragem Studio or uid 501 autoport to collect the kernel and derive offsets; see docs/PORTING.md and docs/KERNELS.md.",
-      dl_title:"Downloads · v1.0.11 release",
+      dl_title:"Downloads · v1.1.0 release",
       dl_sub:"Download the Roku app (ParseJSON UAF) or Miragem Studio (PC + phone). The preserved Ginga flow stays in the USB package/installer.",
-      dl_release_btn:"View v1.0.11 release",
+      dl_release_btn:"View v1.1.0 release",
       dl_roku_k:"Roku app · ParseJSON UAF / dev sideload",
       dl_roku_p:"This is the unified Roku app (installer + manager) for the dev slot, without Ginga. It is not Miragem Studio nor the Ginga USB package.",
       dl_roku_btn:"Download miragem-roku.zip",
@@ -453,9 +453,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       dl_docs_k:"Documentation",
       dl_docs_t:"Methods, Studio and autoport",
       dl_docs_p:"Details on both methods, Studio, uid 501 autoport and the kernel catalog live in docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md and docs/KERNELS.md.",
-      dl_tag_btn:"v1.0.11 release",
+      dl_tag_btn:"v1.1.0 release",
       dl_kernels_btn:"kernels.json",
-      dl_note:"Direct links point to the v1.0.11 release at github.com/teogabrielofc/miragem. miragem-roku.zip is the Roku app (ParseJSON/dev sideload); Miragem Studio is the PC and phone app; Ginga stays in the USB package/installer.",
+      dl_note:"Direct links point to the current public v1.1.0 release at github.com/teogabrielofc/miragem (v1.1.0 release with Roku app 1.2.9 + Studio 1.1.0; Android debug APK/desktop builds via workflows). miragem-roku.zip is the Roku app (ParseJSON/dev sideload); Miragem Studio is the PC and phone app; Ginga stays in the USB package/installer.",
       warn_title:"Before you install",
       warn_1_t:"Roku OS 15.0.4 (Ginga or dev mode).",
       warn_1_p:" Do not take the 16.0 update: it removes the certificate chain the Ginga flow uses and GhostLock stops working; ParseJSON UAF/runtime discovery has not been validated on 16.0 either. If the TV is already on 16.0, stop here.",
@@ -473,9 +473,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     },
     es:{
       nav_how:"Métodos",nav_studio:"Studio",nav_compat:"Compatibilidad",nav_downloads:"Descargas",nav_warn:"Aviso",nav_usb:"Paquete USB",nav_install:"Instalar",
-      eyebrow:"TV digital · homebrew · v1.0.11",h1a:"Tu TV,",h1b:"otras posibilidades.",
+      eyebrow:"TV digital · homebrew · v1.1.0",h1a:"Tu TV,",h1b:"otras posibilidades.",
       lede:"Root y gestor homebrew para TVs Roku OS 15.0.4 por dos métodos: Ginga (Brasil/ISDB-Tb, preservado) y ParseJSON UAF sin Ginga (dev mode/sideload, descubrimiento de direcciones en runtime). Incluye Miragem Studio para PC y celular y autoport de kernel vía uid 501.",
-      cta_download:"Descargar v1.0.11",cta_how:"Ver cómo funciona",cta_usb:"Instalar por USB (Ginga)",
+      cta_download:"Descargar v1.1.0",cta_how:"Ver cómo funciona",cta_usb:"Instalar por USB (Ginga)",
       chip_noginga:"sin Ginga",chip_others:"otros modelos: autoport vía uid 501",
       st_root:"root uid 0",st_shell:"shell 2222",st_mgr:"gestor 8090",st_studio:"Studio PC/Android",
       how_title:"Dos métodos, un objetivo",how_sub:"Ginga preservado y ParseJSON UAF sin Ginga llegan a GhostLock y al root de sesión — sin flash, escritura MTD ni cambio de firmware.",
@@ -494,7 +494,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       studio2_p:"Habla con el manager 8090/ECP, recolecta kernel y MTD solo lectura vía u501sh (2223), analiza uImage/ELF/gzip/xz y genera kernels.draft.json. El autoport usa tools/fallback_kernel.py en el PC.",
       studio3_k:"portar · publicar",studio3_t:"GitHub issue/PR con dry-run",
       studio3_p:"Abre issue o PR vía API con kernels.draft.json, report.md y collect.log redactados (sin token/IP/serial/MAC/firmware/dumps); el dry-run simula sin red. Validado con 67/67 pruebas Node y build Windows (instalador NSIS + ZIP portátil).",
-      studio_note:"El APK Android y los builds Linux/macOS salen de los workflows de GitHub Actions y quedan en la release/Actions; el build Windows validado está en la release v1.0.11. En 1.0.11: issue #2 (HTTP 403 en /query/apps) — docs/wizard y Studio avisan activar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado de dev mode/portal Digest), detecta 403 sin bloquear, i18n 1268 claves; app Roku 1.2.8 sin cambios + Studio 1.0.11; 1.0.10: Miragem Privacy 1.0.2 movido a su propio repo github.com/teogabrielofc/miragem-privacy (LinkDB ahora persiste en el NVRAM real; firewall/hosts siguen de sesión; restore en ventana de mantenimiento; hook de remoción restaura LinkDB); app Roku 1.2.8 (hook de remoción; apps.sh SDKLauncherSupported en slot oculto) + Studio 1.0.11; 1.0.9: nueva app Miragem Privacy 1.0.1 (Dumb TV: bloquea ACR/telemetría/anuncios/voz/actualización automática vía hosts/DNS + firewall IPv4+IPv6 + LinkDB; apps/casting/ECP/SSH siguen; restore en ventana de mantenimiento); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migración de apps desde slots screensaver/tema visibles/activos (ej. 5534) a un slot oculto seguro (696778), preservando paquete/registro y restaurando el original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicación de apps tras reboot/root (after_root/apps.sh reapply + app 1.2.5 llama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: corrección del bug de instalación en slots de la Tienda/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/reloj validados, botón Abrir app); 1.0.5: corrección del freeze H536X (app 1.2.3 usa binarios legacy 1.2.0 validados en H536X; runtime-config para kernel nuevo), payload GhostLock runtime-config y “Generar payload e intentar root” para testadores en kernels nuevos; 1.0.3: porte JS completo de fallback_kernel.py (Capstone WASM, paridad H536X/Semp); 1.0.2: tema claro y logo oficial de Miragem, asistente guiado inicial, actualización de la app Miragem y del Studio.",
+      studio_note:"El APK Android y los builds Linux/macOS salen de los workflows de GitHub Actions y quedan en la release/Actions; la release pública actual es v1.1.0 (app Roku 1.2.9 + Studio 1.1.0; APK debug Android y builds Linux/macOS vía workflows). En 1.1.0: app Roku 1.2.9 (Ajustes con root persistente V2: estado/capacidad + activar/desactivar con confirmación), Studio 1.1.0 (asistente paso 6 con persistencia por capacidad validated/experimental/needs_port/unsupported y Privacy; pestaña Tienda con catálogo GitHub de 6 apps, slots seguros e instalar/quitar vía manager; tarjetas en el Manager), Privacy reaplicado automáticamente en el boot con root persistente, bundle V2 portátil validado H536X legacy o runtime-config derivado experimental, detección por capacidad del init script/SharedObjectNumPages, i18n 1437 claves; en 1.1.0: issue #2 (HTTP 403 en /query/apps) — docs/wizard y Studio avisan activar Settings → System → Advanced system settings → Control by mobile apps → Network access → Enabled (separado de dev mode/portal Digest), detecta 403 sin bloquear, i18n 1268 claves; app Roku 1.2.8 sin cambios + Studio 1.1.0; 1.0.10: Miragem Privacy 1.0.2 movido a su propio repo github.com/teogabrielofc/miragem-privacy (LinkDB ahora persiste en el NVRAM real; firewall/hosts siguen de sesión; restore en ventana de mantenimiento; hook de remoción restaura LinkDB); app Roku 1.2.8 (hook de remoción; apps.sh SDKLauncherSupported en slot oculto) + Studio 1.1.0; 1.0.9: nueva app Miragem Privacy 1.0.1 (Dumb TV: bloquea ACR/telemetría/anuncios/voz/actualización automática vía hosts/DNS + firewall IPv4+IPv6 + LinkDB; apps/casting/ECP/SSH siguen; restore en ventana de mantenimiento); app Roku 1.2.7/Studio 1.0.9; 1.0.8: migración de apps desde slots screensaver/tema visibles/activos (ej. 5534) a un slot oculto seguro (696778), preservando paquete/registro y restaurando el original; app 1.2.6/Studio 1.0.8; 1.0.7: reaplicación de apps tras reboot/root (after_root/apps.sh reapply + app 1.2.5 llama /api/apps/reapply; Doom 5534 live, remove/restore ok; +SBT original); 1.0.6: corrección del bug de instalación en slots de la Tienda/Home (app 1.2.4 + backend `apps.sh`/`miragemd`; +SBT/oculto/reloj validados, botón Abrir app); 1.0.5: corrección del freeze H536X (app 1.2.3 usa binarios legacy 1.2.0 validados en H536X; runtime-config para kernel nuevo), payload GhostLock runtime-config y “Generar payload e intentar root” para testadores en kernels nuevos; 1.0.3: porte JS completo de fallback_kernel.py (Capstone WASM, paridad H536X/Semp); 1.0.2: tema claro y logo oficial de Miragem, asistente guiado inicial, actualización de la app Miragem y del Studio.",
       kernel_title:"Kernel solo con uid 501 + autoport",
       kernel_sub:"Sin root, uid 501 lee /dev/mtdblock_* (grupo app) en modo solo lectura vía READCHUNK y el autoport deriva los offsets de GhostLock y el bloque superroot.",
       kernel_h536x_t:"H536X / Firmware (validado):",
@@ -504,9 +504,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       compat_title:"Modelos y kernels",compat_sub:"Miragem corre en Roku OS 15.0.4: por Ginga en TVs con Ginga/ISDB-Tb (Brasil) o por ParseJSON UAF en TVs con dev mode/portal, incluso sin Ginga. Solo cambia el kernel del GhostLock.",
       compat_pick:"Generar USB",compat_loading:"Cargando el catálogo…",
       compat_foot:"¿Tu modelo no está? Usa Miragem Studio o el autoport vía uid 501 para recolectar el kernel y derivar los offsets; ver docs/PORTING.md y docs/KERNELS.md.",
-      dl_title:"Descargas · Release v1.0.11",
+      dl_title:"Descargas · Release v1.1.0",
       dl_sub:"Descarga la app Roku (ParseJSON UAF) o Miragem Studio (PC + celular). El flujo Ginga preservado sigue en el paquete USB/instalador.",
-      dl_release_btn:"Ver release v1.0.11",
+      dl_release_btn:"Ver release v1.1.0",
       dl_roku_k:"App Roku · ParseJSON UAF / dev sideload",
       dl_roku_p:"Es la app Roku unificada (instalador + gestor) para el slot dev, sin Ginga. No es Miragem Studio ni el paquete USB del flujo Ginga.",
       dl_roku_btn:"Descargar miragem-roku.zip",
@@ -532,9 +532,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       dl_docs_k:"Documentación",
       dl_docs_t:"Métodos, Studio y autoport",
       dl_docs_p:"Detalles de ambos métodos, Studio, autoport vía uid 501 y catálogo de kernels en docs/INSTALL.md, docs/STUDIO.md, docs/PORTING.md y docs/KERNELS.md.",
-      dl_tag_btn:"Release v1.0.11",
+      dl_tag_btn:"Release v1.1.0",
       dl_kernels_btn:"kernels.json",
-      dl_note:"Los enlaces directos apuntan a la release v1.0.11 en github.com/teogabrielofc/miragem. miragem-roku.zip es la app Roku (ParseJSON/dev sideload); Miragem Studio es la app de PC y celular; Ginga sigue en el paquete USB/instalador.",
+      dl_note:"Los enlaces directos apuntan a la release pública v1.1.0 en github.com/teogabrielofc/miragem (release v1.1.0 con app Roku 1.2.9 + Studio 1.1.0; APK Android debug/builds desktop vía workflows). miragem-roku.zip es la app Roku (ParseJSON/dev sideload); Miragem Studio es la app de PC y celular; Ginga sigue en el paquete USB/instalador.",
       warn_title:"Antes de instalar",
       warn_1_t:"Roku OS 15.0.4 (Ginga o dev mode).",
       warn_1_p:" No aceptes la actualización 16.0: quita la cadena de certificados que usa el flujo Ginga y GhostLock deja de valer; ParseJSON UAF/descubrimiento dinámico tampoco se validó en 16.0. Si la TV ya está en 16.0, para aquí.",

@@ -1,76 +1,137 @@
-# Root persistente pós-boot (V2) — Miragem 1.1.0
+# Root persistente pós-boot (V2) — Miragem 1.1.0 / Studio 1.1.0 / app 1.2.9
 
-> **Disponível na Miragem v1.1.0 / Studio 1.1.0; app Roku 1.2.8 inalterado.**
-> Recurso **opcional** para **Roku H536X / Philco PTV24G5YR2CP, Roku OS 15.0.4
-> build 5537 (`G1G.04E05537A`), kernel 4.9.118**. Não é o comportamento padrão
-> do fluxo manual: por padrão root/superroot/manager/SSH continuam de sessão e
-> se perdem no reboot; com `tools/root_persist.sh` eles são restaurados
-> automaticamente no boot (o firewall/hosts do Miragem Privacy continua de
-> sessão).
+> **Disponível na Miragem v1.1.0, app Roku 1.2.9 e Studio 1.1.0.** Recurso
+> **opcional** com **detecção por capacidade** (não por modelo fixo). **H536X /
+> Philco PTV24G5YR2CP, Roku OS 15.0.4 build 5537 (`G1G.04E05537A`), kernel
+> 4.9.118** é o **único alvo validado em reboot real** até hoje. Outras
+> TV/builds onde o mecanismo exista entram como **experimental/derivado**
+> (`experimental`), somente com `target.env`/`target.json` derivados e
+> validados (sem `TODO`), com aviso de risco e confirmação explícita; se não
+> houver payload coerente o estado é **`needs_port`** e o botão não ativa.
+>
+> Por padrão root/superroot/manager/SSH continuam **de sessão** e se perdem no
+> reboot; com o hook ativo eles são restaurados automaticamente no boot. O
+> firewall/hosts do Miragem Privacy continua de sessão, mas o **Privacy agora
+> é reaplicado automaticamente no boot** (`apply`, sem `restore`).
 
-## 1. O que é
+## 1. Como o mecanismo é detectado (capacidade, não modelo)
 
-O `tools/root_persist.sh` instala um hook de boot **reversível** que, a cada
-boot, executa a cadeia já validada do app Miragem **sem precisar abrir o app
-nem do PC**:
+A checagem é **somente leitura** e procura o mecanismo real na TV:
+
+- init script que lê `/nvram/SharedObjectNumPages` e chama `shared_object_alloc`
+  (por padrão `/etc/init.d/S20nvram_sharedobject`, ou `grep` em
+  `/etc/init.d/*` por `SharedObjectNumPages` + `shared_object_alloc`);
+- caminho do arquivo de hook lido pelo init script (extraído do script, ex.:
+  `/nvram/SharedObjectNumPages`; fallback seguro para o caminho padrão);
+- `/nvram` montado em `yaffs` **rw**;
+- `/bin/busybox` com `setsid`, `su`/`su app` disponíveis e (informativo)
+  `/tmp/app_perf/start_app`.
+
+O diagnóstico combina isso com o alvo do dispositivo (kernel `uname -r`,
+`/etc/build-info`) e o payload disponível (`bin/target.env`, `bin/target.json`,
+`kernels.json`/`targets.json`, ou o alvo derivado pelo autoport do Studio):
+
+| Estado | Significado | Pode ativar? |
+|---|---|---|
+| `validated` | Mecanismo presente + alvo validado **H536X 15.0.4.5537** (`4.9.118`/`04E05537A`); bundle usa legacy 1.2.0 validado | Sim (confirmação normal) |
+| `experimental` | Mecanismo presente + `target.env`/`target.json` derivados, coerentes com kernel/build reais, sem `TODO`/campos inválidos | Só com confirmação explícita de risco (freeze/bootloop; limite 3 tentativas) |
+| `needs_port` | Mecanismo presente, mas sem payload/offsets válidos para este kernel/build | Não — derive o port no Studio/autoport (`docs/PORTING.md`) |
+| `unsupported` | Mecanismo ausente nesta TV/build (ou alvo sem semântica de hook) | Não |
+
+O app Roku 1.2.9 (Ajustes) e o Studio 1.1.0 (wizard passo 6 e card do Manager)
+mostram esse diagnóstico, o estado real (`hook`, `ENABLED`, `attempts`,
+`MANIFEST.md5`, `mode`, `target_id`) e só oferecem ativar quando o estado é
+`validated` ou `experimental`.
+
+> **Honestidade técnica:** o hook (`S20nvram_sharedobject` +
+> `SharedObjectNumPages`) pode existir em outras builds Roku OS 15.0.4, mas o
+> **payload GhostLock/offsets/superroot** é específico de kernel/build. Só o
+> arquivo existir não garante root: em outra build é preciso derivar
+> `target.env`/`target.json` (runtime-config) e validar o alvo; o boot
+> **aborta sem GhostLock** se o `target.env` não casar exatamente com kernel e
+> build reais, se houver `TODO` ou se as faixas/relações de grsec estiverem
+> inválidas.
+
+## 2. Bundle V2 portátil (30 arquivos)
+
+O bundle fica em `/nvram/miragem/rootpersist/` e é montado **na TV** pelo app
+1.2.9 (`pkg:/bin` + `pkg:/data` ou `/nvram/incoming/dev.zip`) ou pelo PC
+(`tools/root_persist.sh`, que lê o app `miragem-roku.zip`); os dois caminhos
+geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
+`restore_hook.sh`, `MANIFEST.md5`, `SOURCE.txt` e `MODE`:
+
+- `MODE=validated` (alvo H536X validado): usa exatamente o caminho **legacy
+  H536X 1.2.0** (`bin/legacy_h536x/{gx_bind_soft,srpatch,sroot_tool}` +
+  `after_root_orig.sh` legacy com Privacy auto), com os MD5 críticos validados
+  (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`, `sroot_tool
+  8fe1ddc5...`, `rootagent_clean 4b7efae4...`, `after_root_orig.sh
+  80ec3a4b...` — Privacy auto incluído).
+- `MODE=experimental` (alvo derivado): usa os binários **genéricos
+  runtime-config** de `bin/` (`gx_bind_soft`, `srpatch`, `sroot_tool`,
+  `rootagent_clean`, `after_root.sh` runtime-config) + `target.env`,
+  `target.json`, `kernels.json`, `targets.json`; `after_root.sh` vira
+  `after_root_orig.sh` e o wrapper `after_root.sh` restaura o hook. O
+  `target.env` é validado de forma rígida (mesmas regras de
+  `validateDerivedTarget` do Studio: offsets hex32, faixas, `arch` ARM,
+  `supported=1`, `superroot.apply/flags`, sem `TODO`/`_todos`,
+  `grsec_lock == grsec_block + flag.grsec_lock`); qualquer divergência com o
+  kernel/build reais **rejeita o bundle**.
+- Em ambos os modos o wrapper `after_root.sh` chama `after_root_orig.sh` e
+  agenda/executa `restore_hook.sh`; `boot.sh` é o mesmo V2 com detecção
+  dinâmica do init script/hook e validação por modo.
+
+## 3. Como funciona no boot
 
 ```
 S20nvram_sharedobject (rcS, uid=501)
-  → boot.sh (V2) espera o Application assentar
-  → copia bundle persistente para /tmp/appx
-  → gx_bind_soft esc (legacy H536X) → GhostLock
-  → rootagent_clean → after_root.sh (superroot, manager 8090, SSH 22, 2222)
+  → lê /nvram/SharedObjectNumPages (hook)
+  → /bin/sh /nvram/miragem/rootpersist/boot.sh
+  → boot.sh: detecta mecanismo/hook, valida MODE + target.env contra kernel/build
+  → worker aguarda o Application assentar (/tmp/app_perf/start_app + 20 s; fallback 45 s)
+  → copia o bundle para /tmp/appx
+  → gx_bind_soft esc (validated: legacy H536X; experimental: runtime-config)
+  → GhostLock → rootagent_clean → after_root.sh (superroot, manager 8090, SSH 22/2222)
   → apps.sh reapply (Doom/Privacy nos slots do registro)
-  → restore_hook.sh recria /nvram/SharedObjectNumPages
+  → Privacy auto: se privacy.meta existe e enabled != 0, executa privacy.sh apply
+  → restore_hook.sh recria o hook (se ENABLED) para o próximo boot
 ```
 
-Arquivos persistentes (em `/nvram/miragem/rootpersist/`): bundle extraído do
-`miragem-roku.zip` 1.2.8 (binários legacy H536X já validados), `boot.sh`,
-`restore_hook.sh`, `MANIFEST.md5`, `attempts`, logs `last-boot*.log` e
-`ENABLED`. O único arquivo fora de `/nvram/miragem` criado pelo `enable` é
-`/nvram/SharedObjectNumPages`. **Nada de flash/MTD/U-Boot/firmware, plugins
-reais ou LinkDB real é alterado.**
+- O `Application` apaga `/nvram/SharedObjectNumPages` ~9 s após o boot
+  (`VirtualMemorySettings::Init`); por isso o hook é one-shot e o
+  `restore_hook.sh` (wrapper + worker) o recria atomicamente. O caminho do hook
+  é detectado pelo init script (padrão `/nvram/SharedObjectNumPages`).
+- `attempts` persiste e limita a **3 tentativas** (anti-bootloop); em sucesso
+  volta a 0. Logs persistentes em `last-boot.log`, `last-boot-gx.stderr`,
+  `last-boot-after.log`, etc.
+- **Privacy auto no boot:** `tools/roku_after_root.sh` e
+  `tools/legacy_h536x/roku_after_root.sh` (usados pelo app 1.2.9/bundle)
+  checam `/nvram/miragem/apps/privacy.meta` e
+  `/nvram/miragem/privacy/enabled` (≠ `0`); usam o `privacy.sh` persistido em
+  `/nvram/miragem/privacy/privacy.sh` ou extraem `data/privacy.sh` de
+  `/nvram/miragem/apps/packages/privacy.zip` para um temp em `/tmp` e executam
+  `sh ... apply` (firewall/hosts/DNS/LinkDB idempotentes), com log em
+  `/tmp/miragem/privacy-boot.log` (e no `after.log`). Nunca chamam `restore`,
+  não desmontam `/etc/hosts`/overlay e não bloqueiam o `DONE` se falhar.
 
-## 2. Como funciona (H536X 15.0.4.5537)
+## 4. Como usar
 
-1. No rcS, `/etc/init.d/S20nvram_sharedobject` lê
-   `/nvram/SharedObjectNumPages` e executa:
-   ```sh
-   su app -c "shared_object_alloc $SHM_PAGES"
-   ```
-2. O `enable` grava no arquivo:
-   ```
-   ; /bin/sh /nvram/miragem/rootpersist/boot.sh
-   ```
-   O `;` mantém `shared_object_alloc` sendo chamado **sem argumentos**
-   (comportamento stock) e em seguida executa `boot.sh` como `uid=501`.
-3. **O Application apaga o arquivo ~9 s depois:** o
-   `Roku::VirtualMemorySettings::Init()` (em `libResourceControl.so`,
-   importado pelo `/bin/Application`) remove `/nvram/SharedObjectNumPages`
-   quando o valor efetivo é o default 4096 páginas (16 MB). Por isso o hook é
-   one-shot e precisa ser recriado a cada boot.
-4. **V2 — settle antes do exploit:** `boot.sh` espera o marcador
-   `/tmp/app_perf/start_app` + 20 s (ou uptime≥45 s) antes de montar
-   `/tmp/appx` e chamar `gx_bind_soft esc` (evita a janela de startup do
-   Application, que limpa `/tmp`/processos uid=501). Logs de diagnóstico são
-   persistidos em `/nvram/miragem/rootpersist/` (`last-boot.log`,
-   `last-boot-launch.log`, `last-boot-gx.stderr`, `last-boot-gx.log`,
-   `last-boot-rootagent.log`, `last-boot-after.log`).
-5. O bundle inclui um wrapper `after_root.sh` que chama o
-   `after_root_orig.sh` legacy e depois o `restore_hook.sh`; o wrapper também
-   agenda a restauração após `start_app`+20 s. O `restore_hook.sh` recria
-   `/nvram/SharedObjectNumPages` (atomicamente com `.new` + `mv`) se
-   `ENABLED` existir, deixando o próximo boot armado.
-6. `attempts` limita a **3 tentativas** (persistente) para evitar bootloop se
-   o kernel/watchdog reiniciar antes de root/manager subirem; em sucesso volta
-   a 0.
+### 4.1 Pelo app Roku 1.2.9 / Studio 1.1.0 (na TV)
 
-## 3. Como usar
+- **App Roku:** *Ajustes → Root persistente pós-boot (V2)* mostra estado,
+  capacidade/alvo e permite **Ativar/Desativar** com confirmação (aviso de SSH
+  automático, próximo boot e reversão; sem reboot automático). A ação usa
+  `/api/tweaks/run` do `miragemd` (root) com `data/root_persist_tv.sh` do
+  próprio app, que faz stage a partir de `pkg:/bin`/`pkg:/data` ou do ZIP
+  instalado, valida MANIFEST/MD5 e cria/remove o hook de forma idempotente.
+- **Studio:** wizard passo 6 pergunta se quer ativar persistência (com o
+  diagnóstico `validated`/`experimental`/`needs_port`/`unsupported`) e se quer
+  instalar o **Miragem Privacy** (catálogo GitHub); o Manager tem cards/botões
+  para reconfigurar ambos depois. O Studio usa o mesmo caminho
+  (`POST /api/tweaks/run` com `data/root_persist_tv.sh` extraído do ZIP
+  embutido; status preferencial via `GET /api/persistence` do `miragemd` novo
+  com fallback para o script; `GET /api/persistence` é somente leitura).
 
-Pré-requisitos: TV **H536X 15.0.4.5537** com kernel `4.9.118` e build
-`04E05537A`, `root`/superroot ativos inicialmente (SSH root na porta 22 já
-configurado; fluxo manual do app Miragem/ParseJSON UAF ou Ginga). Ajuste o IP
-da TV em `ROKU_HOST` (exemplo `192.168.1.100`):
+### 4.2 Pelo PC (SSH root na 22)
 
 ```sh
 ROKU_HOST=192.168.1.100 bash tools/root_persist.sh status
@@ -82,61 +143,49 @@ ROKU_HOST=192.168.1.100 bash tools/root_persist.sh disable
 ROKU_HOST=192.168.1.100 bash tools/root_persist.sh purge --confirm-purge
 ```
 
-- `stage` envia o bundle V2 para `/nvram/miragem/rootpersist` sem ativar o
-  hook; `check` valida sintaxe/manifest, `boot.sh --check/--selftest` como
-  uid=501 e a injeção simulada (sem executar `shared_object_alloc`/GhostLock).
-- `enable --confirm-enable` exige staging **V2** (`restore_hook.sh` +
-  `MIRAGEM_ROOT_PERSIST_BOOT_V2`), faz backup de
-  `/nvram/SharedObjectNumPages.pre` se já existir, grava o hook e zera
-  `attempts`. **Não reinicia a TV.**
-- `disable` remove o hook somente se for o nosso (ou restaura o `.pre`) e
-  remove `ENABLED` (o `restore_hook.sh` para de recriar). `purge` apaga o
-  staging apenas com o hook desativado.
+- `stage` valida o `target.env` do ZIP (e compara com kernel/build da TV),
+  envia o bundle e não ativa o hook. `check` mostra
+  `target=<id> mode=validated|experimental kernel=<...>`, `mechanism_present`,
+  init/hook detectados, manifest e `boot.sh --check/--selftest` como uid=501.
+- `enable --confirm-enable` exige staging válido, grava o hook (faz backup
+  `.pre` se já existir), grava `ENABLED` e zera `attempts`. **Não reinicia.**
+- `disable` remove o hook somente se for o nosso (ou restaura `.pre`), remove
+  `ENABLED`; `purge` apaga o staging só com o hook desativado.
 
-## 4. Validação real (2026-12-23)
+### 4.3 Script TV direto (diagnóstico/automação)
 
-Teste com reboot controlado autorizado (sem intervenção manual):
+`tools/root_persist_tv.sh status|stage|enable|disable` imprime um único JSON
+(`state`, `target_id`, `mode`, `hook`, `persist_state`, `attempts`,
+`manifest_ok`, `files`, checks do mecanismo e `privacy`). `enable` em modo
+`experimental` exige `MIRAGEM_RP_ALLOW_EXPERIMENTAL=1` (o app/Studio só envia
+depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
+`/tmp` sem tocar no hook real.
 
-- V1 (sem settle/logs persistentes) falhou: o hook rodou no S20, mas o
-  `Application` iniciou em ~9,3 s, apagou `/nvram/SharedObjectNumPages` e o
-  worker/gx não chegou a root; `/tmp` foi limpo. Correções: settle, logs em
-  `/nvram`, wrapper/restore do hook.
-- **V2 — sucesso:** worker uid=501 iniciou em uptime ~5,3 s; detectou
-  `start_app` e aguardou settle (`uptime=28 s, wait=20 s`); copiou o bundle
-  para `/tmp/appx`; `gx_bind_soft esc` rc=0; heartbeats até `uptime≈97 s` com
-  `worker: SUCCESS root+superroot+manager ativos`, `attempts=0`.
-- `after.log`: `SUPERROOT status findtask=0 lock=0 deny_mount=0 caps=0
-  deny_sysctl=0`, `MANAGER pid=...`, `SSH pid=...`, `APPS reapply rc=0
-  {"reapplied":2,"apps":["doom","privacy"]}`, `END rc=0 DONE`.
-- `restore_hook.sh` recriou `/nvram/SharedObjectNumPages` (`uptime=66,15 s
-  restore_hook ok`); root/superroot ativos (`0 0`), portas 22/2222/8090/8060
-  abertas; Doom (696778) e Privacy (709724) reaplicados; firewall/hosts do
-  Privacy reativados manualmente (continua de sessão); input da TV preservado.
+## 5. Validação real e limites
 
-## 5. Riscos, rollback e limites
-
+- **H536X 15.0.4.5537 (validado em reboot real, V2):** worker uid=501 com
+  settle, `gx_bind_soft esc` rc=0, `SUPERROOT status findtask=0 lock=0`,
+  manager/SSH ativos, `apps.sh reapply` (Doom/Privacy), `restore_hook.sh`
+  recriou o hook (`uptime=66,15 s`), `attempts=0`. Root/superroot/manager/SSH
+  sozinhos após reboot. O Privacy auto é aplicado no `after_root` (testado sem
+  reboot com o hook atual; validação pós-reboot fica para janela autorizada).
+- **Outras builds/TVs:** **não validadas**. O código suporta detecção de
+  mecanismo + bundle experimental runtime-config, mas **não** prometemos que
+  qualquer Roku 15.0.4 funcione: sem `target.env`/offsets derivados o estado é
+  `needs_port` e o hook não é ativado. O primeiro teste em kernel novo pode
+  causar panic/freeze (use apenas na sua TV).
 - **SSH root automático:** com o hook ativo, SSH 22/bindsh 2222 sobem em todo
-  boot; use somente em rede confiável. Não há segredo novo embutido nos
-  scripts (a chave/senha persistida em `/nvram/miragem/ssh` é a já existente).
-- **Risco de freeze/watchdog:** o GhostLock usa offsets/binários validados
-  para esta build/kernel; o limite `attempts=3` interrompe novas tentativas se
-  houver reboot antes de root/manager. Recuperação em falha: ligar a TV,
-  abrir o app **Miragem** no slot `dev` e rodar o fluxo manual (ParseJSON
-  UAF) para obter root; depois rode `root_persist.sh disable` (ou `enable`
-  de novo após revisar).
-- **Rollback:** `disable` remove `/nvram/SharedObjectNumPages` (ou restaura o
-  backup `.pre`) e desliga o restaurador; o próximo boot volta ao
-  comportamento stock (root só de sessão). `purge --confirm-purge` remove o
-  staging. Sem flash/MTD/U-Boot/firmware em nenhum passo.
+  boot; rede confiável. Nenhum segredo novo é embutido (a chave/senha
+  persistida em `/nvram/miragem/ssh` é a já existente).
+- **Rollback:** `disable`/botão Desativar remove/restaura o hook e desliga o
+  restaurador; próximo boot volta ao comportamento stock. Sem
+  flash/MTD/U-Boot/firmware em nenhum passo.
 - **O que não persiste:** firewall/hosts do Miragem Privacy continuam de
-  sessão (reaplicar abrindo o Privacy ou via script); apps/plugins/NDK
-  continuam sendo reaplicados em sessão pelo `apps.sh reapply` após o root;
-  LinkDB do Privacy já é persistente no NVRAM real pelo próprio app.
-- **Limitações:** validado **uma vez** em H536X 15.0.4.5537 /
-  `G1G.04E05537A` / kernel 4.9.118; não usar em outra build/kernel sem
-  revalidar (`boot.sh` aborta se kernel/build/MD5 do bundle não conferirem).
-  O `check` V2 foi corrigido (grep do marker V1→V2) após o teste real; o
-  teste do `check` atualizado deve ser refeito antes de novo reboot. O app
-  Roku permanece **1.2.8 inalterado**; esta é a funcionalidade da
-  **Miragem 1.1.0 / Studio 1.1.0** (artefatos 1.1.0 a serem gerados pelo
-  Commander).
+  sessão (agora reaplicados no boot pelo Privacy auto); LinkDB do Privacy já é
+  persistente no NVRAM real; apps do registro são reaplicados em sessão pelo
+  `apps.sh reapply`.
+- **Versões/artefatos:** app Roku **1.2.9** (`build_version=9`), Studio
+  **1.1.0** (`versionCode 13`/`versionName 1.1.0`); ZIPs e instaladores 1.1.0
+  a serem gerados/publicados pelo Commander (sem hashes inventados; atualize
+  após o build final). O `miragemd.arm` ganhou `GET /api/persistence`
+  (read-only) e o app 1.2.9 leva `data/root_persist_{tv,boot,restore_hook}.sh`.

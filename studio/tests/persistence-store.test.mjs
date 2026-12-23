@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  validateTargetEnvForDevice, evaluatePersistenceCapability, extractRootPersistScriptFromZip,
+  buildPersistenceTweaksScript, parseTweaksRunResponse, runPersistenceAction, getPersistenceStatus,
+  persistenceStateLabelKey, persistenceCapabilityLabelKey,
+} from '../www/core/persistence.js';
+import {
+  parseStoreCatalog, normalizeStoreApp, resolveAppPackageUrl, storeBaseUrl, parseInstalledApps,
+  parseSlotsPayload, filterSafeSlots, applyInstalledState, fetchStoreCatalog, getStoreManagerState,
+  installStoreApp, removeStoreAppEndpoint, storeErrorKeyFromStatus, DEFAULT_STORE_URL,
+} from '../www/core/store.js';
+import { targetEnvFromTarget } from '../www/core/payload.js';
+import { bytesToBase64, utf8Encode, utf8Decode, base64ToBytes } from '../www/core/bytes.js';
+import { KERNELS, STUDIO_DIR } from './helpers.mjs';
+
+const REPO = path.resolve(STUDIO_DIR, '..');
+const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
+const dec = new TextDecoder();
+const enc = new TextEncoder();
+
+function derivedTarget() {
+  const tg = JSON.parse(JSON.stringify(KERNELS.targets[0]));
+  tg.id = 'derived-test-99';
+  tg.model = 'Derived TV';
+  tg.os = '15.0.4.9999';
+  tg.build = 'G1G.04E09999A';
+  tg.build_suffix = '04E09999A';
+  tg.kernel = '9.9.99';
+  tg.arch = 'armv7';
+  return tg;
+}
+function jsonResp(obj, status = 200) {
+  return { status, headers: { 'content-type': 'application/json' }, bodyBase64: bytesToBase64(utf8Encode(typeof obj === 'string' ? obj : JSON.stringify(obj))), url: '' };
+}
+
+test('persistencia: validateTargetEnvForDevice valida alvo derivado (TODO/faixa/kernel/build/grsec bloqueiam)', () => {
+  const t = derivedTarget();
+  const env = targetEnvFromTarget(t);
+  const dev = { kernel: '9.9.99', buildInfo: 'DDG.04E09999A_@20260101' };
+  const ok = validateTargetEnvForDevice(env, dev);
+  assert.equal(ok.ok, true, ok.reason);
+  assert.equal(ok.id, 'derived-test-99');
+  const cases = [
+    env.replace('kernel=9.9.99', 'kernel=4.9.118'),
+    env.replace('build_suffix=04E09999A', 'build_suffix=04E05537A'),
+    env.replace('_stext=0x80100000', '_stext=TODO'),
+    env.replace(/task_cred=0x[0-9a-f]+/, 'task_cred=0x9000'),
+    env.replace(/grsec_lock=0x[0-9a-f]+/, 'grsec_lock=0x8091e575'),
+    env.replace(/page_offset=0x[0-9a-f]+/, 'page_offset=0x10000000'),
+    env.replace(/thread_size=0x[0-9a-f]+/, 'thread_size=0x3000'),
+    env.replace(/flag\.chroot_caps=0x[0-9a-f]+/, 'flag.chroot_caps=0x200000'),
+    '',
+  ];
+  for (const bad of cases) {
+    const v = validateTargetEnvForDevice(bad, dev);
+    assert.equal(v.ok, false, bad.slice(0, 80));
+  }
+  assert.equal(validateTargetEnvForDevice(env.replace('id=derived-test-99', 'id=derived-test-99\n# TODO x'), dev).ok, false);
+});
+
+test('persistencia: capacidade por mecanismo (validated/experimental/needs_port/unsupported) e confirmacao experimental', () => {
+  const base = { checks: { s20: true, s20_hook: true, s20_alloc: true, nvram_rw: true, nvram_yaffs: true, busybox: true, busybox_setsid: true, su_app: true }, root: true };
+  const noMech = evaluatePersistenceCapability({ ...base, checks: { ...base.checks, s20: false }, kernel: '4.9.118', build_info: 'G1G.04E05537A' });
+  assert.equal(noMech.mechanismPresent, false);
+  assert.equal(noMech.state, 'unsupported');
+  assert.equal(noMech.canEnable, false);
+
+  const validated = evaluatePersistenceCapability({ ...base, kernel: '4.9.118', build_info: 'DDG.04E05537A_@20251007' });
+  assert.equal(validated.state, 'validated');
+  assert.equal(validated.targetValidated, true);
+  assert.equal(validated.payloadAvailable, true);
+  assert.equal(validated.canEnable, true);
+  assert.equal(validated.requiresExperimentalConfirm, false);
+  assert.equal(validated.hookPath, '');
+
+  const t = derivedTarget();
+  const exp = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101', target_env: targetEnvFromTarget(t) });
+  assert.equal(exp.state, 'experimental');
+  assert.equal(exp.payloadAvailable, true);
+  assert.equal(exp.targetId, 'derived-test-99');
+  assert.equal(exp.requiresExperimentalConfirm, true);
+  assert.equal(exp.canEnable, true);
+
+  const expFromDerived = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101' }, { derivedTarget: t });
+  assert.equal(expFromDerived.state, 'experimental');
+  assert.equal(expFromDerived.payloadSource, 'derived-target');
+
+  const needsPort = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101', target_env: targetEnvFromTarget(t).replace('kernel=9.9.99', 'kernel=4.9.118') });
+  assert.equal(needsPort.state, 'needs_port');
+  assert.equal(needsPort.canEnable, false);
+  assert.match(needsPort.reason, /kernel|divergente/i);
+
+  const noRoot = evaluatePersistenceCapability({ ...base, root: false, kernel: '4.9.118', build_info: 'DDG.04E05537A_@20251007' }, { root: false });
+  assert.equal(noRoot.canEnable, false);
+  assert.equal(noRoot.reasonKey, 'persistReasonNeedRoot');
+  assert.ok(persistenceStateLabelKey('enabled').length > 3);
+  assert.ok(persistenceCapabilityLabelKey('needs_port').length > 3);
+});
+
+test('persistencia: script embutido no ZIP, wrapper tweaks e fallback /api/persistence -> tweaks', async () => {
+  const zip = path.join(STUDIO_DIR, 'www', 'resources', 'miragem-roku.zip');
+  const bytes = new Uint8Array(fs.readFileSync(zip));
+  const script = extractRootPersistScriptFromZip(bytes);
+  assert.ok(script.includes('root_persist_tv.sh'));
+  assert.ok(script.includes('MIRAGEM_RP_BASE'));
+  assert.ok(script.includes('needs_port'));
+  assert.ok(script.includes('experimental'));
+  const b64 = buildPersistenceTweaksScript(script, { action: 'enable', allowExperimental: true });
+  const full = utf8Decode(base64ToBytes(b64));
+  assert.match(full, /MIRAGEM_RP_ACTION=enable/);
+  assert.match(full, /MIRAGEM_RP_ALLOW_EXPERIMENTAL=1/);
+  assert.match(full, /MIRAGEM_RP_PKG_ZIP=\/nvram\/incoming\/dev.zip/);
+  const inner = { ok: true, state: 'validated', persist_state: 'enabled', mechanism_present: true, target_validated: true, payload_available: true, kernel: '4.9.118', build_info: 'DDG.04E05537A', attempts: 0, hook: 'enabled', root: true };
+  const parsed = parseTweaksRunResponse({ ok: true, rc: 0, output: JSON.stringify(inner) });
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.inner.state, 'validated');
+
+  const calls = [];
+  const stub = {
+    async http(p) {
+      calls.push(p);
+      // miragemd antigo responde 200 {"ok":false,"msg":"acao desconhecida"}
+      if (p.url.includes('/api/persistence')) return jsonResp({ ok: false, msg: 'acao desconhecida' }, 200);
+      if (p.url.includes('/api/tweaks/run')) return jsonResp({ ok: true, rc: 0, output: JSON.stringify(inner) });
+      return jsonResp({}, 404);
+    },
+  };
+  const st = await getPersistenceStatus(stub, '127.0.0.1', { scriptText: script, root: true });
+  assert.equal(st.ok, true);
+  assert.equal(st.source, 'tweaks');
+  assert.equal(st.capability.state, 'validated');
+  assert.equal(st.capability.persistState, 'enabled');
+  assert.equal(calls.some((c) => c.url.endsWith('/api/persistence')), true);
+  assert.equal(calls.some((c) => c.url.endsWith('/api/tweaks/run') && c.method === 'POST'), true);
+  const form = dec.decode(base64ToBytes(calls[calls.length - 1].bodyBase64));
+  assert.match(form, /id=rootpersist-status/);
+  assert.match(form, /kind=restore/);
+  assert.match(form, /script=/);
+
+  const act = await runPersistenceAction(stub, '127.0.0.1', { action: 'enable', scriptText: script, allowExperimental: true });
+  assert.equal(act.ok, true);
+  const form2 = dec.decode(base64ToBytes(calls[calls.length - 1].bodyBase64));
+  assert.match(form2, /id=rootpersist&/);
+  assert.match(form2, /kind=install/);
+});
+
+test('loja: catalogo 6 apps, URL de pacote, JSON invalido, 403 e offline', async () => {
+  const apps = [
+    { id: 'doom', name: 'Doom NDK', version: '1.0.4', package: 'doom.zip', url: 'packages/doom.zip', size: 10, md5: 'a'.repeat(32), requires_root: true, experimental: true },
+    { id: 'miragem', name: 'Miragem NDK', version: '0.1.0', url: 'packages/miragem-ndk.zip' },
+    { id: 'quake', name: 'Quake', version: '1.0.1', url: 'packages/quake.zip' },
+    { id: 'fruitninja', name: 'Fruit Ninja', version: '1.0.1', url: 'packages/fruitninja.zip' },
+    { id: 'xash3d', name: 'Half-Life (Xash3D)', version: '1.0.1', url: 'packages/xash3d.zip' },
+    { id: 'privacy', name: 'Miragem Privacy', version: '1.0.2', kind: 'app', url: 'packages/miragem-privacy.zip', size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425' },
+    { id: 'bad id!', name: 'Bad' },
+  ];
+  const parsed = parseStoreCatalog(JSON.stringify({ schema: 1, name: 'Miragem Apps', updated: '2026-12-22', apps }), { baseUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main', repoName: 'GitHub', repoUrl: DEFAULT_STORE_URL });
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.apps.length, 6);
+  assert.deepEqual(parsed.apps.map((a) => a.id), ['doom', 'miragem', 'quake', 'fruitninja', 'xash3d', 'privacy']);
+  assert.equal(parsed.apps[0]._pkgUrl, 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/doom.zip');
+  assert.equal(parsed.apps[5]._pkgUrl, 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip');
+  assert.equal(parsed.errors.length, 1);
+  assert.equal(parseStoreCatalog('not-json').ok, false);
+  assert.equal(parseStoreCatalog('{"name":"x"}').errorKey, 'storeErrNoApps');
+  assert.equal(storeBaseUrl('https://x.dev/main/index.json'), 'https://x.dev/main');
+  assert.equal(resolveAppPackageUrl({ url: 'packages/a.zip' }, 'https://x/main'), 'https://x/main/packages/a.zip');
+  assert.equal(normalizeStoreApp({ id: '..', name: 'x' }), null);
+  assert.equal(storeErrorKeyFromStatus(403), 'storeErr403');
+  assert.equal(storeErrorKeyFromStatus(404), 'storeErr404');
+  assert.equal(storeErrorKeyFromStatus(503), 'storeErrServer');
+
+  const r403 = await fetchStoreCatalog({ async http() { return jsonResp('forbidden', 403); } }, { storeUrl: DEFAULT_STORE_URL });
+  assert.equal(r403.ok, false);
+  assert.equal(r403.forbidden, true);
+  assert.equal(r403.errorKey, 'storeErr403');
+  const off = await fetchStoreCatalog({ async http() { throw new Error('offline'); } }, { storeUrl: DEFAULT_STORE_URL });
+  assert.equal(off.ok, false);
+  assert.equal(off.offline, true);
+  assert.equal(off.errorKey, 'storeErrOffline');
+  const good = await fetchStoreCatalog({ async http() { return jsonResp({ apps }); } }, { storeUrl: DEFAULT_STORE_URL });
+  assert.equal(good.ok, true);
+  assert.equal(good.apps.length, 6);
+});
+
+test('loja: slots seguros (exclui protegidos/visiveis/volateis/dev), estado de apps e acoes via manager', async () => {
+  const slotsPayload = { ok: true, slots: [
+    { value: '696778', title: 'Hidden theme', kind: 'theme', hidden: true, safe: true, recommended: true, protected: false, used_by: '' },
+    { value: '5534', title: 'Clock', kind: 'screensaver', hidden: false, safe: true, protected: false, used_by: '' },
+    { value: '709724', title: 'Protected', kind: 'app', hidden: true, safe: true, protected: true, used_by: '' },
+    { value: '1001', title: 'Used', kind: 'ndk', hidden: true, safe: true, protected: false, used_by: 'Doom' },
+    { value: 'dev', title: 'Dev', kind: 'app', hidden: true, safe: true, protected: false, used_by: '' },
+  ] };
+  const slots = parseSlotsPayload(slotsPayload);
+  const safe = filterSafeSlots(slots);
+  assert.deepEqual(safe.map((s) => s.value), ['696778']);
+  const installed = parseInstalledApps({ ok: true, status: { installed: [
+    { id: 'privacy', slot: '709724', live: true, title: 'Miragem Privacy', version: '1.0.2' },
+    { id: 'doom', slot: '696778', live: false },
+  ] }, slots: slotsPayload.slots });
+  assert.equal(installed.privacy.live, true);
+  assert.equal(installed.privacy.slot, '709724');
+  assert.equal(installed.doom.live, false);
+  const app = normalizeStoreApp({ id: 'privacy', name: 'Miragem Privacy', url: 'packages/miragem-privacy.zip', size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425' }, { baseUrl: 'https://x/main' });
+  const merged = applyInstalledState([app], installed);
+  assert.equal(merged[0].installed, true);
+  assert.equal(merged[0].slot, '709724');
+
+  const calls = [];
+  const zipBytes = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
+  const { md5 } = await import('../www/core/bytes.js');
+  app.md5 = md5(zipBytes);
+  app.size = zipBytes.length;
+  const stub = {
+    async http(p) {
+      calls.push(p);
+      if (p.url.includes('/api/store/package/privacy')) return jsonResp({ ok: true, id: 'privacy', bytes: zipBytes.length, path: '/tmp/miragem/store/packages/privacy.zip' });
+      if (p.url.includes('/api/apps/install/privacy')) return jsonResp({ ok: true, id: 'privacy', kind: 'install', slot: '696778', rc: 0, output: JSON.stringify({ ok: true, slot: '696778', already: false }) });
+      if (p.url.includes('/api/apps/remove/privacy')) return jsonResp({ ok: true, id: 'privacy', kind: 'remove', rc: 0, output: JSON.stringify({ ok: true, slot: '709724' }) });
+      if (p.url.includes('/api/apps')) return jsonResp({ ok: true, helper: true, status: { installed: [{ id: 'privacy', slot: '709724', live: true }] }, slots: slotsPayload.slots });
+      if (p.url.includes('mirage-privacy') || p.url.endsWith('packages/miragem-privacy.zip')) return { status: 200, headers: {}, bodyBase64: bytesToBase64(zipBytes) };
+      return jsonResp({}, 404);
+    },
+  };
+  const logs = [];
+  const res = await installStoreApp(stub, '127.0.0.1', { app, slot: '', onProgress: (m, lv) => logs.push([lv, m]) });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.slot, '696778');
+  assert.equal(res.pkgBytes, zipBytes.length);
+  assert.equal(calls.some((c) => c.url.endsWith('/api/store/package/privacy') && c.method === 'POST'), true);
+  const installCall = calls.find((c) => c.url.includes('/api/apps/install/privacy'));
+  assert.ok(installCall);
+  assert.equal(installCall.url.includes('?slot='), false);
+  assert.ok(logs.some(([lv, m]) => lv === 'ok' && /instalad/i.test(m)));
+  // slot invalido/protegido bloqueia antes de rede
+  const bad = await installStoreApp(stub, '127.0.0.1', { app, slot: 'dev' });
+  assert.equal(bad.ok, false);
+  const rm = await removeStoreAppEndpoint(stub, '127.0.0.1', { id: 'privacy' });
+  assert.equal(rm.ok, true);
+  const state = await getStoreManagerState(stub, '127.0.0.1');
+  assert.equal(state.ok, true);
+  assert.equal(state.installed.privacy.live, true);
+  assert.equal(filterSafeSlots(state.slots).length, 1);
+  // download 403/offline tratados
+  const app403 = { ...app, _pkgUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip', _base: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main' };
+  const stub403 = { async http(p) { if (p.url.includes('raw.githubusercontent.com')) return jsonResp('forbidden', 403); return jsonResp({}, 500); } };
+  const r403 = await installStoreApp(stub403, '127.0.0.1', { app: app403, slot: '' });
+  assert.equal(r403.ok, false);
+  assert.equal(r403.errorKey, 'storeErr403');
+});
+
+test('UI/wiring Studio 1.1.0: aba Loja, wizard passo 6 com persistencia/Privacy, card no Manager', () => {
+  const html = read('studio/www/index.html');
+  const app = read('studio/www/app.js');
+  const pkg = JSON.parse(read('studio/package.json'));
+  const guides = read('studio/www/core/guides.js');
+  assert.equal(pkg.version, '1.1.0');
+  assert.ok(guides.includes("APP_VERSION = '1.1.0'"));
+  assert.ok(guides.includes("MIRAGEM_APP_VERSION = '1.2.9'"));
+  assert.ok(html.includes('data-view="store"'));
+  assert.ok(html.includes('id="view-store"'));
+  assert.ok(html.includes('id="store-list"'));
+  assert.ok(html.includes('id="store-slot"'));
+  assert.ok(html.includes('id="persist-tile"'));
+  assert.ok(html.includes('id="privacy-tile"'));
+  assert.ok(html.includes('id="store-hub-tile"'));
+  assert.ok(html.includes('id="wiz-persist-check"'));
+  assert.ok(html.includes('id="wiz-privacy-check"'));
+  assert.ok(app.includes('loadStoreCatalog'));
+  assert.ok(app.includes('storeInstallSelected'));
+  assert.ok(app.includes('storeRemoveSelected'));
+  assert.ok(app.includes('filterSafeSlots'));
+  assert.ok(app.includes('runPersistenceActionUi'));
+  assert.ok(app.includes('installPrivacyApp'));
+  assert.ok(app.includes('enterStep6'));
+  assert.ok(app.includes('loadWizardStep6Data'));
+  // after_root dos dois fluxos com Privacy auto
+  for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
+    const ar = read(f);
+    assert.ok(ar.includes('privacy_auto_apply'));
+    assert.ok(ar.includes('"$_pscript" apply'));
+  }
+  // versao C/Android bump ja no working tree
+  assert.match(read('studio/android/app/build.gradle'), /versionCode 13/);
+  assert.match(read('studio/android/app/build.gradle'), /versionName "1\.1\.0"/);
+});

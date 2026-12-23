@@ -153,6 +153,64 @@ if [ -x /tmp/miragem/apps.sh ]; then
     log "APPS reapply rc=$arc $(tail -c 220 /tmp/miragem/apps-reapply.out 2>/dev/null | tr '\n' ' ')"
 fi
 
+# --- Miragem Privacy automatico no boot (se instalado e habilitado) -----------
+# Reaplica somente 'apply' (firewall/hosts/DNS/LinkDB idempotente); NUNCA chama
+# restore, nao desmonta /etc/hosts/overlay e nao falha o DONE do after_root.
+privacy_auto_apply() {
+    _meta=/nvram/miragem/apps/privacy.meta
+    _pref=/nvram/miragem/privacy/enabled
+    _pzip=/nvram/miragem/apps/packages/privacy.zip
+    _pscript=/nvram/miragem/privacy/privacy.sh
+    _ptmp=""
+    _plog=/tmp/miragem/privacy-boot.log
+    if [ ! -f "$_meta" ]; then
+        log "PRIVACY auto skip (nao instalado)"
+        return 0
+    fi
+    _men=$(sed -n 's/^enabled=//p' "$_meta" 2>/dev/null | tr -d ' \r\n')
+    if [ "$_men" = "0" ]; then
+        log "PRIVACY auto skip (meta enabled=0)"
+        return 0
+    fi
+    if [ -f "$_pref" ]; then
+        _pv=$(tr -d ' \r\n' < "$_pref" 2>/dev/null || true)
+        if [ "$_pv" = "0" ]; then
+            log "PRIVACY auto skip (enabled=0)"
+            return 0
+        fi
+    fi
+    if [ ! -s "$_pscript" ] || ! grep -q 'apply' "$_pscript" 2>/dev/null; then
+        if [ -f "$_pzip" ]; then
+            _ptmp="/tmp/miragem/privacy-boot-$$.sh"
+            if unzip -p "$_pzip" data/privacy.sh > "$_ptmp" 2>/dev/null && grep -q 'apply' "$_ptmp" 2>/dev/null; then
+                _pscript="$_ptmp"
+            else
+                rm -f "$_ptmp" 2>/dev/null || true
+                _ptmp=""
+                _pscript=""
+            fi
+        else
+            _pscript=""
+        fi
+    fi
+    if [ -z "$_pscript" ] || [ ! -s "$_pscript" ]; then
+        log "PRIVACY auto skip (privacy.sh ausente e privacy.zip sem data/privacy.sh)"
+        return 0
+    fi
+    mkdir -p /tmp/miragem/privacy 2>/dev/null || true
+    log "PRIVACY auto apply start script=$_pscript"
+    _pout="$(/bin/sh "$_pscript" apply 2>&1)"
+    _prc=$?
+    {
+        printf '[%s] privacy-boot apply rc=%s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')" "$_prc"
+        printf '%s\n' "$_pout"
+    } >> "$_plog" 2>/dev/null || true
+    log "PRIVACY auto apply rc=$_prc $(printf '%s' "$_pout" | tail -c 220 | tr '\n' ' ')"
+    [ -n "$_ptmp" ] && rm -f "$_ptmp" 2>/dev/null || true
+    return 0
+}
+privacy_auto_apply || true
+
 # move tambem eventuais helpers srpatch para memory:/ (herdaram memory:/ do rootagent,
 # mas garante caso o binario tenha mudado de cgroup)
 for p in /proc/[0-9]*; do

@@ -40,11 +40,11 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.8: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
+test('app Roku 1.2.9: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=8'));
+  assert.ok(manifest.includes('build_version=9'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.8"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.9"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));
@@ -56,6 +56,75 @@ test('app Roku 1.2.8: slot picker so oculta seguros, nota/abrir app, reapply e i
   }
   assert.ok(/store_slot_sub: "Automático/.test(brs));
   assert.ok(/store_slot_sub: "Automatic/.test(brs));
+  // 1.2.9: root persistente V2 na UI (Ajustes), strings PT/EN, capability/confirmacao
+  assert.ok(brs.includes('/api/tweaks/run'));
+  assert.ok(brs.includes('root_persist_tv.sh'));
+  assert.ok(brs.includes('settings_rootpersist'));
+  assert.ok(brs.includes('rootPersistRowAction'));
+  assert.ok(brs.includes('queueRootPersist'));
+  assert.ok(brs.includes('rp_confirm_enable_body'));
+  assert.ok(brs.includes('rp_cap_validated'));
+  assert.ok(brs.includes('rp_cap_experimental'));
+  assert.ok(brs.includes('rp_cap_needs_port'));
+  assert.ok(brs.includes('rp_state_not_installed'));
+  for (const key of ['set_rp', 'rp_btn_enable', 'rp_btn_disable', 'rp_confirm_disable_title', 'rp_confirm_experimental_warn', 'rp_toast_enabled']) {
+    const count = (brs.match(new RegExp('\\b' + key + ':', 'g')) || []).length;
+    assert.ok(count >= 2, `${key} deve existir em PT e EN`);
+  }
+  assert.equal(brs.includes('m.appVersion = "1.2.8"'), false);
+  assert.ok(brs.includes('rp_cap_needs_port') && brs.includes('needs_port'));
+});
+
+test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragemd', () => {
+  const boot = read('tools/root_persist_boot.sh');
+  assert.ok(boot.includes('detect_mechanism'));
+  assert.ok(boot.includes('target_env_ok'));
+  assert.ok(boot.includes('experimental'));
+  assert.ok(boot.includes('validated'));
+  assert.ok(boot.includes('mechanism_present='));
+  assert.ok(boot.includes('target_id='));
+  assert.ok(boot.includes('MIRAGEM_ROOT_PERSIST_BOOT_V2'));
+  const restore = read('tools/root_persist_restore_hook.sh');
+  assert.ok(restore.includes('SharedObjectNumPages'));
+  assert.ok(restore.includes('detect_mechanism') || restore.includes('/etc/init.d/S20nvram_sharedobject'));
+  const pc = read('tools/root_persist.sh');
+  assert.ok(pc.includes('validate_target_env'));
+  assert.ok(pc.includes('target.env'));
+  assert.ok(pc.includes('experimental'));
+  assert.ok(pc.includes('validated'));
+  assert.ok(pc.includes("mode=\"experimental\""));
+  assert.ok(pc.includes('MIRAGEM_TV_KERNEL'));
+  const tv = read('tools/root_persist_tv.sh');
+  assert.ok(tv.includes('target_env_file'));
+  assert.ok(tv.includes('validate_target_env_file'));
+  assert.ok(tv.includes('needs_port'));
+  assert.ok(tv.includes('experimental'));
+  assert.ok(tv.includes('root_persist_boot.sh'));
+  assert.ok(tv.includes('data/root_persist_restore_hook.sh'));
+  assert.ok(tv.includes('SharedObjectNumPages'));
+  assert.ok(tv.includes('root_persist_tv.sh status|stage|enable|disable'));
+  // Privacy auto-ativado no boot nos dois after_root (apply, nunca restore)
+  for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
+    const ar = read(f);
+    assert.ok(ar.includes('privacy_auto_apply'), f);
+    assert.ok(ar.includes('/nvram/miragem/apps/privacy.meta'), f);
+    assert.ok(ar.includes('/nvram/miragem/privacy/enabled'), f);
+    assert.ok(ar.includes('data/privacy.sh'), f);
+    assert.ok(ar.includes('privacy-boot.log'), f);
+    assert.ok(ar.includes('"$_pscript" apply'), f);
+    assert.equal(/"\$_pscript" restore/.test(ar), false, f + ' nao pode chamar restore no boot');
+  }
+  const c = read('tools/miragemd.c');
+  assert.ok(c.includes('api_persistence'));
+  assert.ok(c.includes('/api/persistence') || c.includes('"persistence"'));
+  assert.ok(c.includes('persist_hook_path'));
+  assert.ok(c.includes('SharedObjectNumPages'));
+  // build do app inclui data/root_persist_*.sh (fora de bin/ -> bundle 30 arquivos)
+  const buildPy = read('tools/build_parsejson_app.py');
+  assert.ok(buildPy.includes('root_persist_tv.sh'));
+  assert.ok(buildPy.includes('root_persist_boot.sh'));
+  assert.ok(buildPy.includes('root_persist_restore_hook.sh'));
+  assert.ok(buildPy.includes('"data/" + src_name'));
 });
 
 test('miragemd: buffers de /api/apps e /api/apps/slots suportam lista maior de slots', () => {

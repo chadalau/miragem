@@ -25,6 +25,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/utsname.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <poll.h>
@@ -1424,6 +1425,270 @@ static size_t diag_item(char *out, size_t cap, size_t o, int *first,
     return o;
 }
 
+/* --- persistencia de root (capacidade + estado real, read-only) ---------- */
+static int persist_read_file(const char *path, char *buf, size_t n){
+    return read_text(path, buf, n);
+}
+
+static int persist_find_init(char *out, size_t n, char *text, size_t tn){
+    const char *fixed = "/etc/init.d/S20nvram_sharedobject";
+    out[0] = 0; text[0] = 0;
+    if(persist_read_file(fixed, text, tn) == 0 && strstr(text, "SharedObjectNumPages")){
+        snprintf(out, n, "%s", fixed);
+        return 1;
+    }
+    {
+        DIR *d = opendir("/etc/init.d");
+        struct dirent *e;
+        if(!d) return 0;
+        while((e = readdir(d))){
+            char p[512], b[8192];
+            if(e->d_name[0] == '.') continue;
+            snprintf(p, sizeof p, "/etc/init.d/%s", e->d_name);
+            if(persist_read_file(p, b, sizeof b) == 0 &&
+               strstr(b, "SharedObjectNumPages") && strstr(b, "shared_object_alloc")){
+                snprintf(out, n, "%s", p);
+                snprintf(text, tn, "%s", b);
+                closedir(d);
+                return 1;
+            }
+        }
+        closedir(d);
+    }
+    return 0;
+}
+
+static void persist_hook_path(const char *init_text, char *out, size_t n){
+    snprintf(out, n, "/nvram/SharedObjectNumPages");
+    if(!init_text || !*init_text) return;
+    {
+        const char *p = strstr(init_text, "SharedObjectNumPages");
+        while(p){
+            const char *line = p;
+            const char *q1 = NULL, *q2 = NULL;
+            while(line > init_text && line[-1] != '\n') line--;
+            q1 = line;
+            while(q1 < p){
+                if(*q1 == '"' || *q1 == '\''){ q2 = q1; break; }
+                q1++;
+            }
+            if(q2){
+                char quote = *q2;
+                const char *s = q2 + 1;
+                const char *e = strchr(s, quote);
+                if(e && e > s && *s == '/' && (size_t)(e - s) < n && strstr(s, "SharedObjectNumPages")){
+                    size_t l = (size_t)(e - s);
+                    memcpy(out, s, l); out[l] = 0;
+                    return;
+                }
+            }
+            p = strstr(p + 1, "SharedObjectNumPages");
+        }
+    }
+}
+
+static int persist_mount_ok(int *mount, int *yaffs, int *rw){
+    char buf[16384], *save = NULL, *line;
+    *mount = *yaffs = *rw = 0;
+    if(persist_read_file("/proc/mounts", buf, sizeof buf) != 0) return 0;
+    for(line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)){
+        if(strstr(line, " /nvram ") && strstr(line, "yaffs")){
+            *mount = 1; *yaffs = 1;
+            if(strstr(line, " rw,") || strstr(line, " rw ")) *rw = 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int persist_file_has(const char *path, const char *needle){
+    char b[16384];
+    if(persist_read_file(path, b, sizeof b) != 0) return 0;
+    return strstr(b, needle) ? 1 : 0;
+}
+
+static void api_persistence(int c){
+    char kernel[128] = "?", build[256] = "", procv[256] = "", plid[64] = "";
+    char initp[256] = "", inittext[8192] = "", hookp[256] = "";
+    char hook[256] = "", enabled[64] = "", attempts[64] = "0", mode[64] = "";
+    char hook_path_used[256] = "", hook_cur[512] = "";
+    char base_tid[128] = "", envtext[4096] = "", envpath[128] = "", env_id[128] = "";
+    char priv_enabled[64] = "", priv_meta[256] = "", privacy_zip[256] = "";
+    char e_kernel[140], e_build[520], e_init[300], e_hookp[300], e_env[9000], e_priv[140];
+    int mech = 0, s20 = 0, s20_hook = 0, s20_alloc = 0, nvw_m = 0, nvw_y = 0, nvw_r = 0;
+    int busybox = 0, busybox_setsid = 0, su_ok = 0, startapp = 0, root_ok = 0;
+    int target_validated = 0, payload_available = 0, enabled_file = 0, staged = 0, files = 0;
+    int hook_state = 0; /* 0 disabled, 1 enabled, 2 foreign */
+    const char *hook_content = "; /bin/sh /nvram/miragem/rootpersist/boot.sh";
+    char *body = malloc(24576);
+    char out[2048];
+    int i;
+    if(!body){ send_json(c, "{\"ok\":false,\"msg\":\"sem memoria\"}"); return; }
+    {
+        struct utsname u;
+        if(uname(&u) == 0) snprintf(kernel, sizeof kernel, "%s", u.release);
+    }
+    if(persist_read_file("/etc/build-info", build, sizeof build) == 0){
+        size_t l = strlen(build);
+        while(l && (build[l-1] == '\n' || build[l-1] == '\r' || build[l-1] == ' ')) build[--l] = 0;
+    }
+    (void)persist_read_file("/proc/version", procv, sizeof procv);
+    (void)persist_read_file("/etc/BUILD_PLID", plid, sizeof plid);
+    {
+        size_t l = strlen(procv); while(l && (procv[l-1]=='\n'||procv[l-1]=='\r')) procv[--l]=0;
+        l = strlen(plid); while(l && (plid[l-1]=='\n'||plid[l-1]=='\r')) plid[--l]=0;
+    }
+    s20 = persist_find_init(initp, sizeof initp, inittext, sizeof inittext);
+    if(s20){
+        s20_hook = strstr(inittext, "SharedObjectNumPages") ? 1 : 0;
+        s20_alloc = strstr(inittext, "shared_object_alloc") ? 1 : 0;
+        persist_hook_path(inittext, hookp, sizeof hookp);
+    } else {
+        snprintf(hookp, sizeof hookp, "/nvram/SharedObjectNumPages");
+    }
+    (void)persist_mount_ok(&nvw_m, &nvw_y, &nvw_r);
+    busybox = access("/bin/busybox", X_OK) == 0;
+    if(busybox){
+        char bb[128];
+        bb[0] = 0;
+        if(run_capture("/bin/busybox --list 2>/dev/null | grep -qx setsid && echo 1 || echo 0", bb, sizeof bb) == 0 && strstr(bb, "1"))
+            busybox_setsid = 1;
+    }
+    su_ok = (access("/bin/su", X_OK) == 0 || access("/usr/bin/su", X_OK) == 0);
+    startapp = access("/tmp/app_perf/start_app", F_OK) == 0;
+    mech = s20 && s20_hook && s20_alloc && nvw_m && nvw_y && nvw_r && busybox && busybox_setsid && su_ok;
+    target_validated = (!strcmp(kernel, "4.9.118") && strstr(build, "04E05537A")) ? 1 : 0;
+    root_ok = getuid() == 0;
+
+    {
+        const char *envs[] = { "/tmp/miragem/target.env", "/tmp/appx/target.env",
+                               "/nvram/miragem/rootpersist/appx/target.env", NULL };
+        for(i = 0; envs[i]; i++){
+            if(access(envs[i], R_OK) == 0){
+                long len = 0; char *buf = NULL;
+                if(readfile(envs[i], &buf, &len) == 0 && buf && len > 0){
+                    size_t take = (size_t)len < sizeof envtext - 1 ? (size_t)len : sizeof envtext - 1;
+                    memcpy(envtext, buf, take); envtext[take] = 0;
+                    snprintf(envpath, sizeof envpath, "%s", envs[i]);
+                    free(buf);
+                    break;
+                }
+                free(buf);
+            }
+        }
+        if(envtext[0]){
+            char *p = strstr(envtext, "\nid=");
+            if(!p && !strncmp(envtext, "id=", 3)) p = envtext;
+            else if(p) p++;
+            if(p){
+                char *e = strchr(p, '\n');
+                size_t l = strncmp(p, "id=", 3) == 0 ? (e ? (size_t)(e - (p + 3)) : strlen(p + 3)) : 0;
+                if(l >= sizeof env_id) l = sizeof env_id - 1;
+                memcpy(env_id, p + 3, l); env_id[l] = 0;
+            }
+        }
+        payload_available = target_validated ? 1 : (envtext[0] && !strstr(envtext, "TODO") ? 1 : 0);
+    }
+    {
+        const char *bp = "/nvram/miragem/rootpersist";
+        char p[512], dirp[512];
+        snprintf(base_tid, sizeof base_tid, "%s", env_id);
+        snprintf(p, sizeof p, "%s/hook_path", bp);
+        if(persist_read_file(p, hook_path_used, sizeof hook_path_used) == 0){
+            size_t l = strlen(hook_path_used); while(l && (hook_path_used[l-1]=='\n'||hook_path_used[l-1]=='\r')) hook_path_used[--l]=0;
+        }
+        if(!hook_path_used[0]) snprintf(hook_path_used, sizeof hook_path_used, "%s", hookp);
+        snprintf(p, sizeof p, "%s/ENABLED", bp);
+        enabled_file = access(p, R_OK) == 0 ? 1 : 0;
+        snprintf(p, sizeof p, "%s/attempts", bp);
+        (void)persist_read_file(p, attempts, sizeof attempts);
+        { size_t l = strlen(attempts); while(l && (attempts[l-1]=='\n'||attempts[l-1]=='\r'||attempts[l-1]==' ')) attempts[--l]=0; if(!attempts[0]) strcpy(attempts, "0"); }
+        snprintf(p, sizeof p, "%s/MODE", bp);
+        if(persist_read_file(p, mode, sizeof mode) == 0){ size_t l = strlen(mode); while(l && (mode[l-1]=='\n'||mode[l-1]=='\r'||mode[l-1]==' ')) mode[--l]=0; }
+        snprintf(p, sizeof p, "%s/appx/target.env", bp);
+        if(persist_read_file(p, out, sizeof out) == 0 && !base_tid[0]){
+            char *pp = strstr(out, "id=");
+            if(pp) sscanf(pp + 3, "%127[^\n\r]", base_tid);
+        }
+        snprintf(p, sizeof p, "%s/appx", bp);
+        {
+            DIR *d = opendir(p);
+            if(d){
+                struct dirent *e; staged = 1;
+                while((e = readdir(d))){ if(e->d_name[0] != '.') files++; }
+                closedir(d);
+            }
+        }
+        snprintf(hook, sizeof hook, "%s", hook_path_used);
+        if(persist_read_file(hook, hook_cur, sizeof hook_cur) == 0){
+            size_t l = strlen(hook_cur);
+            while(l && (hook_cur[l-1] == '\n' || hook_cur[l-1] == '\r' || hook_cur[l-1] == ' ')) hook_cur[--l] = 0;
+            if(!strcmp(hook_cur, hook_content)) hook_state = 1;
+            else hook_state = 2;
+        } else hook_state = 0;
+    }
+    {
+        char p[512];
+        snprintf(privacy_zip, sizeof privacy_zip, "/nvram/miragem/apps/packages/privacy.zip");
+        snprintf(p, sizeof p, "/nvram/miragem/privacy/enabled");
+        (void)persist_read_file(p, priv_enabled, sizeof priv_enabled);
+        { size_t l = strlen(priv_enabled); while(l && (priv_enabled[l-1]=='\n'||priv_enabled[l-1]=='\r'||priv_enabled[l-1]==' ')) priv_enabled[--l]=0; }
+        snprintf(p, sizeof p, "/nvram/miragem/apps/privacy.meta");
+        priv_meta[0] = access(p, R_OK) == 0 ? '1' : 0;
+    }
+    {
+        const char *pstate = "not_installed";
+        const char *cstate = "unsupported";
+        if(!mech) cstate = "unsupported";
+        else if(target_validated) cstate = "validated";
+        else if(payload_available) cstate = "experimental";
+        else cstate = "needs_port";
+        if(hook_state == 2) pstate = "foreign";
+        else if(hook_state == 1 && enabled_file) pstate = "enabled";
+        else if(hook_state == 1 || enabled_file) pstate = "partial";
+        else if(staged) pstate = "disabled";
+        else pstate = "not_installed";
+        jstr(e_kernel, sizeof e_kernel, kernel);
+        jstr(e_build, sizeof e_build, build);
+        jstr(e_init, sizeof e_init, initp);
+        jstr(e_hookp, sizeof e_hookp, hook_path_used[0] ? hook_path_used : hookp);
+        jtext(e_env, sizeof e_env, envtext, strlen(envtext));
+        jstr(e_priv, sizeof e_priv, priv_enabled);
+        snprintf(body, 24576,
+            "{\"ok\":true,\"ts\":%ld,\"mechanism_present\":%s,\"target_validated\":%s,\"payload_available\":%s,"
+            "\"state\":\"%s\",\"persist_state\":\"%s\",\"kernel\":\"%s\",\"build_info\":\"%s\","
+            "\"target_id\":\"%s\",\"init_script\":\"%s\",\"hook_path\":\"%s\",\"target_env_path\":\"%s\","
+            "\"root\":%s,\"can_enable\":%s,\"hook\":\"%s\",\"enabled_file\":%s,\"attempts\":%s,"
+            "\"staged\":%s,\"files\":%d,\"mode\":\"%s\",\"target_env\":\"%s\","
+            "\"checks\":{\"s20\":%s,\"s20_hook\":%s,\"s20_alloc\":%s,\"nvram_rw\":%s,\"nvram_yaffs\":%s,"
+            "\"busybox\":%s,\"busybox_setsid\":%s,\"su_app\":%s,\"start_app\":%s},"
+            "\"privacy\":{\"installed\":%s,\"enabled\":\"%s\",\"script\":%s,\"package\":%s},"
+            "\"capability\":{\"mechanism_present\":%s,\"target_validated\":%s,\"payload_available\":%s,"
+            "\"state\":\"%s\",\"target_id\":\"%s\",\"kernel\":\"%s\",\"build_info\":\"%s\","
+            "\"init_script\":\"%s\",\"hook_path\":\"%s\"}}",
+            (long)time(NULL), mech ? "true" : "false", target_validated ? "true" : "false",
+            payload_available ? "true" : "false", cstate, pstate, e_kernel, e_build,
+            env_id[0] ? env_id : base_tid, e_init, e_hookp,
+            envpath[0] ? envpath : "", root_ok ? "true" : "false",
+            (root_ok && mech && (target_validated || payload_available)) ? "true" : "false",
+            hook_state == 1 ? "enabled" : (hook_state == 2 ? "foreign" : "disabled"),
+            enabled_file ? "true" : "false", attempts, staged ? "true" : "false", files,
+            mode, e_env,
+            s20 ? "true" : "false", s20_hook ? "true" : "false", s20_alloc ? "true" : "false",
+            nvw_r ? "true" : "false", nvw_y ? "true" : "false",
+            busybox ? "true" : "false", busybox_setsid ? "true" : "false",
+            su_ok ? "true" : "false", startapp ? "true" : "false",
+            priv_meta[0] ? "true" : "false", e_priv,
+            access("/nvram/miragem/privacy/privacy.sh", R_OK) == 0 ? "true" : "false",
+            access(privacy_zip, R_OK) == 0 ? "true" : "false",
+            mech ? "true" : "false", target_validated ? "true" : "false",
+            payload_available ? "true" : "false", cstate, env_id[0] ? env_id : base_tid,
+            e_kernel, e_build, e_init, e_hookp);
+    }
+    send_json(c, body);
+    free(body);
+}
+
 static void api_sysinfo(int c){
     char fw[256], model[256], body[6144], temp[32], dnsjson[640];
     char efw[520], emd[520];
@@ -2328,6 +2593,7 @@ static void handle(int c){
             (void)blen;
             close(c); return;
         }
+        if(!strcmp(a, "persistence")) { api_persistence(c); close(c); return; }
         if(!strcmp(a, "sysinfo")) { api_sysinfo(c); close(c); return; }
         if(!strcmp(a, "diag"))    { api_diag(c); close(c); return; }
         if(!strcmp(a, "logs"))    { api_logs(c); close(c); return; }

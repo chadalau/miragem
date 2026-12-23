@@ -315,6 +315,13 @@ def build_zip(out):
             rel = os.path.relpath(p, APP)
             mode = 0o755 if ("." not in fn or fn.endswith(".sh")) else 0o644
             files.append((p, rel, mode))
+    # data/: scripts do root persistente V2 (fora de bin/ para manter o bundle
+    # de persistencia com os mesmos 30 arquivos do root_persist.sh/PC).
+    tools_dir = os.path.join(ROOT, "tools")
+    for src_name in ("root_persist_tv.sh", "root_persist_boot.sh", "root_persist_restore_hook.sh"):
+        p = os.path.join(tools_dir, src_name)
+        if os.path.isfile(p):
+            files.append((p, "data/" + src_name, 0o755))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p, rel, mode in files:

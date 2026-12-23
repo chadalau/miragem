@@ -28,6 +28,7 @@
       <button class="nav-btn active" data-view="connect"><span class="nav-ic">◉</span><span class="nav-tx"><b data-i18n="navConnect">Conectar</b><small data-i18n="navConnectSub">TV, portal, manager</small></span></button>
       <button class="nav-btn" data-view="install"><span class="nav-ic">⇩</span><span class="nav-tx"><b data-i18n="navInstall">Instalar Miragem</b><small data-i18n="navInstallSub">ParseJSON UAF · Ginga</small></span></button>
       <button class="nav-btn" data-view="manager"><span class="nav-ic">✦</span><span class="nav-tx"><b data-i18n="navManager">Manager</b><small data-i18n="navManagerSub">status, ECP, apps</small></span></button>
+      <button class="nav-btn" data-view="store"><span class="nav-ic">▦</span><span class="nav-tx"><b data-i18n="navStore">Loja</b><small data-i18n="navStoreSub">catálogo GitHub · instalar/remover</small></span></button>
       <button class="nav-btn" data-view="kernel"><span class="nav-ic">⌬</span><span class="nav-tx"><b data-i18n="navKernel">Kernel / Offsets</b><small data-i18n="navKernelSub">uid501 · MTD · draft</small></span></button>
       <button class="nav-btn" data-view="github"><span class="nav-ic">↗</span><span class="nav-tx"><b data-i18n="navGithub">Enviar pro GitHub</b><small data-i18n="navGithubSub">issue · PR · dry-run</small></span></button>
     </nav>
@@ -250,6 +251,30 @@
                 <button class="btn primary sm hidden" id="btn-studio-download" data-i18n="mgrHubStudioDownloadBtn">Baixar atualização</button>
               </div>
             </div>
+            <div class="hub-tile" id="persist-tile">
+              <h3 data-i18n="mgrHubPersistTitle">Root persistente pós-boot (V2)</h3>
+              <div id="persist-info" class="hint"></div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-persist-refresh" data-i18n="mgrHubPersistRefreshBtn">Verificar capacidade/estado</button>
+                <button class="btn primary sm" id="btn-persist-enable" data-i18n="mgrHubPersistEnableBtn">Ativar persistência</button>
+                <button class="btn ghost sm" id="btn-persist-disable" data-i18n="mgrHubPersistDisableBtn">Desativar persistência</button>
+              </div>
+              <div class="hint" data-i18n="mgrHubPersistHint">Detecta o mecanismo na TV (init script/SharedObjectNumPages), o alvo validado (H536X) ou derivado experimental; nunca reinicia a TV.</div>
+            </div>
+            <div class="hub-tile" id="privacy-tile">
+              <h3 data-i18n="mgrHubPrivacyTitle">Miragem Privacy (Dumb TV)</h3>
+              <div id="privacy-info" class="hint"></div>
+              <div class="btn-row">
+                <button class="btn ghost sm" id="btn-privacy-refresh" data-i18n="mgrHubPrivacyRefreshBtn">Verificar Privacy</button>
+                <button class="btn primary sm" id="btn-privacy-install" data-i18n="mgrHubPrivacyInstallBtn">Instalar Miragem Privacy</button>
+              </div>
+              <div class="hint" data-i18n="mgrHubPrivacyHint">Instala o miragem-privacy.zip do catálogo via manager (root ativo); com persistência ativa ele é reaplicado automaticamente no boot.</div>
+            </div>
+            <div class="hub-tile" id="store-hub-tile">
+              <h3 data-i18n="mgrHubStoreTitle">Loja Miragem</h3>
+              <div id="store-summary-info" class="hint"></div>
+              <div class="btn-row"><button class="btn primary sm" id="btn-store-open" data-i18n="mgrHubStoreOpenBtn">Abrir Loja</button></div>
+            </div>
           </div>
         </div>
 
@@ -296,6 +321,48 @@
         <div class="card">
           <div class="card-head"><h2 data-i18n="mgrLogTitle">Saída do manager / ECP</h2><button class="btn ghost sm" id="btn-clear-manager-log" data-i18n="btnClear">Limpar</button></div>
           <pre class="log-box" id="manager-log" data-i18n="ready">Pronto.</pre>
+        </div>
+      </section>
+
+      <!-- ======================= LOJA ======================= -->
+      <section class="view" id="view-store">
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="storeTitle">Loja Miragem</h2><span class="tag" id="store-tag" data-i18n="storeTag">catálogo GitHub</span></div>
+            <div class="form-row compact">
+              <label class="full"><span data-i18n="storeUrlLabel">URL do catálogo (index.json)</span>
+                <input id="store-url" type="text" value="https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="field-actions">
+                <button class="btn primary sm" id="btn-store-refresh" data-i18n="storeRefreshBtn">Atualizar catálogo e apps</button>
+                <button class="btn ghost sm" id="btn-store-manager" data-i18n="storeRefreshManagerBtn">Atualizar estado no manager</button>
+              </div>
+            </div>
+            <div id="store-meta" class="hint"></div>
+            <div id="store-status" class="hint"></div>
+            <div id="store-busy" class="hint hidden"></div>
+            <div id="store-list" class="store-list"><div class="empty" data-i18n="storeEmpty">Atualize o catálogo para listar os apps.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 data-i18n="storeDetailTitle">Detalhes do app</h2><span class="tag" id="store-detail-tag">—</span></div>
+            <div id="store-detail" class="store-detail"><div class="empty" data-i18n="storeDetailEmpty">Selecione um app na lista.</div></div>
+            <div id="store-slot-area" class="hidden">
+              <label><span data-i18n="storeSlotLabel">Slot de instalação</span>
+                <select id="store-slot"></select>
+              </label>
+              <div class="hint" data-i18n="storeSlotHint">Automático escolhe um slot oculto seguro no apps.sh. Slots protegidos, visíveis da Home e voláteis (tema/protetor ativo) não são oferecidos; remover restaura o original.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="btn-store-install" data-i18n="storeInstallBtn" disabled>Instalar</button>
+              <button class="btn danger-ghost" id="btn-store-remove" data-i18n="storeRemoveBtn" disabled>Remover</button>
+              <button class="btn ghost" id="btn-store-launch" data-i18n="storeLaunchBtn">Abrir app</button>
+            </div>
+            <div class="hint" id="store-action-hint" data-i18n="storeActionHint">Instalar/remover usa o manager 8090 (upload do ZIP + apps.sh); o app precisa de root+superroot ativos.</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="storeLogTitle">Log da Loja</h2><button class="btn ghost sm" id="btn-clear-store-log" data-i18n="btnClear">Limpar</button></div>
+          <pre class="log-box" id="store-log" data-i18n="ready">Pronto.</pre>
         </div>
       </section>
 
@@ -522,6 +589,23 @@
         <h1 data-i18n="wizardFinishTitle">Tudo pronto</h1>
         <p data-i18n="wizardStepFinishSub">Tudo pronto para abrir o Manager</p>
         <div id="wiz-summary" class="wizard-status-card"></div>
+        <div class="card" id="wiz-persist-box">
+          <div class="card-head"><h2 data-i18n="wizPersistTitle">Root persistente pós-boot (V2)</h2><span class="tag" id="wiz-persist-tag" data-i18n="wizPersistTag">opcional</span></div>
+          <div id="wiz-persist-info" class="hint"></div>
+          <div class="checks-inline">
+            <label><input type="checkbox" id="wiz-persist-check"> <span data-i18n="wizPersistCheckLabel">Quero ativar o root persistente pós-boot</span></label>
+          </div>
+          <div id="wiz-persist-warn" class="hint" data-i18n="wizPersistWarn">H536X 15.0.4.5537 é o único alvo validado. O hook roda no próximo boot (SSH automático); desativar reverte e não há reboot automático.</div>
+          <div class="btn-row"><button class="btn ghost sm" id="btn-wiz-persist-refresh" data-i18n="wizPersistRefreshBtn">Verificar capacidade/estado</button></div>
+        </div>
+        <div class="card" id="wiz-privacy-box">
+          <div class="card-head"><h2 data-i18n="wizPrivacyTitle">Miragem Privacy (Dumb TV)</h2><span class="tag" id="wiz-privacy-tag" data-i18n="wizPrivacyTag">opcional</span></div>
+          <div id="wiz-privacy-info" class="hint"></div>
+          <div class="checks-inline">
+            <label><input type="checkbox" id="wiz-privacy-check"> <span data-i18n="wizPrivacyCheckLabel">Quero instalar o Miragem Privacy</span></label>
+          </div>
+          <div class="hint" data-i18n="wizPrivacyWarn">Bloqueia ACR/telemetria/anúncios/voz/updates automáticos; instalado pelo catálogo com root ativo e reaplicado no boot quando o root persistente está ativo.</div>
+        </div>
       </section>
     </div>
     <div class="wizard-actions" id="wizard-actions"></div>

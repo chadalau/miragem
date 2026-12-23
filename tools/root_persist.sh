@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# root_persist.sh - PoC de persistencia de root no boot para Roku H536X
-# (Roku OS 15.0.4.5537 / build G1G.04E05537A / kernel 4.9.118).
+# root_persist.sh - persistencia de root no boot (V2, H536X validado + alvos
+# derivados experimentais). H536X 15.0.4.5537 / 4.9.118 / 04E05537A e' o unico
+# alvo validado (legacy 1.2.0); outros alvos usam bin/target.env derivado
+# (runtime-config) com validacao estrita e modo experimental.
 #
 # NAO faz reboot, flash, escrita em MTD/U-Boot, update de firmware, nem altera
 # /nvram/plugins, /nvram/system.conf.db, apps ou dados. O unico arquivo fora
@@ -31,9 +33,9 @@ HOOK_CONTENT='; /bin/sh /nvram/miragem/rootpersist/boot.sh'
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no
           -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -p "$SSH_PORT")
 
-# md5 dos binarios validados no H536X (dev.zip/miragem-roku.zip 1.2.8 b4d4e68f...)
+# md5 dos binarios validados no H536X (app 1.2.9; after_root_orig inclui Privacy auto)
 EXPECT_GX="99f5bbc5174afe917fd04425ad389003"
-EXPECT_AFTER="79d403d47aeae8f0960001ad24a38448"
+EXPECT_AFTER="80ec3a4ba933001405fba633a34860b2"
 EXPECT_SRPATCH="68fb42c4f8d10097e0bae69b3c221862"
 EXPECT_SROOT="8fe1ddc5b90b1c0375a2f1976ade05f4"
 EXPECT_RA="4b7efae4b2aa8ac555faa2b1f033b0c9"
@@ -48,6 +50,60 @@ rssh() {
 
 md5_file() { md5sum "$1" | awk '{print $1}'; }
 
+# Valida target.env derivado (mesmas regras do payload.js/boot): sem TODO,
+# offsets hex32, faixas, arch ARM, supported=1, flags/apply coerentes.
+# $2/$3 opcionais: kernel/build-info reais da TV para exigir match exato.
+validate_target_env() {
+    local f="$1" ek="${2:-}" eb="${3:-}"
+    [ -f "$f" ] || die "target.env ausente no ZIP/app"
+    if grep -qi 'TODO' "$f"; then die "target.env contem TODO; alvo invalido"; fi
+    awk -v ek="$ek" -v eb="$eb" '
+    function hx(s){ return s ~ /^0x[0-9a-fA-F]{1,8}$/ }
+    function hexval(s,   i,c,n,t){ t=tolower(s); sub(/^0x/,"",t); n=0; for(i=1;i<=length(t);i++){ c=index("0123456789abcdef", substr(t,i,1))-1; if(c<0) return -1; n=n*16+c } return n }
+    BEGIN {
+        split("_stext init_cred tcp_wmem_data __per_cpu_offset runqueues rq_curr rq_idle task_fs task_nsproxy task_real_cred task_cred fs_root mnt_namespace_root rb_erase current_chrooted page_offset task_size thread_size grsec_block grsec_lock", req, " ")
+        split("_stext init_cred tcp_wmem_data __per_cpu_offset runqueues rb_erase current_chrooted", addr, " ")
+        split("rq_curr rq_idle task_fs task_nsproxy task_real_cred task_cred fs_root mnt_namespace_root", small, " ")
+        bad = 0; nflags = 0
+    }
+    {
+        line = $0; sub(/\r$/, "", line); sub(/#.*/, "", line)
+        if (line == "") next
+        i = index(line, "="); if (i < 2) next
+        k = substr(line, 1, i - 1); v = substr(line, i + 1)
+        if (k ~ /^flag\./) { if (!hx(v)) { print "flag invalida: " k "=" v > "/dev/stderr"; bad = 1 } else { nflags++; flags[k] = v } }
+        else val[k] = v
+    }
+    END {
+        if (bad) exit 1
+        for (i in req) { k = req[i]; if (val[k] == "" || !hx(val[k])) { print "campo ausente/invalido: " k > "/dev/stderr"; exit 1 } }
+        if (val["supported"] != "1") { print "supported!=1" > "/dev/stderr"; exit 1 }
+        if (val["format"] != "1") { print "format!=1" > "/dev/stderr"; exit 1 }
+        if (tolower(val["arch"]) !~ /arm/) { print "arch invalido" > "/dev/stderr"; exit 1 }
+        if (val["apply"] == "") { print "apply vazio" > "/dev/stderr"; exit 1 }
+        if (nflags < 1) { print "sem flags" > "/dev/stderr"; exit 1 }
+        po = hexval(val["page_offset"]); ts = hexval(val["task_size"]); th = hexval(val["thread_size"])
+        if (po < 1073741824) { print "page_offset invalido" > "/dev/stderr"; exit 1 }
+        if (!(ts > 0 && ts <= po)) { print "task_size invalido" > "/dev/stderr"; exit 1 }
+        if (!(th >= 4096 && th <= 65536)) { print "thread_size invalido" > "/dev/stderr"; exit 1 }
+        t = th; while (t > 1) { if (t % 2 != 0) { print "thread_size nao potencia de 2" > "/dev/stderr"; exit 1 } t = int(t / 2) }
+        for (i in addr) { v = hexval(val[addr[i]]); if (!(v >= po && v < 4293918720)) { print "endereco fora da faixa: " addr[i] > "/dev/stderr"; exit 1 } }
+        for (i in small) { v = hexval(val[small[i]]); if (!(v > 0 && v < 8192)) { print "offset fora da faixa: " small[i] > "/dev/stderr"; exit 1 } }
+        block = hexval(val["grsec_block"]); lock = hexval(val["grsec_lock"])
+        if (!(block >= po && block < 4293918720)) { print "grsec_block fora da faixa" > "/dev/stderr"; exit 1 }
+        if (!(lock >= po && lock < 4293918720)) { print "grsec_lock fora da faixa" > "/dev/stderr"; exit 1 }
+        for (k in flags) { v = hexval(flags[k]); if (v < 0 || v >= 1048576) { print "flag fora da faixa" > "/dev/stderr"; exit 1 } }
+        fl = flags["flag.grsec_lock"]
+        if (fl == "") { print "flag.grsec_lock ausente" > "/dev/stderr"; exit 1 }
+        if (((block + hexval(fl)) % 4294967296) != lock) { print "grsec_lock != grsec_block + flag.grsec_lock" > "/dev/stderr"; exit 1 }
+        suf = val["build_suffix"]; bld = val["build"]
+        if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
+        if (ek != "" && val["kernel"] != ek) { print "kernel divergente: " val["kernel"] " != " ek > "/dev/stderr"; exit 1 }
+        if (eb != "" && suf != "" && index(eb, suf) == 0 && (bld == "" || index(eb, bld) == 0)) { print "build divergente: " suf " vs " eb > "/dev/stderr"; exit 1 }
+        exit 0
+    }' "$f" || die "target.env invalido/incompleto/divergente ($f)"
+}
+
 build_bundle() {
     # $1 = diretorio de saida; gera appx/, boot.sh, MANIFEST.md5, SOURCE.txt
     local out="$1"
@@ -55,7 +111,7 @@ build_bundle() {
     [ -f "$BOOT_SRC" ] || die "boot script ausente: $BOOT_SRC"
     rm -rf "$out"
     mkdir -p "$out/appx"
-    local entries e b tmp
+    local entries e b tmp tid mode
     # extrai bin/* de primeiro nivel do zip, exceto ssh_shadow (hash de senha)
     while IFS= read -r e; do
         [ -n "$e" ] || continue
@@ -71,17 +127,32 @@ build_bundle() {
         unzip -p "$ZIP" "$e" > "$tmp" || die "falha extraindo $e"
         mv -f "$tmp" "$out/appx/$b"
     done < <(unzip -Z1 "$ZIP" 'bin/*')
-    # overrides legacy H536X (mesma ordem do app: legacy por cima do bin/*)
-    # after_root.sh vira after_root_orig.sh; um wrapper restaura o hook no fim.
-    for e in after_root.sh gx_bind_soft srpatch sroot_tool; do
-        tmp="$out/appx/.extract.$$"
-        unzip -p "$ZIP" "bin/legacy_h536x/$e" > "$tmp" || die "falha extraindo legacy $e"
-        if [ "$e" = "after_root.sh" ]; then
-            mv -f "$tmp" "$out/appx/after_root_orig.sh"
-        else
-            mv -f "$tmp" "$out/appx/$e"
-        fi
-    done
+    [ -f "$out/appx/target.env" ] || die "ZIP sem bin/target.env (bundle portatil exige alvo runtime)"
+    validate_target_env "$out/appx/target.env" "${MIRAGEM_TV_KERNEL:-}" "${MIRAGEM_TV_BUILDINFO:-}"
+    tid="$(sed -n 's/^id=//p' "$out/appx/target.env" | head -n 1 | tr -d ' \r\n')"
+    if [ "$tid" = "h536x-15.0.4.5537" ]; then mode="validated"; else mode="experimental"; fi
+    if [ "$mode" = "validated" ]; then
+        # overrides legacy H536X (mesma ordem do app: legacy por cima do bin/*)
+        # after_root.sh vira after_root_orig.sh; um wrapper restaura o hook no fim.
+        for e in after_root.sh gx_bind_soft srpatch sroot_tool; do
+            tmp="$out/appx/.extract.$$"
+            unzip -p "$ZIP" "bin/legacy_h536x/$e" > "$tmp" || die "falha extraindo legacy $e"
+            if [ "$e" = "after_root.sh" ]; then
+                mv -f "$tmp" "$out/appx/after_root_orig.sh"
+            else
+                mv -f "$tmp" "$out/appx/$e"
+            fi
+        done
+    else
+        # experimental/derivado: usa binarios genericos runtime-config do app
+        [ -f "$out/appx/after_root.sh" ] || die "ZIP sem bin/after_root.sh"
+        mv -f "$out/appx/after_root.sh" "$out/appx/after_root_orig.sh"
+        for req in target.json kernels.json targets.json gx_bind_soft rootagent_clean srpatch sroot_tool miragemd apps.sh; do
+            [ -s "$out/appx/$req" ] || die "bundle experimental sem $req"
+        done
+        grep -qi 'TODO' "$out/appx/target.json" && die "target.json contem TODO"
+        grep -qi 'TODO' "$out/appx/kernels.json" && die "kernels.json contem TODO"
+    fi
     cp -f "$HERE/root_persist_restore_hook.sh" "$out/restore_hook.sh"
     cp -f "$HERE/root_persist_restore_hook.sh" "$out/appx/restore_hook.sh"
     cat > "$out/appx/after_root.sh" <<'WRAP_EOF'
@@ -110,17 +181,21 @@ fi
 exit $rc
 WRAP_EOF
     cp -f "$BOOT_SRC" "$out/boot.sh"
+    printf '%s\n' "$mode" > "$out/MODE"
     chmod 755 "$out/boot.sh" "$out/restore_hook.sh"
+    chmod 644 "$out/MODE"
     chmod 755 "$out/appx"/*
-    # valida hashes criticos do alvo (after_root original + wrapper novo)
+    # valida hashes criticos somente no alvo H536X validado (legacy 1.2.0)
     local pair exp got
-    for pair in "gx_bind_soft:$EXPECT_GX" "after_root_orig.sh:$EXPECT_AFTER" \
-                "srpatch:$EXPECT_SRPATCH" "sroot_tool:$EXPECT_SROOT" \
-                "rootagent_clean:$EXPECT_RA"; do
-        b="${pair%%:*}"; exp="${pair#*:}"
-        got="$(md5_file "$out/appx/$b")"
-        [ "$got" = "$exp" ] || die "hash de $b nao confere com H536X validado (got=$got exp=$exp)"
-    done
+    if [ "$mode" = "validated" ]; then
+        for pair in "gx_bind_soft:$EXPECT_GX" "after_root_orig.sh:$EXPECT_AFTER" \
+                    "srpatch:$EXPECT_SRPATCH" "sroot_tool:$EXPECT_SROOT" \
+                    "rootagent_clean:$EXPECT_RA"; do
+            b="${pair%%:*}"; exp="${pair#*:}"
+            got="$(md5_file "$out/appx/$b")"
+            [ "$got" = "$exp" ] || die "hash de $b nao confere com H536X validado (got=$got exp=$exp)"
+        done
+    fi
     sh -n "$out/appx/after_root.sh" || die "wrapper after_root.sh com sintaxe invalida"
     sh -n "$out/boot.sh" || die "boot.sh com sintaxe invalida"
     ( cd "$out" && md5sum appx/* > MANIFEST.md5 )
@@ -128,10 +203,12 @@ WRAP_EOF
         echo "created=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
         echo "source_zip=$(basename "$ZIP")"
         echo "source_zip_md5=$(md5_file "$ZIP")"
-        echo "gx_bind_soft_md5=$EXPECT_GX"
-        echo "after_root_md5=$EXPECT_AFTER"
+        echo "target_id=$tid"
+        echo "gx_bind_soft_md5=$(md5_file "$out/appx/gx_bind_soft")"
+        echo "after_root_md5=$(md5_file "$out/appx/after_root_orig.sh")"
+        echo "mode=$mode"
     } > "$out/SOURCE.txt"
-    info "bundle local ok: $(wc -l < "$out/MANIFEST.md5") arquivos; source zip md5 $(md5_file "$ZIP")"
+    info "bundle local ok: $(wc -l < "$out/MANIFEST.md5") arquivos; target=$tid mode=$mode; source zip md5 $(md5_file "$ZIP")"
 }
 
 push_bundle() {
@@ -150,11 +227,12 @@ push_bundle() {
         cp -f /tmp/miragem-rp.stage/restore_hook.sh '$BASE/restore_hook.sh'
         cp -f /tmp/miragem-rp.stage/MANIFEST.md5 '$BASE/MANIFEST.md5'
         cp -f /tmp/miragem-rp.stage/SOURCE.txt '$BASE/SOURCE.txt'
+        cp -f /tmp/miragem-rp.stage/MODE '$BASE/MODE' 2>/dev/null || printf 'validated\n' > '$BASE/MODE'
         rm -rf /tmp/miragem-rp.stage
-        chown -R 0:0 '$BASE/appx' '$BASE/boot.sh' '$BASE/restore_hook.sh' '$BASE/MANIFEST.md5' '$BASE/SOURCE.txt' 2>/dev/null || true
+        chown -R 0:0 '$BASE/appx' '$BASE/boot.sh' '$BASE/restore_hook.sh' '$BASE/MANIFEST.md5' '$BASE/SOURCE.txt' '$BASE/MODE' 2>/dev/null || true
         chmod 755 '$BASE' '$BASE/boot.sh' '$BASE/restore_hook.sh' '$BASE/appx'
         find '$BASE/appx' -type f -exec chmod 755 {} \;
-        chmod 644 '$BASE/MANIFEST.md5' '$BASE/SOURCE.txt'
+        chmod 644 '$BASE/MANIFEST.md5' '$BASE/SOURCE.txt' '$BASE/MODE'
         cd '$BASE' && md5sum -c MANIFEST.md5 >/dev/null
         echo STAGED_OK" || die "falha no stage remoto"
     # garante que o worker (uid app) consiga criar attempts/last-boot.log
@@ -173,7 +251,7 @@ cmd_status() {
         echo \"miragemd=\$(pidof miragemd 2>/dev/null || echo none)\"
         if [ -f '$HOOK' ]; then echo \"HOOK=enabled content=\$(cat '$HOOK' | tr '\n' ' ')\"; else echo 'HOOK=disabled'; fi
         if [ -d '$BASE/appx' ]; then
-            echo \"STAGE=present files=\$(ls '$BASE/appx' | wc -l) attempts=\$(cat '$BASE/attempts' 2>/dev/null || echo 0)\"
+            echo \"STAGE=present files=\$(ls '$BASE/appx' | wc -l) attempts=\$(cat '$BASE/attempts' 2>/dev/null || echo 0) mode=\$(cat '$BASE/MODE' 2>/dev/null || echo '?') target_id=\$(sed -n 's/^id=//p' '$BASE/appx/target.env' 2>/dev/null | head -n 1)\"
             (cd '$BASE' && md5sum -c MANIFEST.md5 >/dev/null && echo 'MANIFEST=OK') || echo 'MANIFEST=FAIL'
         else
             echo 'STAGE=absent'
@@ -217,12 +295,14 @@ cmd_check() {
 }
 
 cmd_stage() {
-    local tmp
+    local tmp tv_kr tv_bi
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' RETURN
-    build_bundle "$tmp/bundle"
+    tv_kr="$(rssh 'uname -r' 2>/dev/null | tr -d '\r\n')" || die "falha ao consultar kernel da TV (SSH/root)"
+    tv_bi="$(rssh 'cat /etc/build-info 2>/dev/null' 2>/dev/null | tr -d '\r\n')" || tv_bi=""
+    MIRAGEM_TV_KERNEL="$tv_kr" MIRAGEM_TV_BUILDINFO="$tv_bi" build_bundle "$tmp/bundle"
     push_bundle "$tmp/bundle"
-    info "stage concluido em $BASE (hook NAO foi ativado)"
+    info "stage concluido em $BASE (hook NAO foi ativado; kernel=$tv_kr build=$tv_bi)"
 }
 
 cmd_enable() {

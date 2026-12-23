@@ -135,8 +135,7 @@ aponta o subsystem `sftp` para `/tmp/miragem/ssh/bin/sftp-server`.
 
 O root da TV continua sendo **por boot** no fluxo padrão (não persiste no flash; ver
 `docs/RE.md`). Na **H536X 15.0.4.5537** há a opção validada de root persistente
-pós-boot V2 (**Miragem v1.1.0 / Studio 1.1.0 — em preparação; app Roku 1.2.8
-inalterado**) via `tools/root_persist.sh`: nesse caso o Dropbear/SSH 22 sobe
+pós-boot V2 (**Miragem v1.1.0 / Studio 1.1.0, app Roku 1.2.9**) via `tools/root_persist.sh`: nesse caso o Dropbear/SSH 22 sobe
 sozinho no boot junto com root/superroot/manager (veja
 [`PERSISTENCE.md`](PERSISTENCE.md)). Os binários e chaves SSH ficam em
 `/nvram/miragem/ssh`; quando o root sobe de novo (manual ou persistente), um
@@ -295,7 +294,7 @@ dados de apps/pendrive; só ocupa `/nvram/miragem/ssh` (~650 KB) e `/tmp`.
   reenviar binários/chaves, mas o Dropbear só sobe de novo após reaplicar o
   root/exploit (aí `install_manager.sh`/bootstrap restauram e iniciam). Com o
   root persistente V2 opcional na H536X 15.0.4.5537 (**Miragem v1.1.0 /
-  Studio 1.1.0 — em preparação**), o `after_root.sh` já restaura e sobe o
+  Studio 1.1.0, app Roku 1.2.9**), o `after_root.sh` já restaura e sobe o
   Dropbear automaticamente no boot — veja [`PERSISTENCE.md`](PERSISTENCE.md).
 - **SFTP**: subset v3 (sem extensões OpenSSH, sem `statvfs`/`copy-data`);
   `sftp` básico (ls/get/put/mkdir/rm/rename/chmod) funciona. `scp` moderno e

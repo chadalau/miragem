@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.8"
+    m.appVersion = "1.2.9"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
@@ -86,6 +86,11 @@ sub init()
     m.appHelper = true
     m.appMsg = ""
     m.appError = ""
+    m.rpStatus = invalid
+    m.rpLoaded = false
+    m.rpLoading = false
+    m.rpBusy = false
+    m.rpError = ""
     m.modalOpen = false
     m.modalAction = ""
     m.modalData = invalid
@@ -382,7 +387,36 @@ sub setupStrings()
             hint_modal: "OK ou Back para fechar",
             nav_foot: "miragem 1.2.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
             no_internet: "sem conexão",
-            experimental: "EXPERIMENTAL"
+            experimental: "EXPERIMENTAL",
+            set_rp: "Root persistente pós-boot (V2)",
+            rp_refresh: "Atualizar diagnóstico da persistência",
+            rp_state_enabled: "Ativado", rp_state_disabled: "Desativado",
+            rp_state_not_installed: "Não instalado", rp_state_partial: "Parcial",
+            rp_state_foreign: "Hook externo",
+            rp_cap_validated: "Mecanismo presente · alvo validado (H536X 15.0.4.5537)",
+            rp_cap_experimental: "Mecanismo presente · alvo derivado experimental",
+            rp_cap_needs_port: "Mecanismo presente · sem payload/offsets para este kernel/build",
+            rp_cap_unsupported: "Mecanismo ausente nesta TV/build",
+            rp_btn_enable: "Ativar", rp_btn_disable: "Desativar",
+            rp_pending: "Diagnóstico não carregado",
+            rp_loading: "Consultando persistência…",
+            rp_error: "Falha no diagnóstico",
+            rp_busy: "Operação em andamento…",
+            rp_offline: "Manager offline: não dá para consultar/ativar a persistência agora.",
+            rp_toast_enabled: "Root persistente ativado para o próximo boot (sem reboot).",
+            rp_toast_disabled: "Root persistente desativado; hook removido/restaurado.",
+            rp_fail_title: "Root persistente",
+            rp_confirm_enable_title: "Ativar root persistente (V2)?",
+            rp_confirm_enable_body: "Instala um hook reversível em /nvram/SharedObjectNumPages (lido no boot pelo init script S20nvram_sharedobject ou equivalente detectado). No próximo boot, root/superroot/manager/SSH 22/2222 sobem automaticamente (SSH automático). Nada é reiniciado agora; Desativar remove o hook/restaura o backup. Requer H536X 15.0.4.5537 validado ou alvo derivado experimental com target.env coerente.",
+            rp_confirm_experimental_warn: "AVISO EXPERIMENTAL: kernel/build não validado. Offset errado pode causar freeze/bootloop; limite de 3 tentativas persistente. Só ative com root inicial e aceitando o risco.",
+            rp_confirm_disable_title: "Desativar root persistente?",
+            rp_confirm_disable_body: "Remove o hook /nvram/SharedObjectNumPages (ou restaura o backup .pre) e remove ENABLED. O root atual continua até o próximo reboot; não há reboot automático.",
+            rp_unsupported_title: "Persistência indisponível",
+            rp_unsupported_body: "O hook de boot não está disponível nesta TV/build ou não há payload/offsets coerentes para este kernel/build. Derive o port no Studio/autoport (needs_port) ou use uma build compatível.",
+            rp_foreign_title: "Hook externo detectado",
+            rp_foreign_body: "O arquivo do hook tem conteúdo diferente do Miragem; não foi alterado. Verifique /nvram/SharedObjectNumPages manualmente.",
+            rp_attempts_short: "tentativas",
+            rp_reboot_note: "Sem reboot automático."
         },
         en: {
             nav_home: "Home", nav_system: "System",
@@ -509,7 +543,36 @@ sub setupStrings()
             hint_modal: "OK or Back to close",
             nav_foot: "miragem 1.2.0" + Chr(10) + "SceneGraph · Roku OS" + Chr(10) + "manager:" + Chr(10),
             no_internet: "no connection",
-            experimental: "EXPERIMENTAL"
+            experimental: "EXPERIMENTAL",
+            set_rp: "Persistent root after boot (V2)",
+            rp_refresh: "Refresh persistence diagnostics",
+            rp_state_enabled: "Enabled", rp_state_disabled: "Disabled",
+            rp_state_not_installed: "Not installed", rp_state_partial: "Partial",
+            rp_state_foreign: "Foreign hook",
+            rp_cap_validated: "Mechanism present · validated target (H536X 15.0.4.5537)",
+            rp_cap_experimental: "Mechanism present · experimental derived target",
+            rp_cap_needs_port: "Mechanism present · no payload/offsets for this kernel/build",
+            rp_cap_unsupported: "Mechanism absent on this TV/build",
+            rp_btn_enable: "Enable", rp_btn_disable: "Disable",
+            rp_pending: "Diagnostics not loaded",
+            rp_loading: "Checking persistence…",
+            rp_error: "Diagnostics failed",
+            rp_busy: "Operation in progress…",
+            rp_offline: "Manager offline: cannot check/enable persistence right now.",
+            rp_toast_enabled: "Persistent root enabled for next boot (no reboot).",
+            rp_toast_disabled: "Persistent root disabled; hook removed/restored.",
+            rp_fail_title: "Persistent root",
+            rp_confirm_enable_title: "Enable persistent root (V2)?",
+            rp_confirm_enable_body: "Installs a reversible hook at /nvram/SharedObjectNumPages (read at boot by S20nvram_sharedobject or equivalent detected init script). On next boot, root/superroot/manager/SSH 22/2222 start automatically (automatic SSH). Nothing reboots now; Disable removes the hook/restores backup. Requires validated H536X 15.0.4.5537 or experimental derived target with matching target.env.",
+            rp_confirm_experimental_warn: "EXPERIMENTAL WARNING: unvalidated kernel/build. Wrong offsets can freeze/bootloop; persistent 3-attempt limit. Only enable with initial root and accepting the risk.",
+            rp_confirm_disable_title: "Disable persistent root?",
+            rp_confirm_disable_body: "Removes /nvram/SharedObjectNumPages hook (or restores .pre backup) and removes ENABLED. Current root stays until next reboot; no automatic reboot.",
+            rp_unsupported_title: "Persistence unavailable",
+            rp_unsupported_body: "Boot hook is unavailable on this TV/build or there is no coherent payload/offsets for this kernel/build. Derive the port in Studio/autoport (needs_port) or use a compatible build.",
+            rp_foreign_title: "Foreign hook detected",
+            rp_foreign_body: "Hook file content differs from Miragem; it was not changed. Check /nvram/SharedObjectNumPages manually.",
+            rp_attempts_short: "attempts",
+            rp_reboot_note: "No automatic reboot."
         }
     }
 end sub
@@ -786,6 +849,7 @@ function isManagerTag(tag as String) as Boolean
     if tag = "remote" or tag = "storelocal" or tag = "storerepos" then return true
     if tag = "apps" or tag = "slots" or tag = "reapply" then return true
     if tag = "storeupload" or tag = "storeinstall" or tag = "storeremove" then return true
+    if tag = "rootstatus" or tag = "rootaction" then return true
     return false
 end function
 
@@ -1233,6 +1297,57 @@ sub processResponse(req as Object, res as Object)
 
     else if tag = "storeremove" then
         finishStoreAction("remove", res, req.extra)
+
+    else if tag = "rootstatus" or tag = "rootaction" then
+        outer = invalid
+        inner = invalid
+        out = ""
+        if res.ok then
+            outer = parseJson(res.body)
+            if outer <> invalid then out = getStr(outer, "output")
+            if out <> "" then inner = parseJson(out)
+            if inner = invalid then inner = outer
+        end if
+        if tag = "rootstatus" then
+            m.rpLoading = false
+            if inner <> invalid then
+                m.rpStatus = inner
+                m.rpError = ""
+                m.rpLoaded = true
+                print "MIRAGEM: rootpersist status="; getStr(inner, "persist_state"); " cap="; getStr(inner, "state"); " can="; jsonFlag(inner, "can_enable")
+            else
+                m.rpError = res.error
+                if m.rpError = "" and outer <> invalid then m.rpError = firstStr(outer, ["error", "msg"])
+                if m.rpError = "" then m.rpError = clip(res.body, 160)
+                print "MIRAGEM: rootpersist status fail err="; m.rpError
+            end if
+        else
+            m.rpBusy = false
+            ok = false
+            emsg = ""
+            if res.ok and inner <> invalid then
+                ok = jsonFlag(inner, "ok")
+                emsg = firstStr(inner, ["error", "msg"])
+                if ok then
+                    m.rpStatus = inner
+                    m.rpError = ""
+                    m.rpLoaded = true
+                end if
+            else
+                emsg = res.error
+                if emsg = "" and outer <> invalid then emsg = firstStr(outer, ["error", "msg"])
+                if emsg = "" then emsg = clip(res.body, 300)
+            end if
+            act = ""
+            if req.extra <> invalid then act = getStr(req.extra, "action")
+            if ok then
+                if act = "enable" then showToast(T("rp_toast_enabled")) else showToast(T("rp_toast_disabled"))
+                queueRootPersist("status", false)
+            else
+                if emsg = "" then emsg = T("rp_fail_title")
+                showModal(T("rp_fail_title"), clip(emsg, 2200), T("modal_hint"))
+            end if
+        end if
 
     else if tag = "reapply" then
         m.reapplyPending = false
@@ -2591,11 +2706,136 @@ sub renderControl()
     m.top.findNode("footer").text = "Controle ECP via manager " + hostOf(m.manager) + " · app padrão: " + m.launchId
 end sub
 
+function rpWrapperB64(action as String, allowExp as Boolean) as String
+    q = Chr(34)
+    nl = Chr(10)
+    s = "#!/bin/sh" + nl
+    s = s + "ACTION=" + action + nl
+    if allowExp then
+        s = s + "MIRAGEM_RP_ALLOW_EXPERIMENTAL=1" + nl
+        s = s + "export MIRAGEM_RP_ALLOW_EXPERIMENTAL" + nl
+    end if
+    s = s + "d=$(ls -dt /tmp/plugin/*/tmp:/miragem_bridge.txt 2>/dev/null | head -n 1)" + nl
+    s = s + "d=${d%/miragem_bridge.txt}" + nl
+    s = s + "p=${d%/tmp:}" + nl
+    s = s + "if [ ! -f " + q + "$p/pkg:/data/root_persist_tv.sh" + q + " ]; then for c in /tmp/plugin/*/pkg:/data/root_persist_tv.sh; do if [ -f " + q + "$c" + q + " ]; then p=${c%/pkg:/data/root_persist_tv.sh}; break; fi; done; fi" + nl
+    s = s + "exec /bin/sh " + q + "$p/pkg:/data/root_persist_tv.sh" + q + " " + q + "$ACTION" + q + nl
+    return b64Encode(s)
+end function
+
+sub queueRootPersist(action as String, allowExp as Boolean)
+    if m.rpBusy or m.rpLoading then return
+    id = "rootpersist"
+    kind = "restore"
+    tag = "rootaction"
+    if action = "status" then
+        id = "rootpersist-status"
+        tag = "rootstatus"
+        m.rpLoading = true
+    else
+        if action = "enable" then kind = "install"
+        m.rpBusy = true
+    end if
+    bridgeMarkerPrep()
+    b64 = rpWrapperB64(action, allowExp)
+    body = "id=" + urlEncode(id) + "&kind=" + urlEncode(kind) + "&script=" + urlEncode(b64)
+    print "MIRAGEM: rootpersist action="; action; " id="; id; " kind="; kind
+    queueReq(m.manager + "/api/tweaks/run", "POST", body, tag, { timeout: 60, action: action })
+end sub
+
+sub loadRootPersist(force as Boolean)
+    if m.rpLoading or m.rpBusy then return
+    if m.rpLoaded and not force then return
+    if not m.statusOnline then
+        m.rpError = T("rp_offline")
+        return
+    end if
+    queueRootPersist("status", false)
+end sub
+
+function rpSummaryText() as String
+    if m.rpLoading then return T("rp_loading")
+    if m.rpError <> "" then return T("rp_error") + ": " + clip(m.rpError, 80)
+    if m.rpStatus = invalid then return T("rp_pending")
+    ps = getStr(m.rpStatus, "persist_state")
+    if ps = "" then ps = "not_installed"
+    sk = "rp_state_" + ps
+    st = T(sk)
+    if st = sk then st = ps
+    cap = getStr(m.rpStatus, "state")
+    ck = "rp_cap_" + cap
+    ct = T(ck)
+    if ct = ck then ct = cap
+    out = st + " · " + ct
+    if ps = "enabled" or ps = "partial" then out = out + " · " + T("rp_attempts_short") + " " + Str(getInt(m.rpStatus, "attempts")).Trim()
+    tid = getStr(m.rpStatus, "target_id")
+    if tid <> "" then out = out + " · " + tid
+    if cap = "unsupported" or cap = "needs_port" then
+        r = getStr(m.rpStatus, "reason")
+        if r <> "" then out = out + " · " + clip(r, 60)
+    end if
+    return clip(out, 170)
+end function
+
+function rpActionLabel() as String
+    if m.rpBusy or m.rpLoading then return T("loading")
+    if m.rpStatus = invalid then return T("refresh")
+    ps = getStr(m.rpStatus, "persist_state")
+    if ps = "enabled" or ps = "partial" or ps = "foreign" then return T("rp_btn_disable")
+    return T("rp_btn_enable")
+end function
+
+function rpStatusColor() as String
+    if m.rpStatus = invalid then return "0x9A8FA3FF"
+    ps = getStr(m.rpStatus, "persist_state")
+    cap = getStr(m.rpStatus, "state")
+    if ps = "enabled" then return "0x2F7D5BFF"
+    if cap = "experimental" or ps = "partial" or ps = "foreign" then return "0xA3505FFF"
+    if cap = "unsupported" or cap = "needs_port" then return "0xA3505FFF"
+    return "0x4B3A55FF"
+end function
+
+sub rootPersistRowAction()
+    if m.rpBusy or m.rpLoading then
+        showToast(T("rp_busy"))
+        return
+    end if
+    if not m.statusOnline then
+        showModal(T("rp_fail_title"), T("rp_offline"), T("modal_hint"))
+        return
+    end if
+    if not m.rpLoaded or m.rpStatus = invalid then
+        loadRootPersist(true)
+        showToast(T("loading"))
+        return
+    end if
+    ps = getStr(m.rpStatus, "persist_state")
+    cap = getStr(m.rpStatus, "state")
+    if ps = "foreign" then
+        showModal(T("rp_foreign_title"), T("rp_foreign_body"), T("modal_hint"))
+        return
+    end if
+    if cap <> "validated" and cap <> "experimental" then
+        body = T("rp_unsupported_body") + Chr(10) + Chr(10) + getStr(m.rpStatus, "reason")
+        showModal(T("rp_unsupported_title"), body, T("modal_hint"))
+        return
+    end if
+    if ps = "enabled" or ps = "partial" then
+        showActionModal(T("rp_confirm_disable_title"), T("rp_confirm_disable_body") + Chr(10) + T("rp_reboot_note"), T("modal_hint"), "rp_disable", invalid)
+    else
+        body = T("rp_confirm_enable_body") + Chr(10) + Chr(10) + T("rp_reboot_note")
+        if cap = "experimental" then body = body + Chr(10) + Chr(10) + T("rp_confirm_experimental_warn")
+        showActionModal(T("rp_confirm_enable_title"), body, T("modal_hint"), "rp_enable", invalid)
+    end if
+end sub
+
 sub renderSettings()
     setViewHeader(T("eyebrow"), T("settings_title"), T("settings_sub"))
     m.top.findNode("tiles").visible = false
     m.top.findNode("rows").translation = [416, 312]
     m.rows = []
+    m.rows.Push(mkRow(T("set_rp"), rpSummaryText(), rpActionLabel(), "settings_rootpersist", invalid, rpStatusColor()))
+    m.rows.Push(mkRow(T("rp_refresh"), "POST /api/tweaks/run · data/root_persist_tv.sh status", T("refresh"), "rp_refresh", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_manager"), m.manager, T("edit"), "settings_edit_manager", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_store"), m.storeUrl, T("edit"), "settings_edit_store", invalid, "0x4B3A55FF"))
     langSub = ""
@@ -2615,6 +2855,7 @@ sub renderSettings()
     m.rows.Push(mkRow(T("set_info"), "Miragem " + m.appVersion + " · SceneGraph · roRegistrySection(Miragem) + pkg:/config.json · store " + hostOf(m.storeUrl), "", "", invalid, "0x4B3A55FF"))
     renderRows(m.maxRows)
     m.top.findNode("footer").text = "Ajustes salvos em roRegistrySection(Miragem) · manager " + m.manager + " · loja " + m.storeUrl
+    if not m.rpLoaded and not m.rpLoading and not m.rpBusy and m.statusOnline then loadRootPersist(false)
 end sub
 
 ' ---------------------------------------------------------------- actions
@@ -2664,6 +2905,8 @@ sub refreshCurrent()
         loadLogs(true)
     else if m.view = "store" then
         loadStore(true)
+    else if m.view = "settings" then
+        loadRootPersist(true)
     else
         showToast(T("toast_refresh"))
     end if
@@ -2742,6 +2985,13 @@ sub activateRow(index as Integer)
         sendRemote("launch", "", m.launchId, "")
     else if tag = "remote_setid" then
         openKeyboard(T("ctrl_setid"), m.launchId, "launchId")
+    else if tag = "settings_rootpersist" then
+        rootPersistRowAction()
+    else if tag = "rp_refresh" then
+        if not m.rpBusy and not m.rpLoading then
+            loadRootPersist(true)
+            showToast(T("rp_loading"))
+        end if
     else if tag = "settings_edit_manager" then
         openKeyboard(T("set_manager"), m.manager, "manager")
     else if tag = "settings_edit_store" then
@@ -2874,6 +3124,8 @@ sub clearDataFlags()
     m.logs = invalid
     m.logsLoaded = false
     m.logsError = ""
+    m.rpLoaded = false
+    m.rpError = ""
     resetCatalogState()
     m.installed = {}
     m.appSlots = []
@@ -4295,6 +4547,10 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
                 openSlotPicker(dat)
             else if act = "remove" then
                 startStoreRemove(dat)
+            else if act = "rp_enable" then
+                queueRootPersist("enable", true)
+            else if act = "rp_disable" then
+                queueRootPersist("disable", false)
             end if
         else if key = "OK" or key = "back" then
             closeModal()

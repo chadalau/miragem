@@ -40,11 +40,119 @@ die() {
     exit 1
 }
 
+target_mode() {
+    m="${MIRAGEM_RP_MODE:-}"
+    if [ -z "$m" ] && [ -f "$BASE/MODE" ]; then
+        m=$(cat "$BASE/MODE" 2>/dev/null | tr -d ' \r\n')
+    fi
+    case "$m" in
+        legacy-h536x|validated) printf 'validated' ;;
+        runtime-config|experimental) printf 'experimental' ;;
+        "") printf 'validated' ;;
+        *) printf '%s' "$m" ;;
+    esac
+}
+
+# Deteccao dinamica do mecanismo (sem hardcode de modelo): procura init script
+# que leia /nvram/SharedObjectNumPages e chame shared_object_alloc. Devolve
+# "<init_script>|<hook_path>". Fallback: S20nvram_sharedobject + caminho padrao.
+detect_mechanism() {
+    init=""
+    if [ -f /etc/init.d/S20nvram_sharedobject ] && grep -q 'SharedObjectNumPages' /etc/init.d/S20nvram_sharedobject 2>/dev/null; then
+        init="/etc/init.d/S20nvram_sharedobject"
+    else
+        for f in /etc/init.d/*; do
+            [ -f "$f" ] || continue
+            if grep -q 'SharedObjectNumPages' "$f" 2>/dev/null && grep -q 'shared_object_alloc' "$f" 2>/dev/null; then
+                init="$f"; break
+            fi
+        done
+    fi
+    hook="/nvram/SharedObjectNumPages"
+    if [ -n "$init" ]; then
+        hp=$(sed -n 's/.*["'"'"']\([^"'"'"']*SharedObjectNumPages[^"'"'"']*\)["'"'"'].*/\1/p' "$init" 2>/dev/null | head -n 1)
+        case "$hp" in /nvram/*|/tmp/*|/var/*) hook="$hp" ;; esac
+    fi
+    printf '%s|%s' "${init:-none}" "$hook"
+}
+
+# Valida target.env derivado completo (sem TODO, offsets hex32, faixas,
+# superroot/flags coerentes) e coerente com kernel/build atuais.
+target_env_ok() {
+    f="$1"; kr="$2"; bi="$3"
+    [ -f "$f" ] || { say "target.env ausente: $f"; return 1; }
+    grep -qi 'TODO' "$f" && { say "target.env contem TODO; abortado"; return 1; }
+    awk -v kr="$kr" -v bi="$bi" '
+    function hx(s){ return s ~ /^0x[0-9a-fA-F]{1,8}$/ }
+    function hexval(s,   i,c,n,t){ t=tolower(s); sub(/^0x/,"",t); n=0; for(i=1;i<=length(t);i++){ c=index("0123456789abcdef", substr(t,i,1))-1; if(c<0) return -1; n=n*16+c } return n }
+    BEGIN {
+        split("_stext init_cred tcp_wmem_data __per_cpu_offset runqueues rq_curr rq_idle task_fs task_nsproxy task_real_cred task_cred fs_root mnt_namespace_root rb_erase current_chrooted page_offset task_size thread_size grsec_block grsec_lock", req, " ")
+        split("_stext init_cred tcp_wmem_data __per_cpu_offset runqueues rb_erase current_chrooted", addr, " ")
+        split("rq_curr rq_idle task_fs task_nsproxy task_real_cred task_cred fs_root mnt_namespace_root", small, " ")
+        bad = 0; nflags = 0
+    }
+    {
+        line = $0; sub(/\r$/, "", line); sub(/#.*/, "", line)
+        if (line == "") next
+        i = index(line, "="); if (i < 2) next
+        k = substr(line, 1, i - 1); v = substr(line, i + 1)
+        if (k ~ /^flag\./) { if (!hx(v)) { bad = 1 } else { nflags++; flags[k] = v } }
+        else val[k] = v
+    }
+    END {
+        if (bad) exit 1
+        for (i in req) { k = req[i]; if (val[k] == "" || !hx(val[k])) { print "campo ausente/invalido: " k; exit 1 } }
+        if (val["kernel"] != kr) { print "kernel divergente"; exit 1 }
+        if (val["supported"] != "1") { print "supported!=1"; exit 1 }
+        if (tolower(val["arch"]) !~ /arm/) { print "arch invalido"; exit 1 }
+        if (val["format"] != "1") { print "format!=1"; exit 1 }
+        suf = val["build_suffix"]; bld = val["build"]
+        if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
+        if (suf != "" && index(bi, suf) == 0 && (bld == "" || index(bi, bld) == 0)) { print "build divergente"; exit 1 }
+        if (val["apply"] == "") { print "apply vazio"; exit 1 }
+        if (nflags < 1) { print "sem flags"; exit 1 }
+        po = hexval(val["page_offset"]); ts = hexval(val["task_size"]); th = hexval(val["thread_size"])
+        if (po < 1073741824) { print "page_offset invalido"; exit 1 }
+        if (!(ts > 0 && ts <= po)) { print "task_size invalido"; exit 1 }
+        if (!(th >= 4096 && th <= 65536)) { print "thread_size invalido"; exit 1 }
+        t = th; while (t > 1) { if (t % 2 != 0) { print "thread_size nao potencia de 2"; exit 1 } t = int(t / 2) }
+        for (i in addr) { v = hexval(val[addr[i]]); if (!(v >= po && v < 4293918720)) { print "endereco fora da faixa: " addr[i]; exit 1 } }
+        for (i in small) { v = hexval(val[small[i]]); if (!(v > 0 && v < 8192)) { print "offset fora da faixa: " small[i]; exit 1 } }
+        block = hexval(val["grsec_block"]); lock = hexval(val["grsec_lock"])
+        if (!(block >= po && block < 4293918720)) { print "grsec_block fora da faixa"; exit 1 }
+        if (!(lock >= po && lock < 4293918720)) { print "grsec_lock fora da faixa"; exit 1 }
+        for (k in flags) { v = hexval(flags[k]); if (v < 0 || v >= 1048576) { print "flag fora da faixa"; exit 1 } }
+        fl = flags["flag.grsec_lock"]
+        if (fl == "") { print "flag.grsec_lock ausente"; exit 1 }
+        if (((block + hexval(fl)) % 4294967296) != lock) { print "grsec_lock != grsec_block + flag.grsec_lock"; exit 1 }
+        exit 0
+    }' "$f"
+}
+
 target_ok() {
     kr=$(uname -r 2>/dev/null)
-    [ "$kr" = "4.9.118" ] || { say "kernel inesperado: ${kr:-?}"; return 1; }
-    grep -q "04E05537A" /etc/build-info 2>/dev/null || { say "build-info sem 04E05537A"; return 1; }
-    return 0
+    bi=$(cat /etc/build-info 2>/dev/null)
+    tm=$(target_mode)
+    case "$tm" in
+        validated)
+            # alvo validado: H536X 15.0.4.5537 / kernel 4.9.118 / legacy 1.2.0
+            [ "$kr" = "4.9.118" ] || { say "kernel inesperado: ${kr:-?}"; return 1; }
+            echo "$bi" | grep -q "04E05537A" || { say "build-info sem 04E05537A"; return 1; }
+            tid=$(sed -n 's/^id=//p' "$BASE/appx/target.env" 2>/dev/null | head -n 1)
+            [ -z "$tid" ] || [ "$tid" = "h536x-15.0.4.5537" ] || { say "target.env id inesperado no modo validated: $tid"; return 1; }
+            return 0
+            ;;
+        experimental)
+            target_env_ok "$BASE/appx/target.env" "$kr" "$bi" || { say "target.env experimental invalido/divergente"; return 1; }
+            [ -f "$BASE/appx/target.json" ] || { say "target.json ausente"; return 1; }
+            if grep -qi 'TODO' "$BASE/appx/target.json" 2>/dev/null; then say "target.json contem TODO"; return 1; fi
+            return 0
+            ;;
+        *)
+            say "modo desconhecido: $tm"
+            return 1
+            ;;
+    esac
 }
 
 verify_manifest() {
@@ -73,7 +181,8 @@ verify_manifest() {
     cd "$saved_pwd" 2>/dev/null || cd /
     [ "$bad" = 0 ] || return 1
     for req in appx/gx_bind_soft appx/rootagent_clean appx/after_root.sh \
-               appx/after_root_orig.sh appx/restore_hook.sh \
+               appx/after_root_orig.sh appx/restore_hook.sh appx/target.env \
+               appx/target.json appx/kernels.json appx/targets.json \
                appx/srpatch appx/sroot_tool appx/miragemd appx/apps.sh \
                appx/ssh_dropbear appx/ssh_start.sh boot.sh restore_hook.sh; do
         [ -f "$BASE/$req" ] || { say "obrigatorio ausente: $req"; return 1; }
@@ -158,6 +267,12 @@ do_check() {
     say "build=$(cat /etc/build-info 2>/dev/null | tr -d '\r\n') plid=$(cat /etc/BUILD_PLID 2>/dev/null | tr -d '\r\n')"
     say "grsec_lock=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null || echo unreadable) findtask=$(cat /proc/sys/kernel/grsecurity/chroot_findtask 2>/dev/null || echo unreadable) tpe=$(cat /proc/sys/kernel/grsecurity/tpe 2>/dev/null || echo unreadable)"
     say "cmdline_dev1=$(grep -c 'dev=1' /proc/cmdline 2>/dev/null || true)"
+    mech=$(detect_mechanism)
+    mi=${mech%%|*}; mh=${mech#*|}
+    [ -n "$mi" ] && [ "$mi" != "none" ] && mp=1 || mp=0
+    say "mechanism_present=$mp init=$mi hook_path=$mh"
+    tid=$(sed -n 's/^id=//p' "$BASE/appx/target.env" 2>/dev/null | head -n 1)
+    say "target_id=${tid:-?} mode=$(target_mode) kernel=$(uname -r 2>/dev/null || echo '?')"
     if target_ok; then
         say "target=OK"
     else
@@ -259,9 +374,11 @@ do_worker() {
     done
     say "worker: bundle copiado para $APPX uptime=$(uptime_s) (owner uid=$(id -u))"
 
-    # Mesmo padrao validado pelo app Miragem 1.2.8 (legacy_h536x):
-    # subshell fecha fds 0..127, mas preserva stderr direto em $BASE para
-    # diagnostico persistente (sem herdar fds do app/rcS), e usa setsid.
+    # Mesmo padrao validado pelo app Miragem 1.2.x (validated legacy ou
+    # experimental runtime-config): subshell fecha fds 0..127, mas preserva
+    # stderr direto em $BASE para diagnostico persistente (sem herdar fds do
+    # app/rcS), e usa setsid.
+    say "worker: target_mode=$(target_mode) target_id=$(sed -n 's/^id=//p' "$BASE/appx/target.env" 2>/dev/null | head -n 1)"
     : > "$BASE/last-boot-gx.stderr" 2>/dev/null || true
     ( cd /; i=0; while [ "$i" -lt 128 ]; do eval "exec $i>&-"; i=$((i+1)); done; exec 0</dev/null 1>/dev/null 2>>"$BASE/last-boot-gx.stderr"; exec /bin/busybox setsid "$APPX/gx_bind_soft" esc )
     grc=$?

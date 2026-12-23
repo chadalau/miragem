@@ -5,7 +5,7 @@ import { base64ToBytes, bytesToBase64, utf8Encode, utf8Decode, md5, formatBytes 
 import { getDeviceInfo, getApps, getActiveApp, ecpKeypress, ecpLaunch, maskSerial, isEcpForbidden } from './core/ecp.js';
 import { probeDevice, rebuildChecks, scanSubnet, deriveSubnet, DEFAULT_PORTS, managerUrl, listApps } from './core/discovery.js';
 import { installZipViaPortal } from './core/portal.js';
-import { getManagerStatus, getSuperroot, getSysinfo, getDiag, pollManagerStatus } from './core/manager.js';
+import { getManagerStatus, getSuperroot, getSysinfo, getDiag, pollManagerStatus, getPersistence } from './core/manager.js';
 import { U501Client, collectViaU501, dumpMtdReadonly } from './core/u501.js';
 import { parseKallsyms, evaluateCollection, buildKernelDraft, validateDraftAgainstKernels, summarizeCollection, SYMBOL_KEYS, OFFSET_KEYS } from './core/kernels.js';
 import { analyzeKernelBytesAsync, analyzeSymbolsText, looksLikeSymbolsText, sanitizeBinaryAnalysis } from './core/binary.js';
@@ -13,6 +13,8 @@ import { initKernelEngine, analyzeBlobRecursive, inspectUpdateRoku, looksLikeTar
 import { buildPortReport, buildGithubIssuePayload, buildPublishFiles, bundleToJson, sendToGithub, fetchFromTransport, sanitizeForPublish } from './core/github.js';
 import { checkStudioUpdate, appUpdateState, evaluateSupport } from './core/updates.js';
 import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, wizardStepMeta, canConnectStep, canContinueAppStep } from './core/onboarding.js';
+import { readPersistenceScript, getPersistenceStatus, runPersistenceAction, evaluatePersistenceCapability, extractRootPersistScriptFromZip, persistenceStateLabelKey, persistenceCapabilityLabelKey } from './core/persistence.js';
+import { DEFAULT_STORE_URL, fetchStoreCatalog, getStoreManagerState, applyInstalledState, filterSafeSlots, installStoreApp, removeStoreApp, fetchStoreRepos, resolveAppPackageUrl } from './core/store.js';
 import { planAutoport, canSafelyRetryRoot, buildPortReportJson } from './core/autoport.js';
 import { validateDerivedTarget, buildPatchedAppZip, testResultJson, buildTestResultIssueUrl, sanitizeTestResult } from './core/payload.js';
 import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION, MIRAGEM_APP_VERSION } from './core/guides.js';
@@ -89,6 +91,15 @@ const state = {
     active: false, step: 1, busy: false, waitingU501: false, autoportRunning: false, autoportDone: false,
     autoInstallTried: false, autoportTried: false, support: null, appState: null, appBusy: false,
     connectMessage: '', connectKind: '', autoportPlan: null,
+    persistChoice: lsGet('miragem.persistChoice', 'no') === 'yes', privacyChoice: lsGet('miragem.privacyChoice', 'no') === 'yes',
+    step6Loaded: false, step6Busy: false,
+  },
+  persistence: { loaded: false, loading: false, busy: false, capability: null, raw: null, error: '', source: '', script: '' },
+  privacy: { installed: false, enabled: '', loading: false, busy: false, error: '', package: '' },
+  store: {
+    url: lsGet('miragem.storeUrl', DEFAULT_STORE_URL), apps: [], meta: null, loading: false, online: false,
+    errorKey: '', error: '', installed: {}, slots: [], selectedId: '', busy: false, busyMsg: '',
+    managerOnline: false, helper: false, detailInstalled: false,
   },
   support: null,
   appUpdate: null,
@@ -264,6 +275,10 @@ function applyLocale(locale, { persist = true } = {}) {
   if (typeof renderWizard === 'function') renderWizard();
   if (typeof renderReturnError === 'function') renderReturnError();
   if (typeof renderManagerHub === 'function') renderManagerHub();
+  if (typeof renderPersistenceUi === 'function') renderPersistenceUi();
+  if (typeof renderPrivacyUi === 'function') renderPrivacyUi();
+  if (typeof renderStore === 'function') renderStore();
+  if (typeof renderWizardStep6 === 'function') renderWizardStep6();
   if (typeof renderStudioUpdateBanner === 'function') renderStudioUpdateBanner();
   updateViewHeader();
   log(t('appVer', { version: APP_VERSION, platform: transport.platform }), 'dim');
@@ -276,6 +291,7 @@ const VIEW_KEYS = {
   connect: ['viewConnectTitle', 'viewConnectSub'],
   install: ['viewInstallTitle', 'viewInstallSub'],
   manager: ['viewManagerTitle', 'viewManagerSub'],
+  store: ['viewStoreTitle', 'viewStoreSub'],
   kernel: ['viewKernelTitle', 'viewKernelSub'],
   github: ['viewGithubTitle', 'viewGithubSub'],
 };
@@ -290,7 +306,8 @@ function showView(view) {
   $$('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   updateViewHeader();
-  if (view === 'manager') renderManager();
+  if (view === 'manager') { renderManager(); loadPersistenceForUi(false); loadStoreSummary(); }
+  if (view === 'store') { renderStore(); if (!state.store.apps.length && !state.store.loading) loadStoreCatalog(false); loadStoreManagerState(false); }
   if (view === 'kernel') { renderKernelValidation(); renderMtdList(); }
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -1700,6 +1717,23 @@ function bind() {
   $('btn-studio-download').onclick = downloadStudioUpdate;
   $('btn-studio-update-download').onclick = downloadStudioUpdate;
   $('btn-studio-update-dismiss').onclick = () => { state.studioUpdateDismissed = true; renderStudioUpdateBanner(); };
+  if ($('btn-persist-refresh')) $('btn-persist-refresh').onclick = () => loadPersistenceForUi(true);
+  if ($('btn-persist-enable')) $('btn-persist-enable').onclick = () => runPersistenceActionUi('enable');
+  if ($('btn-persist-disable')) $('btn-persist-disable').onclick = () => runPersistenceActionUi('disable');
+  if ($('btn-privacy-refresh')) $('btn-privacy-refresh').onclick = () => loadPrivacyState(true);
+  if ($('btn-privacy-install')) $('btn-privacy-install').onclick = () => installPrivacyApp();
+  if ($('btn-store-open')) $('btn-store-open').onclick = () => showView('store');
+  if ($('btn-store-refresh')) $('btn-store-refresh').onclick = async () => { await loadStoreCatalog(true); await loadStoreManagerState(true); };
+  if ($('btn-store-manager')) $('btn-store-manager').onclick = () => loadStoreManagerState(true);
+  if ($('store-list')) $('store-list').addEventListener('click', (e) => { const it = e.target.closest('[data-store-app]'); if (!it) return; state.store.selectedId = it.dataset.storeApp; renderStore(); });
+  if ($('btn-store-install')) $('btn-store-install').onclick = storeInstallSelected;
+  if ($('btn-store-remove')) $('btn-store-remove').onclick = storeRemoveSelected;
+  if ($('btn-store-launch')) $('btn-store-launch').onclick = storeLaunchSelected;
+  if ($('btn-clear-store-log')) $('btn-clear-store-log').onclick = () => clearSectionLog('store-log');
+  if ($('store-url')) $('store-url').addEventListener('change', () => { state.store.url = $('store-url').value.trim() || DEFAULT_STORE_URL; lsSet('miragem.storeUrl', state.store.url); });
+  if ($('wiz-persist-check')) $('wiz-persist-check').addEventListener('change', (e) => { state.onboarding.persistChoice = !!e.target.checked; lsSet('miragem.persistChoice', e.target.checked ? 'yes' : 'no'); renderWizardStep6(); });
+  if ($('wiz-privacy-check')) $('wiz-privacy-check').addEventListener('change', (e) => { state.onboarding.privacyChoice = !!e.target.checked; lsSet('miragem.privacyChoice', e.target.checked ? 'yes' : 'no'); renderWizardStep6(); });
+  if ($('btn-wiz-persist-refresh')) $('btn-wiz-persist-refresh').onclick = () => loadWizardStep6Data(true);
 
   $('btn-log-toggle').onclick = () => $('log-drawer').classList.toggle('collapsed');
   $('btn-log-close').onclick = () => $('log-drawer').classList.toggle('collapsed');
@@ -1901,6 +1935,9 @@ function openWizard({ reset = false } = {}) {
     active: true, step: 1, busy: false, waitingU501: false, autoportRunning: false, autoportDone: false,
     autoInstallTried: false, autoportTried: false, support: null, appState: null, appBusy: false,
     connectMessageKey: '', connectKind: '', autoportPlan: null,
+    persistChoice: lsGet('miragem.persistChoice', 'no') === 'yes',
+    privacyChoice: lsGet('miragem.privacyChoice', 'no') === 'yes',
+    step6Loaded: false, step6Busy: false, rootReached: false,
   };
   state.support = null; state.autoport = null; state.wizardPollBusy = false;
   clearSectionLog('wizard-log');
@@ -1996,7 +2033,7 @@ function wizardActionsHtml() {
     if (ob.support?.supported) {
       right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
       right.push(`<button class="btn ghost sm" data-wact="check-root" ${busy ? 'disabled' : ''}>${esc(t('wizardCheckRootBtn'))}</button>`);
-      right.push(`<button class="btn primary" data-wact="finish" ${busy ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
+      right.push(`<button class="btn primary" data-wact="next" ${busy ? 'disabled' : ''}>${esc(t('wizardNextBtn'))}</button>`);
     } else {
       const plan = ob.autoportPlan;
       right.push(`<button class="btn ghost sm" data-wact="app-launch" ${busy ? 'disabled' : ''}>${esc(t('wizardAppLaunchBtn'))}</button>`);
@@ -2013,10 +2050,10 @@ function wizardActionsHtml() {
         right.push(`<button class="btn ghost sm" data-wact="save-result" ${busy ? 'disabled' : ''}>${esc(t('autoportSaveResultBtn'))}</button>`);
         right.push(`<button class="btn ghost sm" data-wact="send-test" ${busy ? 'disabled' : ''}>${esc(t('autoportSendResultBtn'))}</button>`);
       }
-      right.push(`<button class="btn ghost sm" data-wact="finish" ${busy ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
+      right.push(`<button class="btn primary" data-wact="next" ${busy ? 'disabled' : ''}>${esc(t('wizardNextBtn'))}</button>`);
     }
   } else if (ob.step === 6) {
-    right.push(`<button class="btn primary" data-wact="finish">${esc(t('wizardDoneBtn'))}</button>`);
+    right.push(`<button class="btn primary" data-wact="finish" ${(ob.step6Busy || state.persistence.busy || state.privacy.busy) ? 'disabled' : ''}>${esc(t('wizardDoneBtn'))}</button>`);
   }
   return `<div class="group">${group.join('')}</div><div class="spacer"></div><div class="group">${right.join('')}</div>`;
 }
@@ -2038,6 +2075,7 @@ function renderWizard() {
   renderWizardSupport();
   const actions = $('wizard-actions'); if (actions) actions.innerHTML = wizardActionsHtml();
   if (step === 6) {
+    renderWizardStep6();
     const sum = $('wiz-summary'); if (sum && state.device?.summary) {
       const s = state.device.summary;
       sum.innerHTML = `<h3>${esc(t('wizardFinishTitle'))}</h3><div class="kv-grid">${kv(t('mgrKvModel'), s.model || '—')}${kv(t('mgrKvRoot'), s.root ? t('stateRootOn') : t('stateNoRoot'), s.root ? 'ok' : 'warn')}${kv(t('draftKvKernel'), s.kernel || (state.collectionEval?.meta?.kernel || '—'))}${kv(t('mgrHubStudioCurrent', { version: APP_VERSION }), 'v' + APP_VERSION)}</div>`;
@@ -2251,6 +2289,537 @@ async function launchMiragemApp(where = 'manager') {
   else toast(isEcpForbidden(r) ? t('ecp403Short') : t('ecpLaunchToastFail'), 'err');
   return r;
 }
+// ---------------------------------------------------------------------------
+// Persistencia de root V2 (capacidade/hook) + Privacy + Loja
+// ---------------------------------------------------------------------------
+function currentDerivedForPersistence() {
+  return state.pyGenerated?.targets?.[0] || state.draft?.targets?.[0] || null;
+}
+function managerRootActive() {
+  return !!(state.device?.summary?.root || state.device?.manager?.data?.root || state.persistence.raw?.root || state.onboarding.rootReached);
+}
+function persistLog(msg, lv = 'info') {
+  log(msg, lv);
+  if (state.view === 'store') storeLog(msg, lv);
+}
+function persistenceSummaryText() {
+  const p = state.persistence;
+  if (p.loading) return t('persistLoading');
+  if (p.error && !p.capability) return t('persistStatusError', { err: p.error });
+  const cap = p.capability;
+  if (!cap) return t('persistNotLoaded');
+  const stKey = persistenceStateLabelKey(cap.persistState);
+  const capKey = persistenceCapabilityLabelKey(cap.state);
+  let s = `${t(stKey)} · ${t(capKey)}`;
+  if (cap.targetId) s += ` · ${cap.targetId}`;
+  if (cap.kernel) s += ` · kernel ${cap.kernel}`;
+  if (cap.persistState === 'enabled' || cap.persistState === 'partial') s += ` · ${t('persistAttemptsShort', { n: cap.attempts })}`;
+  return s;
+}
+function persistenceReasonText(cap) {
+  if (!cap) return '';
+  const vars = { kernel: cap.kernel || '?', build: cap.buildInfo || '?', target: cap.targetId || '?' };
+  if (cap.state === 'needs_port') return t('persistReasonNeedsPort', vars) + (cap.reason ? ` (${cap.reason})` : '');
+  if (cap.state === 'unsupported') return t('persistReasonUnsupported', vars) + (cap.reason ? ` (${cap.reason})` : '');
+  if (cap.state === 'experimental') return t('persistReasonExperimental', vars);
+  if (cap.state === 'validated') return t('persistReasonValidated', vars);
+  return cap.reason || '';
+}
+function renderPersistenceUi() {
+  const info = $('persist-info');
+  if (!info) return;
+  const cap = state.persistence.capability;
+  info.textContent = persistenceSummaryText() + (cap && (cap.state === 'needs_port' || cap.state === 'unsupported') ? ' · ' + persistenceReasonText(cap) : '');
+  const tile = $('persist-tile');
+  if (tile) tile.className = 'hub-tile ' + (cap ? (cap.state === 'validated' ? 'good' : cap.state === 'experimental' ? 'alert' : '') : '');
+  const btnE = $('btn-persist-enable');
+  const btnD = $('btn-persist-disable');
+  const btnR = $('btn-persist-refresh');
+  const busy = state.persistence.loading || state.persistence.busy;
+  if (btnE) {
+    btnE.disabled = busy || !cap || !cap.canEnable || cap.persistState === 'enabled' || cap.persistState === 'partial' || cap.persistState === 'foreign';
+    btnE.classList.toggle('hidden', !!(cap && (cap.persistState === 'enabled' || cap.persistState === 'partial')));
+  }
+  if (btnD) {
+    btnD.disabled = busy || !cap || !(cap.persistState === 'enabled' || cap.persistState === 'partial');
+    btnD.classList.toggle('hidden', !(cap && (cap.persistState === 'enabled' || cap.persistState === 'partial')));
+  }
+  if (btnR) btnR.disabled = busy;
+  renderStoreSummary();
+}
+async function ensurePersistenceScript() {
+  if (state.persistence.script) return state.persistence.script;
+  try {
+    state.persistence.script = await readPersistenceScript(transport);
+  } catch (e) {
+    try {
+      const z = await transport.readResource(MIRAGEM_ZIP_NAME);
+      if (z?.base64) state.persistence.script = extractRootPersistScriptFromZip(base64ToBytes(z.base64));
+    } catch { /* sem zip/script */ }
+  }
+  return state.persistence.script || '';
+}
+function applyPrivacyFromRaw(raw) {
+  const pr = raw?.privacy;
+  if (!pr) return false;
+  state.privacy.installed = pr.installed === true || pr.installed === 'true' || pr.installed === 1;
+  state.privacy.enabled = String(pr.enabled ?? '');
+  state.privacy.package = pr.package ? 'present' : '';
+  return true;
+}
+async function loadPersistenceForUi(manual = false, { silent = false } = {}) {
+  if (state.persistence.loading || state.persistence.busy) return state.persistence.capability;
+  if (!state.ip) { if (manual) toast(t('detectInvalidIp'), 'err'); return null; }
+  state.persistence.loading = true;
+  state.persistence.error = '';
+  renderPersistenceUi(); renderWizardStep6();
+  try {
+    const scriptText = await ensurePersistenceScript();
+    const root = managerRootActive();
+    const res = await getPersistenceStatus(transport, state.ip, {
+      scriptText, derivedTarget: currentDerivedForPersistence(), root, pkgZip: '/nvram/incoming/dev.zip',
+    });
+    if (res.ok) {
+      state.persistence.capability = res.capability;
+      state.persistence.raw = res.raw;
+      state.persistence.source = res.source;
+      state.persistence.loaded = true;
+      if (!applyPrivacyFromRaw(res.raw)) { /* privacy via manager apps/Loja */ }
+      if (manual && !silent) {
+        persistLog(t('persistLogStatus', { state: persistenceSummaryText(), source: res.source }), res.capability.state === 'unsupported' || res.capability.state === 'needs_port' ? 'warn' : 'ok');
+        toast(persistenceSummaryText(), res.capability.canEnable ? 'ok' : 'warn');
+      }
+    } else {
+      state.persistence.capability = res.capability || evaluatePersistenceCapability({}, { derivedTarget: currentDerivedForPersistence(), root });
+      state.persistence.error = res.error || '?';
+      if (manual) {
+        persistLog(t('persistLogStatusFail', { err: state.persistence.error }), 'error');
+        toast(t('persistLogStatusFail', { err: state.persistence.error }), 'err');
+      }
+    }
+  } catch (e) {
+    state.persistence.error = e.message || String(e);
+    if (manual) { persistLog(t('persistLogStatusFail', { err: state.persistence.error }), 'error'); toast(t('persistLogStatusFail', { err: state.persistence.error }), 'err'); }
+  } finally {
+    state.persistence.loading = false;
+    renderPersistenceUi(); renderWizardStep6();
+  }
+  return state.persistence.capability;
+}
+async function runPersistenceActionUi(action, { from = 'manager', skipConfirm = false } = {}) {
+  if (state.persistence.loading || state.persistence.busy) return { ok: false, error: t('persistBusy') };
+  const cap = state.persistence.capability;
+  if (!cap) { await loadPersistenceForUi(true); return { ok: false, error: t('persistNotLoaded') }; }
+  if (!state.ip) return { ok: false, error: t('detectInvalidIp') };
+  if (action === 'enable') {
+    if (!cap.canEnable) {
+      const msg = persistenceReasonText(cap) || t('persistUnavailable');
+      persistLog(msg, 'warn'); toast(msg, 'warn');
+      return { ok: false, error: msg };
+    }
+    if (!skipConfirm) {
+      const msg = cap.state === 'experimental'
+        ? t('persistConfirmExperimental', { target: cap.targetId || '?', kernel: cap.kernel || '?', build: cap.buildInfo || '?' })
+        : t('persistConfirmEnable', { target: cap.targetId || '?', kernel: cap.kernel || '?' });
+      if (!confirm(msg)) return { ok: false, canceled: true };
+    }
+  } else if (action === 'disable') {
+    if (!skipConfirm && !confirm(t('persistConfirmDisable'))) return { ok: false, canceled: true };
+  }
+  state.persistence.busy = true;
+  renderPersistenceUi(); renderWizardStep6();
+  const logf = from === 'wizard' ? wlog : persistLog;
+  logf(action === 'enable' ? t('persistLogEnabling') : t('persistLogDisabling'), 'info');
+  try {
+    const scriptText = await ensurePersistenceScript();
+    const res = await runPersistenceAction(transport, state.ip, {
+      action: action === 'enable' ? 'enable' : 'disable', scriptText, allowExperimental: true, pkgZip: '/nvram/incoming/dev.zip',
+    });
+    if (res.ok && res.inner) {
+      const raw = res.inner;
+      state.persistence.raw = raw;
+      state.persistence.capability = evaluatePersistenceCapability(raw, { derivedTarget: currentDerivedForPersistence(), root: managerRootActive() });
+      state.persistence.loaded = true;
+      state.persistence.error = '';
+      applyPrivacyFromRaw(raw);
+      const msg = action === 'enable' ? t('persistToastEnabled') : t('persistToastDisabled');
+      logf(msg + ' ' + persistenceSummaryText(), 'ok');
+      toast(msg, 'ok');
+      // confirma estado real
+      setTimeout(() => { loadPersistenceForUi(false, { silent: true }); }, 1500);
+      renderPersistenceUi(); renderWizardStep6(); renderManagerHub();
+      return { ok: true, inner: raw, capability: state.persistence.capability };
+    }
+    const err = res.error || res.inner?.error || t('persistActionFail');
+    logf(t('persistLogActionFail', { err }), 'error');
+    toast(t('persistLogActionFail', { err }), 'err');
+    if (from !== 'wizard' && typeof alert === 'function') alert(err);
+    return { ok: false, error: err, inner: res.inner };
+  } catch (e) {
+    const err = e.message || String(e);
+    logf(t('persistLogActionFail', { err }), 'error');
+    toast(t('persistLogActionFail', { err }), 'err');
+    return { ok: false, error: err };
+  } finally {
+    state.persistence.busy = false;
+    renderPersistenceUi(); renderWizardStep6();
+  }
+}
+function privacyStatusText() {
+  const p = state.privacy;
+  if (p.loading) return t('persistLoading');
+  if (p.installed) {
+    let s = t('privacyInstalled');
+    if (p.enabled === '1') s += ' · ' + t('privacyEnabledOn');
+    else if (p.enabled === '0') s += ' · ' + t('privacyEnabledOff');
+    return s + ' · ' + t('privacyAutoBootHint');
+  }
+  return t('privacyNotInstalled');
+}
+function renderPrivacyUi() {
+  const info = $('privacy-info');
+  const btn = $('btn-privacy-install');
+  if (info) info.textContent = privacyStatusText();
+  const tile = $('privacy-tile');
+  if (tile) tile.className = 'hub-tile ' + (state.privacy.installed ? 'good' : '');
+  if (btn) {
+    btn.disabled = state.privacy.loading || state.privacy.busy || state.privacy.installed;
+    btn.classList.toggle('hidden', state.privacy.installed);
+  }
+  renderWizardStep6();
+}
+async function loadPrivacyState(force = false) {
+  if (state.privacy.loading || state.privacy.busy) return;
+  if (!state.ip) return;
+  if (state.privacy.installed && !force) return;
+  state.privacy.loading = true;
+  renderPrivacyUi();
+  try {
+    const ep = await getPersistence(transport, state.ip, { port: 8090, timeoutMs: 3000 });
+    if (ep.ok && ep.data) {
+      applyPrivacyFromRaw(ep.data);
+      if (!state.persistence.raw && !state.persistence.loaded) state.persistence.raw = ep.data;
+    }
+    if (!state.privacy.installed && !state.store.installed?.['privacy'] && state.store.managerOnline === false) {
+      const st = await getStoreManagerState(transport, state.ip, { port: 8090, timeoutMs: 12000 });
+      if (st.ok) {
+        state.store.installed = st.installed; state.store.slots = st.slots; state.store.helper = st.helper;
+        state.store.managerOnline = true;
+        if (st.installed['privacy']) state.privacy.installed = true;
+      }
+    }
+    state.privacy.error = '';
+  } catch (e) { state.privacy.error = e.message || String(e); }
+  finally { state.privacy.loading = false; renderPrivacyUi(); renderStoreSummary(); }
+}
+async function installPrivacyApp({ from = 'manager', skipConfirm = false } = {}) {
+  if (state.privacy.busy) return { ok: false, error: t('storeBusy') };
+  if (!state.ip) return { ok: false, error: t('detectInvalidIp') };
+  if (!skipConfirm && !confirm(t('privacyConfirmInstall'))) return { ok: false, canceled: true };
+  state.privacy.busy = true;
+  state.store.busy = true;
+  state.store.busyMsg = t('storeBusyInstall', { name: 'Miragem Privacy' });
+  const logf = from === 'wizard' ? wlog : persistLog;
+  renderPrivacyUi(); renderStore(); renderWizardStep6();
+  try {
+    if (!state.store.apps.length) await loadStoreCatalog(false, { silent: true });
+    let app = state.store.apps.find((a) => a.id === 'privacy');
+    if (!app) {
+      // fallback: entrada conhecida do catalogo remoto
+      app = {
+        id: 'privacy', name: 'Miragem Privacy', version: '1.0.2', kind: 'app', experimental: false, requires_root: true,
+        package: 'miragem-privacy.zip', url: 'packages/miragem-privacy.zip',
+        _pkgUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip',
+        size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425', _base: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main',
+      };
+    }
+    const res = await installStoreApp(transport, state.ip, {
+      app, slot: '', port: 8090,
+      onProgress: (m, lv) => storeLog(m, lv || 'info'),
+      onLog: (m, lv) => { storeLog(m, lv || 'info'); logf(m, lv || 'info'); },
+    });
+    await loadStoreManagerState(false, { silent: true });
+    if (res.ok) {
+      state.privacy.installed = true;
+      const prev = state.store.installed?.privacy || {};
+      state.store.installed = { ...(state.store.installed || {}), privacy: { ...prev, id: 'privacy', name: prev.name || 'Miragem Privacy' } };
+      logf(t('privacyInstalledToast'), 'ok');
+      toast(t('privacyInstalledToast'), 'ok');
+      renderPrivacyUi(); renderStore(); renderManagerHub();
+      return { ok: true, res };
+    }
+    const err = res.error || '?';
+    logf(t('privacyInstallFail', { err }), 'error');
+    toast(t('privacyInstallFail', { err }), 'err');
+    return { ok: false, error: err };
+  } catch (e) {
+    const err = e.message || String(e);
+    logf(t('privacyInstallFail', { err }), 'error');
+    toast(t('privacyInstallFail', { err }), 'err');
+    return { ok: false, error: err };
+  } finally {
+    state.privacy.busy = false; state.store.busy = false; state.store.busyMsg = '';
+    renderPrivacyUi(); renderStore(); renderWizardStep6(); renderManagerHub();
+  }
+}
+
+// ---- Loja (catalogo GitHub + estado manager + acoes) ----------------------
+function storeLog(msg, lv = 'info') {
+  const safe = redactForLog(msg);
+  const box = $('store-log');
+  if (box) {
+    const span = document.createElement('span');
+    span.className = 'l-' + lv;
+    span.textContent = `[${new Date().toLocaleTimeString(getLocale(), { hour12: false })}] ${safe}\n`;
+    box.appendChild(span);
+    box.scrollTop = box.scrollHeight;
+  }
+  log(safe, lv);
+}
+function selectedStoreApp() {
+  const s = state.store;
+  return s.apps.find((a) => a.id === s.selectedId) || (s.selectedId && s.installed[s.selectedId] ? { id: s.selectedId, name: s.installed[s.selectedId].name || s.selectedId, ...s.installed[s.selectedId] } : null);
+}
+function storeAppInstalled(app) {
+  if (!app) return null;
+  return state.store.installed[app.id] || null;
+}
+function storeErrorText() {
+  const s = state.store;
+  if (s.errorKey) {
+    const base = t(s.errorKey);
+    return s.error && !base.includes(s.error) ? `${base} (${s.error})` : base;
+  }
+  return s.error || '';
+}
+async function loadStoreCatalog(manual = false, { silent = false } = {}) {
+  const s = state.store;
+  if (s.loading) return;
+  const urlInput = $('store-url');
+  if (urlInput && urlInput.value.trim()) s.url = urlInput.value.trim();
+  lsSet('miragem.storeUrl', s.url);
+  s.loading = true; s.errorKey = ''; s.error = '';
+  renderStore();
+  try {
+    const res = await fetchStoreCatalog(transport, { storeUrl: s.url, timeoutMs: 12000 });
+    if (res.ok) {
+      s.apps = res.apps; s.meta = res.meta; s.online = true;
+      log(t('storeLogCatalogOk', { n: res.apps.length, updated: res.meta?.updated || '—' }), 'ok');
+      if (manual) toast(t('storeLogCatalogOk', { n: res.apps.length, updated: res.meta?.updated || '—' }), 'ok');
+    } else {
+      s.online = false; s.errorKey = res.errorKey || 'storeErrOffline'; s.error = res.error || '';
+      if (!silent) { storeLog(t('storeLogCatalogFail', { err: storeErrorText() }), 'error'); toast(storeErrorText(), 'err'); }
+    }
+  } catch (e) {
+    s.online = false; s.errorKey = 'storeErrOffline'; s.error = e.message || String(e);
+    if (!silent) { storeLog(t('storeLogCatalogFail', { err: storeErrorText() }), 'error'); toast(storeErrorText(), 'err'); }
+  } finally {
+    s.loading = false;
+    renderStore(); renderStoreSummary();
+  }
+}
+async function loadStoreManagerState(manual = false, { silent = false } = {}) {
+  const s = state.store;
+  if (!state.ip) return;
+  try {
+    const res = await getStoreManagerState(transport, state.ip, { port: 8090, timeoutMs: manual ? 120000 : 45000 });
+    if (res.ok) {
+      s.installed = res.installed || {};
+      s.slots = res.slots || [];
+      s.helper = res.helper !== false;
+      s.managerOnline = true;
+      if (res.installed && res.installed.privacy) state.privacy.installed = true;
+      if (manual) { log(t('storeLogManagerOk', { installed: Object.keys(s.installed).length, slots: filterSafeSlots(s.slots).length }), 'ok'); toast(t('storeLogManagerOk', { installed: Object.keys(s.installed).length, slots: filterSafeSlots(s.slots).length }), 'ok'); }
+      // repos (opcional)
+      fetchStoreRepos(transport, state.ip, { port: 8090, timeoutMs: 3500 }).then((r) => { if (r.ok) { s.repos = r.repos; renderStore(); renderStoreSummary(); } }).catch(() => {});
+    } else {
+      s.managerOnline = false;
+      if (manual || !silent) { log(t('storeLogManagerFail', { err: res.error || res.status || '?' }), 'warn'); if (manual) toast(t('storeLogManagerFail', { err: res.error || res.status || '?' }), 'warn'); }
+    }
+  } catch (e) {
+    s.managerOnline = false;
+    if (manual || !silent) log(t('storeLogManagerFail', { err: e.message || e }), 'warn');
+  }
+  renderStore(); renderStoreSummary(); renderPrivacyUi();
+}
+function renderStoreSummary() {
+  const el = $('store-summary-info');
+  if (!el) return;
+  const s = state.store;
+  const installed = Object.keys(s.installed || {});
+  const priv = state.privacy.installed ? t('privacyInstalledShort') : t('privacyNotInstalledShort');
+  const parts = [];
+  if (s.loading) parts.push(t('storeLoading'));
+  else if (s.online) parts.push(t('storeSummaryCatalog', { n: s.apps.length, updated: s.meta?.updated || '—' }));
+  else if (s.errorKey) parts.push(storeErrorText());
+  else parts.push(t('storeNotLoaded'));
+  if (s.managerOnline) parts.push(t('storeSummaryManagerOn', { n: installed.length }));
+  else parts.push(t('storeSummaryManagerOff'));
+  parts.push(priv);
+  el.textContent = parts.join(' · ');
+}
+function renderStore() {
+  const s = state.store;
+  const list = $('store-list');
+  const tag = $('store-tag');
+  const meta = $('store-meta');
+  const status = $('store-status');
+  const busyEl = $('store-busy');
+  if (!list) return;
+  if (tag) tag.textContent = s.loading ? t('storeLoading') : (s.online ? t('storeTagCount', { n: s.apps.length }) : (s.errorKey ? t('storeTagError') : t('storeTag')));
+  if (meta) {
+    meta.textContent = s.meta ? `${s.meta.name || 'Miragem Apps'} · ${t('storeUpdatedLabel')} ${s.meta.updated || '—'}${s.meta.description ? ' · ' + s.meta.description : ''}` : '';
+  }
+  if (status) {
+    const safe = filterSafeSlots(s.slots).length;
+    let txt = s.managerOnline ? t('storeManagerOnline', { installed: Object.keys(s.installed || {}).length, safe }) : t('storeManagerOffline');
+    if (s.online === false && s.errorKey) txt += ' · ' + storeErrorText();
+    if (s.repos?.length) txt += ' · ' + t('storeReposCount', { n: s.repos.length });
+    status.textContent = txt;
+  }
+  if (busyEl) {
+    busyEl.classList.toggle('hidden', !s.busy);
+    busyEl.textContent = s.busy ? (s.busyMsg || t('storeBusy')) : '';
+  }
+  if (s.loading && !s.apps.length) {
+    list.innerHTML = `<div class="empty">${esc(t('storeLoading'))}</div>`;
+  } else if (s.errorKey && !s.apps.length) {
+    list.innerHTML = `<div class="empty">${esc(storeErrorText())}</div>`;
+  } else if (!s.apps.length) {
+    list.innerHTML = `<div class="empty">${esc(t('storeEmpty'))}</div>`;
+  } else {
+    const merged = applyInstalledState(s.apps, s.installed);
+    list.innerHTML = merged.map((app) => {
+      const inf = storeAppInstalled(app);
+      const badges = [];
+      if (app.experimental) badges.push(`<span class="tag warn">${esc(t('storeBadgeExperimental'))}</span>`);
+      if (app.requires_root) badges.push(`<span class="tag">${esc(t('storeBadgeRoot'))}</span>`);
+      if (inf) badges.push(`<span class="tag ok">${esc(t('storeBadgeInstalled'))}${inf.live ? ' · ' + esc(t('storeBadgeLive')) : ''}${inf.slot ? ' · ' + esc(t('storeSlotShort', { slot: inf.slot })) : ''}</span>`);
+      else badges.push(`<span class="tag">${esc(t('storeBadgeAvailable'))}</span>`);
+      return `<div class="store-item ${s.selectedId === app.id ? 'selected' : ''}" data-store-app="${esc(app.id)}">
+        <div class="store-item-main"><b>${esc(app.name)}</b> <small>v${esc(app.version || '?')}</small><div class="hint">${esc(app.subtitle || app.description || '')}</div><div class="store-badges">${badges.join(' ')}</div></div>
+      </div>`;
+    }).join('');
+  }
+  const app = selectedStoreApp();
+  const detail = $('store-detail');
+  const dTag = $('store-detail-tag');
+  const slotArea = $('store-slot-area');
+  const btnI = $('btn-store-install'), btnR = $('btn-store-remove'), btnL = $('btn-store-launch');
+  if (dTag) dTag.textContent = app ? app.id : '—';
+  if (detail) {
+    if (!app) detail.innerHTML = `<div class="empty">${esc(t('storeDetailEmpty'))}</div>`;
+    else {
+      const inf = storeAppInstalled(app);
+      const rows = [
+        kv(t('storeKvName'), app.name), kv(t('storeKvId'), app.id), kv(t('storeKvVersion'), app.version || '—'),
+        kv(t('storeKvKind'), app.kind || '—'), kv(t('storeKvAuthor'), app.author || '—'),
+        kv(t('storeKvPackage'), resolveAppPackageUrl(app, app._base || storeBaseUrl(s.url)) || '—', 'wide'),
+        kv(t('storeKvSize'), app.size ? formatBytes(app.size) : '—'), kv(t('storeKvMd5'), app.md5 || '—', 'wide'),
+        kv(t('storeKvRequiresRoot'), app.requires_root ? t('storeYes') : t('storeNo')),
+        kv(t('storeKvStatus'), inf ? t('storeInstalledWithSlot', { live: inf.live ? t('storeLive') : t('storeNotLive'), slot: inf.slot || '—' }) : t('storeAvailable'), inf ? 'ok' : ''),
+      ];
+      if (app.description) rows.push(kv(t('storeKvDescription'), app.description, 'wide'));
+      if (app.warning) rows.push(kv(t('storeKvWarning'), app.warning, 'wide warn'));
+      if (app.target_hint) rows.push(kv(t('storeKvTargetHint'), app.target_hint, 'wide'));
+      detail.innerHTML = `<div class="kv-grid">${rows.join('')}</div>`;
+    }
+  }
+  if (slotArea) {
+    slotArea.classList.toggle('hidden', !app || !!storeAppInstalled(app));
+    const sel = $('store-slot');
+    if (sel && app && !storeAppInstalled(app)) {
+      const safe = filterSafeSlots(s.slots);
+      const cur = sel.value || '';
+      sel.innerHTML = `<option value="">${esc(t('storeSlotAuto'))}</option>` + safe.map((sl) => `<option value="${esc(sl.value)}">${esc(`${sl.title || sl.value} · slot ${sl.value}${sl.kind ? ' · ' + sl.kind : ''}${sl.recommended ? ' · ' + t('storeSlotRecommended') : ''}`)}</option>`).join('');
+      if (cur && (cur === '' || safe.some((sl) => sl.value === cur))) selectOption('store-slot', cur);
+      else selectOption('store-slot', '');
+    }
+  }
+  const offline = !s.managerOnline;
+  if (btnI) btnI.disabled = !app || s.busy || offline || !!storeAppInstalled(app);
+  if (btnR) btnR.disabled = !app || s.busy || offline || !storeAppInstalled(app);
+  if (btnL) btnL.disabled = !app || s.busy || !storeAppInstalled(app);
+  renderStoreSummary();
+}
+async function storeInstallSelected() {
+  const app = selectedStoreApp();
+  if (!app) return;
+  if (!state.store.managerOnline) { toast(t('storeManagerOffline'), 'err'); return; }
+  if (!confirm(t('storeConfirmInstall', { name: app.name || app.id }))) return;
+  const sel = $('store-slot');
+  const slot = sel ? sel.value : '';
+  const s = state.store;
+  s.busy = true; s.busyMsg = t('storeBusyInstall', { name: app.name || app.id });
+  renderStore(); renderStoreSummary();
+  storeLog(t('storeLogInstallStart', { name: app.name || app.id, slot: slot || t('storeSlotAuto') }), 'info');
+  try {
+    const res = await installStoreApp(transport, state.ip, {
+      app, slot, port: 8090,
+      onProgress: (m, lv) => storeLog(m, lv || 'info'),
+      onLog: (m, lv) => { storeLog(m, lv || 'info'); log(m, lv || 'info'); },
+    });
+    if (res.ok) {
+      const msg = t('storeToastInstalled', { name: app.name || app.id, slot: res.slot || slot || t('storeSlotAuto') });
+      storeLog(msg + (res.already ? ' · ' + t('storeAlready') : ''), 'ok'); toast(msg, 'ok');
+      await loadStoreManagerState(false, { silent: true });
+      if (app.id === 'privacy') await loadPrivacyState(true);
+    } else {
+      const err = res.error || '?';
+      storeLog(t('storeLogInstallFail', { err }), 'error'); toast(t('storeLogInstallFail', { err }), 'err');
+      alert(t('storeFailTitle') + '\n\n' + err);
+    }
+  } catch (e) {
+    const err = e.message || String(e);
+    storeLog(t('storeLogInstallFail', { err }), 'error'); toast(t('storeLogInstallFail', { err }), 'err');
+  } finally {
+    s.busy = false; s.busyMsg = '';
+    renderStore(); renderStoreSummary(); renderPrivacyUi();
+  }
+}
+async function storeRemoveSelected() {
+  const app = selectedStoreApp();
+  if (!app) return;
+  if (!state.store.managerOnline) { toast(t('storeManagerOffline'), 'err'); return; }
+  if (!confirm(t('storeConfirmRemove', { name: app.name || app.id }))) return;
+  const s = state.store;
+  s.busy = true; s.busyMsg = t('storeBusyRemove', { name: app.name || app.id });
+  renderStore(); renderStoreSummary();
+  try {
+    const res = await removeStoreApp(transport, state.ip, { app, id: app.id, port: 8090, onLog: (m, lv) => storeLog(m, lv || 'info') });
+    if (res.ok) {
+      const msg = t('storeToastRemoved', { name: app.name || app.id });
+      storeLog(msg, 'ok'); toast(msg, 'ok');
+      await loadStoreManagerState(false, { silent: true });
+      if (app.id === 'privacy') { state.privacy.installed = false; state.privacy.enabled = ''; renderPrivacyUi(); }
+    } else {
+      const err = res.error || '?';
+      storeLog(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'error'); toast(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'err');
+      alert(t('storeFailTitle') + '\n\n' + err);
+    }
+  } catch (e) {
+    const err = e.message || String(e);
+    storeLog(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'error'); toast(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'err');
+  } finally {
+    s.busy = false; s.busyMsg = '';
+    renderStore(); renderStoreSummary();
+  }
+}
+async function storeLaunchSelected() {
+  const app = selectedStoreApp();
+  if (!app) return;
+  const inf = storeAppInstalled(app);
+  const id = inf?.runtime_id || inf?.slot || app.id;
+  const r = await ecpLaunch(transport, state.ip, id, { port: 8060 });
+  storeLog(r.ok ? t('ecpLaunchOk', { id }) : t('ecpLaunchFail', { id, err: ecpErrText(r) }), r.ok ? 'ok' : 'error');
+  toast(r.ok ? t('ecpLaunchToastOk', { id }) : (isEcpForbidden(r) ? t('ecp403Short') : t('ecpLaunchToastFail')), r.ok ? 'ok' : 'err');
+}
+async function loadStoreSummary() {
+  if (!state.ip) { renderStoreSummary(); return; }
+  if (!state.store.apps.length && !state.store.loading) loadStoreCatalog(false, { silent: true });
+  loadPrivacyState(false);
+}
+
 function renderManagerHub() {
   const info = $('app-update-info'); if (!info) return;
   const au = state.appUpdate;
@@ -2283,6 +2852,9 @@ function renderManagerHub() {
   if (tileS) tileS.className = 'hub-tile ' + (st?.ok ? (st.available ? 'alert' : 'good') : '');
   renderStudioUpdateBanner();
   renderAutoportApplyUi();
+  renderPersistenceUi();
+  renderPrivacyUi();
+  renderStoreSummary();
 }
 function renderStudioUpdateBanner() {
   const el = $('studio-update-banner'); if (!el) return;
@@ -2333,12 +2905,9 @@ async function pollWizardStatus() {
     if (st.ok && st.data.root) {
       if (state.device?.summary) Object.assign(state.device.summary, { managerOnline: true, root: true, tvsh: !!st.data.tvsh, devmode: !!st.data.devmode, managerVersion: st.data.version || '' });
       wlog(t('wizardLogRoot'), 'ok');
-      markOnboardingDone(localStorage);
-      state.onboarding.active = false;
+      state.onboarding.rootReached = true;
       stopWizardTimers();
-      hideOnboardingUi();
-      enterManagerScreen();
-      toast(t('wizardDoneToast'), 'ok');
+      await enterStep6();
       return;
     }
     if (state.onboarding.support && !state.onboarding.support.supported && !state.onboarding.autoportRunning && !state.onboarding.autoportDone) {
@@ -2360,6 +2929,100 @@ async function enterStep5() {
   if (!sup.supported) {
     // fluxo automatico de port: tenta u501sh; se fechado, aguarda e instrui
     if (!state.onboarding.autoportTried && !state.onboarding.autoportRunning) runWizardAutoport();
+  }
+}
+async function enterStep6() {
+  const ob = state.onboarding;
+  ob.step = 6;
+  ob.step6Loaded = false;
+  ob.rootReached = true;
+  stopWizardTimers();
+  renderWizard();
+  await loadWizardStep6Data(true);
+}
+async function loadWizardStep6Data(force = false) {
+  const ob = state.onboarding;
+  if (ob.step6Busy) return;
+  if (ob.step6Loaded && !force) return;
+  ob.step6Busy = true;
+  renderWizardStep6();
+  try {
+    const scriptText = await ensurePersistenceScript();
+    const capRes = await getPersistenceStatus(transport, state.ip, {
+      scriptText, derivedTarget: currentDerivedForPersistence(), root: true, pkgZip: '/nvram/incoming/dev.zip',
+    });
+    if (capRes.ok) {
+      state.persistence.capability = capRes.capability;
+      state.persistence.raw = capRes.raw;
+      state.persistence.source = capRes.source;
+      state.persistence.loaded = true;
+      state.persistence.error = '';
+      applyPrivacyFromRaw(capRes.raw);
+      wlog(t('persistLogStatus', { state: persistenceSummaryText(), source: capRes.source }), capRes.capability.state === 'unsupported' || capRes.capability.state === 'needs_port' ? 'warn' : 'ok');
+    } else {
+      state.persistence.capability = capRes.capability;
+      state.persistence.error = capRes.error || '?';
+      wlog(t('persistLogStatusFail', { err: state.persistence.error }), 'warn');
+    }
+    if (!state.privacy.installed) {
+      const ep = await getPersistence(transport, state.ip, { port: 8090, timeoutMs: 2500 });
+      if (ep.ok && ep.data) applyPrivacyFromRaw(ep.data);
+    }
+    // se marcou instalar privacy mas nao temos app no catalogo ainda, carrega silenciosamente
+    if (ob.privacyChoice && !state.privacy.installed && !state.store.apps.length) await loadStoreCatalog(false, { silent: true });
+    ob.step6Loaded = true;
+  } catch (e) {
+    state.persistence.error = e.message || String(e);
+    wlog(t('persistLogStatusFail', { err: state.persistence.error }), 'warn');
+  } finally {
+    ob.step6Busy = false;
+    renderWizardStep6();
+    renderPersistenceUi();
+    renderPrivacyUi();
+  }
+}
+function renderWizardStep6() {
+  const box = $('wiz-persist-info');
+  if (!box) return;
+  const ob = state.onboarding;
+  const cap = state.persistence.capability;
+  const pTag = $('wiz-persist-tag');
+  const pInfo = $('wiz-persist-info');
+  const pCheck = $('wiz-persist-check');
+  const pWarn = $('wiz-persist-warn');
+  if (ob.step6Busy && !cap) {
+    pInfo.textContent = t('persistLoading');
+  } else if (!cap) {
+    pInfo.textContent = state.persistence.error ? t('persistStatusError', { err: state.persistence.error }) : t('persistNotLoaded');
+  } else {
+    let txt = persistenceSummaryText() + ' · ' + persistenceReasonText(cap);
+    pInfo.textContent = txt;
+    const allowed = cap.state === 'validated' || cap.state === 'experimental';
+    const active = cap.persistState === 'enabled' || cap.persistState === 'partial';
+    if (pTag) pTag.textContent = allowed ? t(active ? 'wizPersistTagActive' : 'wizPersistTagAvailable') : t('wizPersistTagUnavailable');
+    if (pCheck) {
+      pCheck.disabled = !allowed || active || ob.step6Busy;
+      setChecked('wiz-persist-check', allowed && (active || ob.persistChoice));
+    }
+    if (pWarn) pWarn.textContent = cap.state === 'experimental'
+      ? t('persistExperimentalWarn', { target: cap.targetId || '?', kernel: cap.kernel || '?', build: cap.buildInfo || '?' })
+      : t('wizPersistWarn');
+  }
+  const prTag = $('wiz-privacy-tag');
+  const prInfo = $('wiz-privacy-info');
+  const prCheck = $('wiz-privacy-check');
+  if (prInfo) {
+    if (state.privacy.installed) {
+      prInfo.textContent = privacyStatusText();
+      if (prTag) prTag.textContent = t('privacyTagInstalled');
+      if (prCheck) { prCheck.disabled = true; setChecked('wiz-privacy-check', true); }
+    } else if (state.privacy.loading) {
+      prInfo.textContent = t('persistLoading');
+    } else {
+      prInfo.textContent = t('wizPrivacyInfoNotInstalled');
+      if (prTag) prTag.textContent = t('privacyTagOptional');
+      if (prCheck) { prCheck.disabled = !!ob.step6Busy; setChecked('wiz-privacy-check', !!ob.privacyChoice); }
+    }
   }
 }
 async function runWizardAutoport() {
@@ -2507,7 +3170,46 @@ function gotoGithubFromWizard() {
   showView('github');
   if (state.draft && !state.report) buildReport(false);
 }
-function finishWizard() {
+async function finishWizard() {
+  const ob = state.onboarding;
+  ob.step6Busy = true;
+  renderWizard();
+  try {
+    const persistChecked = $('wiz-persist-check') ? !!$('wiz-persist-check').checked : !!ob.persistChoice;
+    const privacyChecked = $('wiz-privacy-check') ? !!$('wiz-privacy-check').checked : !!ob.privacyChoice;
+    lsSet('miragem.persistChoice', persistChecked ? 'yes' : 'no');
+    lsSet('miragem.privacyChoice', privacyChecked ? 'yes' : 'no');
+    ob.persistChoice = persistChecked;
+    ob.privacyChoice = privacyChecked;
+    const cap = state.persistence.capability;
+    const persistAlready = cap && (cap.persistState === 'enabled' || cap.persistState === 'partial');
+    if (persistChecked && cap && !persistAlready) {
+      if (cap.state === 'validated' || cap.state === 'experimental') {
+        if (cap.state === 'experimental') {
+          const ok = confirm(t('persistConfirmExperimental', { target: cap.targetId || '?', kernel: cap.kernel || '?', build: cap.buildInfo || '?' }));
+          if (!ok) { ob.step6Busy = false; renderWizard(); return; }
+        }
+        const r = await runPersistenceActionUi('enable', { from: 'wizard', skipConfirm: true });
+        if (!r.ok && !r.canceled) { ob.step6Busy = false; renderWizard(); return; }
+      } else {
+        wlog(persistenceReasonText(cap) || t('persistUnavailable'), 'warn');
+      }
+    } else if (persistAlready) {
+      wlog(t('persistLogAlreadyEnabled'), 'ok');
+    } else if (!persistChecked) {
+      wlog(t('wizardLogPersistSkipped'), 'dim');
+    }
+    if (privacyChecked && !state.privacy.installed) {
+      const r = await installPrivacyApp({ from: 'wizard', skipConfirm: true });
+      if (!r.ok && !r.canceled) { ob.step6Busy = false; renderWizard(); return; }
+    } else if (state.privacy.installed) {
+      wlog(t('privacyAlreadyInstalledLog'), 'ok');
+    } else if (!privacyChecked) {
+      wlog(t('wizardLogPrivacySkipped'), 'dim');
+    }
+  } finally {
+    ob.step6Busy = false;
+  }
   markOnboardingDone(localStorage);
   stopWizardTimers();
   wlog(t('wizardLogDone'), 'ok');
@@ -2529,7 +3231,7 @@ async function wizardAction(action) {
     if (ob.step === 1) { ob.step = 2; renderWizard(); return; }
     if (ob.step === 2) { ob.step = 3; renderWizard(); return; }
     if (ob.step === 4) { if (!canContinueAppStep(ob.appState)) return; await enterStep5(); return; }
-    if (ob.step === 5) { finishWizard(); return; }
+    if (ob.step === 5) { await enterStep6(); return; }
     return;
   }
   if (action === 'connect') { await wizardConnect(); return; }
@@ -2545,7 +3247,7 @@ async function wizardAction(action) {
   if (action === 'export-draft') { await exportWizardDraft(); return; }
   if (action === 'export-report') { await exportWizardReport(); return; }
   if (action === 'goto-github') { gotoGithubFromWizard(); return; }
-  if (action === 'finish') { finishWizard(); return; }
+  if (action === 'finish') { await finishWizard(); return; }
 }
 async function returnConnect() {
   const ip = $('ret-ip')?.value.trim() || '';
@@ -2593,6 +3295,7 @@ async function init() {
   if ($('wizard-ver')) $('wizard-ver').textContent = 'v' + APP_VERSION;
   if ($('return-ver')) $('return-ver').textContent = 'v' + APP_VERSION;
   $('subnet-input').value = deriveSubnet(state.ip) || '';
+  if ($('store-url')) $('store-url').value = state.store.url;
   $('gh-repo').value = lsGet('miragem.ghRepo', DEFAULT_GITHUB_REPO);
   $('gh-repo').addEventListener('change', () => lsSet('miragem.ghRepo', $('gh-repo').value.trim()));
   selectOption('gh-mode', lsGet('miragem.ghMode', 'issue'));

@@ -429,3 +429,14 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .wizard-actions .group { width: 100%; }
   .wizard-actions .btn { flex: 1 1 auto; }
 }
+
+/* Loja / persistencia (Studio 1.1.0) */
+.store-list { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.store-item { padding:10px 12px; border:1px solid rgba(75,58,85,.18); border-radius:12px; background:rgba(255,255,255,.55); cursor:pointer; }
+.store-item:hover { border-color:rgba(75,58,85,.4); }
+.store-item.selected { border-color:#4b3a55; box-shadow:0 0 0 2px rgba(75,58,85,.12); }
+.store-item-main small { color:#8a7c93; margin-left:4px; }
+.store-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.store-detail { margin:8px 0 12px; }
+.store-detail .kv.warn .v { color:#a3505f; }
+.hidden { display:none !important; }

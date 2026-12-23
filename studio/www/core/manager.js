@@ -1,5 +1,6 @@
 // manager.js - API do gerenciador miragemd na TV (porta 8090).
 import { httpSend, responseText } from './http.js';
+import { utf8Encode } from './bytes.js';
 import { t } from './i18n.js';
 
 export function managerBase(host, port = 8090) {
@@ -47,6 +48,39 @@ export async function getLogs(transport, host, { port = 8090, timeoutMs = 5000 }
   const r = await managerGetJson(transport, host, '/api/logs', { port, timeoutMs });
   if (r.ok) return { ok: true, status: r.status, data: r.json || r.text };
   return { ok: false, status: r.status, error: r.error || `HTTP ${r.status || '?'}` };
+}
+
+/** GET /api/persistence (miragemd novo): capacidade do hook + estado/target. */
+export async function getPersistence(transport, host, { port = 8090, timeoutMs = 4500 } = {}) {
+  const r = await managerGetJson(transport, host, '/api/persistence', { port, timeoutMs });
+  // miragemd antigo responde 200 {"ok":false,"msg":"acao desconhecida"} para rota
+  // desconhecida; so aceita payload real de persistencia.
+  if (r.ok && r.json && r.json.ok !== false && (r.json.mechanism_present !== undefined || r.json.capability || r.json.persist_state)) {
+    return { ok: true, status: r.status, data: r.json, url: r.url };
+  }
+  return { ok: false, status: r.status, error: (r.json && (r.json.msg || r.json.error)) || r.error || `HTTP ${r.status || '?'}`, url: r.url };
+}
+
+/** POST /api/tweaks/run (script base64) - usado para status/enable/disable V2 na TV. */
+export async function managerTweaksRun(transport, host, { id = 'rootpersist-status', kind = 'restore', scriptB64 = '', port = 8090, timeoutMs = 60000 } = {}) {
+  const url = managerBase(host, port) + '/api/tweaks/run';
+  const form = new URLSearchParams();
+  form.set('id', id);
+  form.set('kind', kind);
+  form.set('script', scriptB64);
+  try {
+    const r = await httpSend(transport, {
+      method: 'POST', url, timeoutMs,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: utf8Encode(form.toString()),
+    });
+    const text = responseText(r);
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* ignore */ }
+    return { ok: r.status >= 200 && r.status < 300 && (!json || json.ok !== false), status: r.status, json, text, url };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e), url };
+  }
 }
 
 /** POST /api/remote (form urlencoded) - acoes seguras: key, launch, query, reload. */
