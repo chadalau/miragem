@@ -12,14 +12,17 @@
 #
 # Modos:
 #   boot.sh            -> (boot) valida tudo e destaca o worker em background
+#                         SEM bloquear o rcS (bloquear ~20s estoura o watchdog);
+#                         worker aguarda settle, restaura o hook e faz o gx
 #   boot.sh --check    -> somente leitura/validacao (nao explora)
 #   boot.sh --selftest -> testa staging/exec como uid atual em /tmp (nao explora)
-#   boot.sh --worker   -> interno (rodado destacado); faz GhostLock -> root
+#   boot.sh --worker   -> interno (rodado destacado); faz GhostLock -> root,
+#                         monitora install.done, zera attempts e mantem watcher
 #
 # Seguranca:
 # - nao faz flash/MTD/U-Boot/update; nao altera plugins/LinkDB/apps;
-# - so roda GhostLock com grsec_lock=1 (boot limpo), kernel 4.9.118 e sufixo
-#   de build 04E05537A conferidos;
+# - so roda GhostLock com kernel 4.9.118 e sufixo de build 04E05537A
+#   conferidos + manifest MD5 do bundle;
 # - verifica MD5 de todos os arquivos do bundle antes de executar;
 # - limite de tentativas persistente (default 3) evita bootloop se o kernel
 #   reiniciar antes de root/manager subirem; tentativas volta a 0 no sucesso.
@@ -29,10 +32,16 @@ BASE="${MIRAGEM_RP_BASE:-/nvram/miragem/rootpersist}"
 APPX="${MIRAGEM_RP_APPX:-/tmp/appx}"
 MAX_ATTEMPTS="${MIRAGEM_RP_MAX_ATTEMPTS:-3}"
 MARKER="MIRAGEM_ROOT_PERSIST_BOOT_V2"
-SETTLE_SECS="${MIRAGEM_RP_SETTLE_SECS:-20}"
+SETTLE_UPTIME="${MIRAGEM_RP_SETTLE_UPTIME:-45}"
 
 say() {
     printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')" "$*"
+}
+
+diag() {
+    read _up _rest < /proc/uptime 2>/dev/null
+    read _bid _rest < /proc/sys/kernel/random/boot_id 2>/dev/null
+    printf '[up=%s pid=%s boot=%s] %s\n' "${_up:-?}" "$$" "${_bid:-?}" "$*" >> "$BASE/boot-diag.log" 2>/dev/null || true
 }
 
 die() {
@@ -205,27 +214,29 @@ preserve_logs() {
 }
 
 wait_for_settle() {
+    # Boot normal (rcS NAO e' bloqueado) precisa terminar e o Application
+    # iniciar antes do GhostLock. O worker fica em background (setsid) e
+    # espera uptime minimo + /tmp/app_perf/start_app.
     i=0
-    while [ "$i" -lt 75 ]; do
+    last=""
+    while [ "$i" -lt 120 ]; do
         up=$(uptime_s); up=${up%%.*}
-        if [ -f /tmp/app_perf/start_app ]; then
-            set -- $(cat /tmp/app_perf/start_app 2>/dev/null)
-            sapp=${1:-0}; sapp=${sapp%%.*}
-            if [ "$up" -ge $((sapp + SETTLE_SECS)) ] 2>/dev/null; then
-                say "settle=ok uptime=$up app_start=$sapp wait=$SETTLE_SECS"
-                return 0
-            fi
-        elif [ "$up" -ge 45 ] 2>/dev/null; then
-            say "settle=marker_ausente uptime=$up (seguindo)"
+        load1=$(awk '{print $1}' /proc/loadavg 2>/dev/null)
+        if [ "$up" -ge "$SETTLE_UPTIME" ] 2>/dev/null && [ -f /tmp/app_perf/start_app ]; then
+            say "settle=uptime_min uptime=$up min=$SETTLE_UPTIME start_app=yes load1=$load1"
+            diag "worker: settle=uptime_min uptime=$up min=$SETTLE_UPTIME load1=$load1"
             return 0
         fi
-        if [ $((i % 5)) -eq 0 ]; then
-            say "worker: aguardando settle uptime=$up start_app=$([ -f /tmp/app_perf/start_app ] && echo yes || echo no) i=$i"
+        key="$up/$load1"
+        if [ $((i % 5)) -eq 0 ] && [ "$key" != "$last" ]; then
+            last=$key
+            say "worker: aguardando settle uptime=$up min=$SETTLE_UPTIME load1=$load1 start_app=$([ -f /tmp/app_perf/start_app ] && echo yes || echo no) i=$i"
         fi
         sleep 1
         i=$((i + 1))
     done
-    say "settle=timeout75 uptime=$(uptime_s)"
+    say "settle=timeout120 uptime=$(uptime_s) load1=$load1"
+    diag "worker: settle=timeout120 uptime=$(uptime_s) load1=$load1"
     return 0
 }
 
@@ -318,6 +329,7 @@ do_selftest() {
 }
 
 do_worker() {
+    diag "worker: start uid=$(id -u 2>/dev/null) cg=$(tr '\n' ';' < /proc/self/cgroup 2>/dev/null)"
     # Log persistente pequeno (sobrevive a reboot para diagnostico).
     if : > "$BASE/last-boot.log" 2>/dev/null; then
         exec >> "$BASE/last-boot.log" 2>&1
@@ -352,8 +364,8 @@ do_worker() {
     write_attempts "$new" || die "nao consegui gravar attempts; abortando"
     say "worker: tentativa $new/$MAX_ATTEMPTS"
 
-    # Evita a janela de startup do Application (VirtualMemorySettings::Init
-    # apaga /nvram/SharedObjectNumPages e o boot limpa /tmp/processos antigos).
+    # Boot normal: espera o sistema/Application assentar antes do GhostLock,
+    # mas SEM bloquear o rcS (bloquear ~20s estoura o watchdog do boot).
     wait_for_settle
 
     # Reconfere o bundle e so entao monta /tmp/appx (depois do boot assentar).
@@ -379,13 +391,25 @@ do_worker() {
     # stderr direto em $BASE para diagnostico persistente (sem herdar fds do
     # app/rcS), e usa setsid.
     say "worker: target_mode=$(target_mode) target_id=$(sed -n 's/^id=//p' "$BASE/appx/target.env" 2>/dev/null | head -n 1)"
-    : > "$BASE/last-boot-gx.stderr" 2>/dev/null || true
-    ( cd /; i=0; while [ "$i" -lt 128 ]; do eval "exec $i>&-"; i=$((i+1)); done; exec 0</dev/null 1>/dev/null 2>>"$BASE/last-boot-gx.stderr"; exec /bin/busybox setsid "$APPX/gx_bind_soft" esc )
+    # Recria o hook antes do GhostLock: se a TV der panic/reboot na corrida, o
+    # proximo boot tenta de novo (limitado por attempts). O Application ja
+    # apagou o hook no startup; S20 nao o le de novo nesta sessao.
+    if [ -x "$BASE/restore_hook.sh" ]; then
+        /bin/sh "$BASE/restore_hook.sh" >> "$BASE/last-boot.log" 2>&1 || true
+    fi
+    diag "worker: launched gx uptime=$(uptime_s) appx=$APPX load=$(cat /proc/loadavg 2>/dev/null)"
+    # Mesmo padrao exato do app Miragem 1.2.x: fecha TODOS os fds 0..127
+    # (sem redirecionar 0/1/2) e usa setsid; gx_bind_soft esc.
+    ( cd /; i=0; while [ "$i" -lt 128 ]; do eval "exec $i>&-"; i=$((i+1)); done; exec /bin/busybox setsid "$APPX/gx_bind_soft" esc )
     grc=$?
     say "worker: gx_bind_soft retornou rc=$grc uptime=$(uptime_s)"
+    diag "worker: gx returned rc=$grc uptime=$(uptime_s)"
+    # GhostLock leva ~18-22 s e a corrida e' sensivel a CPU/scheduler: fica
+    # quieto (sem logs/copias) durante a janela critica para nao perturbar.
+    sleep 25
     preserve_logs
 
-    waited=0
+    waited=25
     beats=0
     while [ "$waited" -lt 600 ]; do
         if [ -f "$APPX/install.done" ]; then
@@ -397,12 +421,25 @@ do_worker() {
                 fi
                 write_attempts 0 || true
                 say "worker: SUCCESS root+superroot+manager ativos (install.done+STATUS uid=0); attempts=0 uptime=$(uptime_s)"
+                diag "worker: SUCCESS install_done=yes attempts=0 uptime=$(uptime_s)"
+                # Watcher uid=501 (pode escrever o hook): mantem o hook recriado
+                # enquanto ENABLED existir, sem wrapper root no caminho do boot.
+                wi=0
+                while [ -f "$BASE/ENABLED" ]; do
+                    /bin/sh "$BASE/restore_hook.sh" >/dev/null 2>&1 || true
+                    wi=0
+                    while [ "$wi" -lt 15 ] && [ -f "$BASE/ENABLED" ]; do
+                        sleep 1
+                        wi=$((wi + 1))
+                    done
+                done
                 exit 0
             fi
         fi
         if [ $((beats % 5)) -eq 0 ]; then
             preserve_logs
-            say "worker: heartbeat uptime=$(uptime_s) waited=${waited}s install_done=$([ -f "$APPX/install.done" ] && echo yes || echo no) gx_log=$([ -f "$APPX/gx.log" ] && echo yes || echo no)"
+            say "worker: heartbeat uptime=$(uptime_s) waited=${waited}s install_done=$([ -f "$APPX/install.done" ] && echo yes || echo no) gx_log=$([ -f "$APPX/gx.log" ] && echo yes || echo no) after_log=$([ -f "$APPX/after.log" ] && echo yes || echo no)"
+            diag "worker: beat waited=${waited}s install_done=$([ -f "$APPX/install.done" ] && echo yes || echo no) after_log=$([ -f "$APPX/after.log" ] && echo yes || echo no)"
         fi
         beats=$((beats + 1))
         sleep 2
@@ -424,17 +461,20 @@ case "${1:-}" in
         sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
         exit 0 ;;
     "")
+        diag "main: start uid=$(id -u 2>/dev/null) pid=$$ ppid=$PPID uptime=$(uptime_s) parent=$(cat /proc/$PPID/comm 2>/dev/null) pcg=$(tr '\n' ';' < /proc/self/cgroup 2>/dev/null)"
         target_ok || die "target mismatch"
         verify_manifest || die "manifest invalido"
         if already_active; then
             say "root/superroot ja ativo; boot hook no-op"
+            diag "main: already_active no-op"
             exit 0
         fi
         umask 022
         set -- $(cat /proc/uptime 2>/dev/null)
         printf '[uptime=%s] default launch uid=%s pid=%s ppid=%s\n' "${1:-?}" "$(id -u 2>/dev/null)" "$$" "$PPID" >> "$BASE/last-boot-launch.log" 2>/dev/null || true
         /bin/busybox setsid /bin/sh "$BASE/boot.sh" --worker </dev/null >/tmp/miragem-rootpersist-boot.log 2>&1 &
-        say "boot hook: worker destacado (log em $BASE/last-boot.log)"
+        say "boot hook: worker destacado em background (rcS NAO bloqueia; log em $BASE/last-boot.log)"
+        diag "main: worker launched; returning immediately (rcS free)"
         exit 0 ;;
     *)
         echo "uso: boot.sh [--check|--selftest|--worker]" >&2

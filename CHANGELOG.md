@@ -4,6 +4,12 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## Não lançado — root persistente V2 confiável no boot (2026-12-23)
+
+- **Causa raiz (dupla):** (1) o `boot.sh` bloqueava o `rcS` por ~20 s aguardando o root; isso estoura o watchdog do boot e a TV reinicia no meio do GhostLock; (2) manter um wrapper `after_root.sh` (shell extra + espera/sleep) logo depois das 6 danças GhostLock do `gx` fazia o `srpatch`/`grsec_lock` (7ª dança) congelar a TV com alta frequência.
+- **Correção:** `root_persist_boot.sh` retorna o `rcS` imediatamente e destaca o worker uid=501 (setsid); o worker aguarda settle (`uptime >= 45 s` + `/tmp/app_perf/start_app`), restaura o hook antes do `gx` (retry no próximo boot se o GhostLock travar), fecha os fds 0..127 exatamente como o app, fica 25 s quieto durante o GhostLock e monitora `install.done`/`STATUS uid=0`; ao sucesso zera `attempts`, restaura o hook e permanece como watcher uid=501 (a cada 15 s enquanto `ENABLED`). O bundle passou a executar o `after_root.sh` original **direto** pelo `rootagent_clean` (sem wrapper; `after_root_orig.sh` mantido como cópia). `tools/root_persist_tv.sh` gera o mesmo bundle sem `WRAPPER_TEXT`; docs e testes atualizados.
+- **Validação TV H536X 15.0.4.5537:** 2 reboots controlados consecutivos (`sync; echo b > /proc/sysrq-trigger`) OK no primeiro boot: settle em uptime ~45 s, `SUPERROOT before lock=1` → `SRPATCH OK grsec_lock=0` → `SROOT_TOOL` → manager 8090/SSH 22 → `APPS reapply` (Doom/Privacy) → `PRIVACY auto apply rc=0` → `STATUS uid=0 findtask=0 lock=0` → `attempts=0`, hook restaurado, input final `tvinput.hdmi1` (Xbox); o 2º reboot incluiu troca de entrada via ECP (`Home`+`InputHDMI1`) durante o boot sem afetar o hook.
+
 ## v1.1.1 — 2026-12-23
 
 ### Correção — diagnóstico de persistência travado atrás do reapply no app (app Roku 1.2.10 + Studio 1.1.1)

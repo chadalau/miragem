@@ -133,7 +133,7 @@ build_bundle() {
     if [ "$tid" = "h536x-15.0.4.5537" ]; then mode="validated"; else mode="experimental"; fi
     if [ "$mode" = "validated" ]; then
         # overrides legacy H536X (mesma ordem do app: legacy por cima do bin/*)
-        # after_root.sh vira after_root_orig.sh; um wrapper restaura o hook no fim.
+        # after_root.sh vira after_root_orig.sh e e copiado de volta para after_root.sh.
         for e in after_root.sh gx_bind_soft srpatch sroot_tool; do
             tmp="$out/appx/.extract.$$"
             unzip -p "$ZIP" "bin/legacy_h536x/$e" > "$tmp" || die "falha extraindo legacy $e"
@@ -155,31 +155,10 @@ build_bundle() {
     fi
     cp -f "$HERE/root_persist_restore_hook.sh" "$out/restore_hook.sh"
     cp -f "$HERE/root_persist_restore_hook.sh" "$out/appx/restore_hook.sh"
-    cat > "$out/appx/after_root.sh" <<'WRAP_EOF'
-#!/bin/sh
-# Wrapper gerado por tools/root_persist.sh: roda after_root_orig.sh e recria
-# /nvram/SharedObjectNumPages depois que o Application ja iniciou (o
-# VirtualMemorySettings::Init do Application apaga o arquivo no startup).
-BASE=/nvram/miragem/rootpersist
-if [ -f "$BASE/ENABLED" ] && [ -x "$BASE/restore_hook.sh" ]; then
-    /bin/busybox setsid /bin/sh -c '
-        i=0
-        while [ ! -f /tmp/app_perf/start_app ] && [ "$i" -lt 90 ]; do sleep 1; i=$((i+1)); done
-        sleep 20
-        /bin/sh /nvram/miragem/rootpersist/restore_hook.sh >/dev/null 2>&1 || true
-    ' </dev/null >/dev/null 2>&1 &
-fi
-if [ -f /tmp/appx/after_root_orig.sh ]; then
-    /bin/sh /tmp/appx/after_root_orig.sh "$@"
-else
-    /bin/sh /nvram/miragem/rootpersist/appx/after_root_orig.sh "$@"
-fi
-rc=$?
-if [ -f "$BASE/ENABLED" ] && [ -x "$BASE/restore_hook.sh" ]; then
-    /bin/sh "$BASE/restore_hook.sh" || true
-fi
-exit $rc
-WRAP_EOF
+    # Usa o after_root.sh legacy/runtime original DIRETO (mesmo caminho do app):
+    # rootagent_clean executa /tmp/appx/after_root.sh sem wrapper extra; o
+    # worker uid=501 monitora install.done, zera attempts e restaura o hook.
+    cp -f "$out/appx/after_root_orig.sh" "$out/appx/after_root.sh"
     cp -f "$BOOT_SRC" "$out/boot.sh"
     printf '%s\n' "$mode" > "$out/MODE"
     chmod 755 "$out/boot.sh" "$out/restore_hook.sh"
@@ -196,7 +175,7 @@ WRAP_EOF
             [ "$got" = "$exp" ] || die "hash de $b nao confere com H536X validado (got=$got exp=$exp)"
         done
     fi
-    sh -n "$out/appx/after_root.sh" || die "wrapper after_root.sh com sintaxe invalida"
+    sh -n "$out/appx/after_root.sh" || die "after_root.sh com sintaxe invalida"
     sh -n "$out/boot.sh" || die "boot.sh com sintaxe invalida"
     ( cd "$out" && md5sum appx/* > MANIFEST.md5 )
     {

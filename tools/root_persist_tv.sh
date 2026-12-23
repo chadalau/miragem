@@ -340,30 +340,7 @@ emit_error() {
         "$MECH" "$TARGET_VALIDATED" "$PAYLOAD" "$(jesc "$CAP_STATE")" "$(jesc "$TARGET_ID")" "$(jesc "$KERNEL")" "$(jesc "$BUILD_INFO")" "$(jesc "$INIT_FOUND")" "$(jesc "$HOOK")" "$(jesc "$REASON")"
 }
 
-# --- bundle V2 (30 arquivos; wrapper after_root igual ao root_persist.sh) ----
-WRAPPER_TEXT='#!/bin/sh
-# Wrapper gerado por tools/root_persist.sh: roda after_root_orig.sh e recria
-# /nvram/SharedObjectNumPages depois que o Application ja iniciou (o
-# VirtualMemorySettings::Init do Application apaga o arquivo no startup).
-BASE=/nvram/miragem/rootpersist
-if [ -f "$BASE/ENABLED" ] && [ -x "$BASE/restore_hook.sh" ]; then
-    /bin/busybox setsid /bin/sh -c '"'"'
-        i=0
-        while [ ! -f /tmp/app_perf/start_app ] && [ "$i" -lt 90 ]; do sleep 1; i=$((i+1)); done
-        sleep 20
-        /bin/sh /nvram/miragem/rootpersist/restore_hook.sh >/dev/null 2>&1 || true
-    '"'"' </dev/null >/dev/null 2>&1 &
-fi
-if [ -f /tmp/appx/after_root_orig.sh ]; then
-    /bin/sh /tmp/appx/after_root_orig.sh "$@"
-else
-    /bin/sh /nvram/miragem/rootpersist/appx/after_root_orig.sh "$@"
-fi
-rc=$?
-if [ -f "$BASE/ENABLED" ] && [ -x "$BASE/restore_hook.sh" ]; then
-    /bin/sh "$BASE/restore_hook.sh" || true
-fi
-exit $rc'
+# --- bundle V2 (30 arquivos; after_root.sh original direto, igual ao app) ----
 
 build_stage() {
     mode="$1"
@@ -391,7 +368,7 @@ build_stage() {
     fi
     src_cat data/root_persist_restore_hook.sh > "$STAGE/restore_hook.sh" || { say "restore_hook ausente em data/"; rm -rf "$STAGE"; return 1; }
     cp -f "$STAGE/restore_hook.sh" "$STAGE/appx/restore_hook.sh"
-    printf '%s\n' "$WRAPPER_TEXT" > "$STAGE/appx/after_root.sh"
+    cp -f "$STAGE/appx/after_root_orig.sh" "$STAGE/appx/after_root.sh"
     src_cat data/root_persist_boot.sh > "$STAGE/boot.sh" || { say "boot.sh ausente em data/"; rm -rf "$STAGE"; return 1; }
     printf '%s\n' "$mode" > "$STAGE/MODE"
     chmod 755 "$STAGE/boot.sh" "$STAGE/restore_hook.sh"
@@ -414,7 +391,7 @@ build_stage() {
         grep -qi 'TODO' "$STAGE/appx/target.json" && { say "target.json contem TODO"; rm -rf "$STAGE"; return 1; }
         grep -qi 'TODO' "$STAGE/appx/kernels.json" 2>/dev/null && { say "kernels.json contem TODO"; rm -rf "$STAGE"; return 1; }
     fi
-    sh -n "$STAGE/appx/after_root.sh" || { say "wrapper after_root.sh invalido"; rm -rf "$STAGE"; return 1; }
+    sh -n "$STAGE/appx/after_root.sh" || { say "after_root.sh invalido"; rm -rf "$STAGE"; return 1; }
     sh -n "$STAGE/boot.sh" || { say "boot.sh invalido"; rm -rf "$STAGE"; return 1; }
     sh -n "$STAGE/restore_hook.sh" || { say "restore_hook.sh invalido"; rm -rf "$STAGE"; return 1; }
     n=$(ls "$STAGE/appx" 2>/dev/null | wc -l | tr -d ' ')

@@ -90,6 +90,17 @@ test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragem
   assert.ok(boot.includes('mechanism_present='));
   assert.ok(boot.includes('target_id='));
   assert.ok(boot.includes('MIRAGEM_ROOT_PERSIST_BOOT_V2'));
+  assert.ok(boot.includes('settle=uptime_min'));
+  assert.ok(boot.includes('SETTLE_UPTIME'));
+  assert.ok(boot.includes('returning immediately'));
+  assert.equal(boot.includes('timeout20s'), false, 'boot nao pode bloquear rcS (watchdog)');
+  assert.equal(boot.includes('MIRAGEM_RP_FAST_BOOT'), false);
+  assert.ok(boot.includes('restore_hook.sh'));
+  assert.ok(boot.includes('exec /bin/busybox setsid "$APPX/gx_bind_soft" esc'));
+  assert.ok(boot.includes('sleep 25'), 'worker deve ficar quieto durante GhostLock');
+  assert.ok(boot.includes('install.done'));
+  assert.ok(boot.includes('while [ -f "$BASE/ENABLED" ]'), 'watcher uid501 do hook');
+  assert.ok(boot.includes('-lt 15'), 'watcher recria hook a cada 15s');
   const restore = read('tools/root_persist_restore_hook.sh');
   assert.ok(restore.includes('SharedObjectNumPages'));
   assert.ok(restore.includes('detect_mechanism') || restore.includes('/etc/init.d/S20nvram_sharedobject'));
@@ -109,6 +120,15 @@ test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragem
   assert.ok(tv.includes('data/root_persist_restore_hook.sh'));
   assert.ok(tv.includes('SharedObjectNumPages'));
   assert.ok(tv.includes('root_persist_tv.sh status|stage|enable|disable'));
+  assert.ok(pc.includes('cp -f "$out/appx/after_root_orig.sh" "$out/appx/after_root.sh"'), 'boot usa after_root.sh original direto');
+  assert.equal(pc.includes('WRAP_EOF'), false, 'sem wrapper after_root no bundle');
+  assert.ok(tv.includes('cp -f "$STAGE/appx/after_root_orig.sh" "$STAGE/appx/after_root.sh"'), 'bundle TV usa after_root.sh original direto');
+  assert.equal(tv.includes('WRAPPER_TEXT'), false, 'sem wrapper after_root no bundle TV');
+  assert.ok(boot.includes('/tmp/app_perf/start_app'), 'worker deve esperar Application');
+  assert.ok(tv.includes('/tmp/app_perf/start_app'), 'TV script detecta start_app');
+  for (const src of [boot, pc, tv]) {
+    assert.ok(src.includes('/nvram/miragem/rootpersist/ENABLED') || src.includes('$BASE/ENABLED'), 'deve respeitar ENABLED');
+  }
   // Privacy auto-ativado no boot nos dois after_root (apply, nunca restore)
   for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
     const ar = read(f);

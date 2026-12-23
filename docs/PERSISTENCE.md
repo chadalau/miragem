@@ -70,15 +70,17 @@ geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
   runtime-config** de `bin/` (`gx_bind_soft`, `srpatch`, `sroot_tool`,
   `rootagent_clean`, `after_root.sh` runtime-config) + `target.env`,
   `target.json`, `kernels.json`, `targets.json`; `after_root.sh` vira
-  `after_root_orig.sh` e o wrapper `after_root.sh` restaura o hook. O
+  `after_root_orig.sh` e é copiado de volta para `after_root.sh` (executado
+  direto pelo rootagent, sem wrapper). O
   `target.env` é validado de forma rígida (mesmas regras de
   `validateDerivedTarget` do Studio: offsets hex32, faixas, `arch` ARM,
   `supported=1`, `superroot.apply/flags`, sem `TODO`/`_todos`,
   `grsec_lock == grsec_block + flag.grsec_lock`); qualquer divergência com o
   kernel/build reais **rejeita o bundle**.
-- Em ambos os modos o wrapper `after_root.sh` chama `after_root_orig.sh` e
-  agenda/executa `restore_hook.sh`; `boot.sh` é o mesmo V2 com detecção
-  dinâmica do init script/hook e validação por modo.
+- Em ambos os modos o `after_root.sh` (original legacy/runtime, também
+  preservado como `after_root_orig.sh`) roda direto pelo `rootagent_clean`; o
+  `restore_hook.sh` e o watcher ficam por conta do worker uid=501. `boot.sh` é
+  o mesmo V2 com detecção dinâmica do init script/hook e validação por modo.
 
 ## 3. Como funciona no boot
 
@@ -87,22 +89,43 @@ S20nvram_sharedobject (rcS, uid=501)
   → lê /nvram/SharedObjectNumPages (hook)
   → /bin/sh /nvram/miragem/rootpersist/boot.sh
   → boot.sh: detecta mecanismo/hook, valida MODE + target.env contra kernel/build
-  → worker aguarda o Application assentar (/tmp/app_perf/start_app + 20 s; fallback 45 s)
-  → copia o bundle para /tmp/appx
-  → gx_bind_soft esc (validated: legacy H536X; experimental: runtime-config)
-  → GhostLock → rootagent_clean → after_root.sh (superroot, manager 8090, SSH 22/2222)
+  → destaca o worker (setsid) e RETORNA o rcS na hora (não bloqueia o boot)
+  → worker: espera settle (uptime >= 45 s + /tmp/app_perf/start_app)
+  → copia o bundle para /tmp/appx (chmod 700) e restaura o hook (retry se travar)
+  → fecha fds 0..127 como o app e roda gx_bind_soft esc (validated: legacy; experimental: runtime-config)
+  → GhostLock → rootagent_clean → after_root.sh ORIGINAL direto (sem wrapper)
+  → srpatch/sroot_tool → manager 8090, SSH 22/2222
   → apps.sh reapply (Doom/Privacy nos slots do registro)
   → Privacy auto: se privacy.meta existe e enabled != 0, executa privacy.sh apply
-  → restore_hook.sh recria o hook (se ENABLED) para o próximo boot
+  → worker monitora /tmp/appx/install.done, zera attempts (=0), restaura o hook
+    e fica como watcher uid=501 recriando o hook a cada 15 s enquanto ENABLED
 ```
 
 - O `Application` apaga `/nvram/SharedObjectNumPages` ~9 s após o boot
-  (`VirtualMemorySettings::Init`); por isso o hook é one-shot e o
-  `restore_hook.sh` (wrapper + worker) o recria atomicamente. O caminho do hook
-  é detectado pelo init script (padrão `/nvram/SharedObjectNumPages`).
+  (`VirtualMemorySettings::Init`); por isso o hook é one-shot. **Não bloqueie o
+  rcS**: atrasar o boot em ~20 s estoura o watchdog da TV (a TV reinicia no
+  meio do GhostLock e perde o root). O `boot.sh` apenas destaca o worker
+  (setsid) e retorna; o worker (uid=501) aguarda o boot/Application assentarem
+  (`uptime >= MIRAGEM_RP_SETTLE_UPTIME`, default **45 s**, e
+  `/tmp/app_perf/start_app`).
+- O worker restaura o hook imediatamente **antes** do `gx_bind_soft`, para que
+  um freeze/panic no GhostLock (watchdog) deixe o hook ativo para o próximo
+  boot tentar de novo (limitado por `attempts`). O `gx_bind_soft` é chamado
+  exatamente como no app (fecha todos os fds 0..127, `setsid`, sem wrapper) e
+  o worker fica ~25 s em silêncio durante o GhostLock (a corrida futex/PI é
+  sensível a carga/ruído de scheduler).
+- O `rootagent_clean` executa o **`after_root.sh` original direto** (o mesmo
+  arquivo do app, sem wrapper/shell extra). Antes, o wrapper extra + o
+  `srpatch` como 7ª dança GhostLock logo após as 6 do `gx` faziam a TV
+  congelar com alta frequência; sem wrapper o `srpatch`/superroot sobe no
+  primeiro boot. O worker monitora `install.done` + `STATUS uid=0`, grava
+  `attempts=0`, restaura o hook e permanece em background como **watcher
+  uid=501** (recria o hook a cada 15 s enquanto `ENABLED` existir; cobre também
+  um restart do Application que apague o arquivo).
 - `attempts` persiste e limita a **3 tentativas** (anti-bootloop); em sucesso
-  volta a 0. Logs persistentes em `last-boot.log`, `last-boot-gx.stderr`,
-  `last-boot-after.log`, etc.
+  volta a 0 pelo worker. Logs persistentes em `last-boot.log`,
+  `last-boot-gx.log`, `last-boot-rootagent.log`, `last-boot-after.log`,
+  `boot-diag.log` e `last-boot-srpatch-pre.log` (quando houver).
 - **Privacy auto no boot:** `tools/roku_after_root.sh` e
   `tools/legacy_h536x/roku_after_root.sh` (usados pelo app 1.2.10/bundle)
   checam `/nvram/miragem/apps/privacy.meta` e
@@ -163,12 +186,21 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
 
 ## 5. Validação real e limites
 
-- **H536X 15.0.4.5537 (validado em reboot real, V2):** worker uid=501 com
-  settle, `gx_bind_soft esc` rc=0, `SUPERROOT status findtask=0 lock=0`,
-  manager/SSH ativos, `apps.sh reapply` (Doom/Privacy), `restore_hook.sh`
-  recriou o hook (`uptime=66,15 s`), `attempts=0`. Root/superroot/manager/SSH
-  sozinhos após reboot. O Privacy auto é aplicado no `after_root` (testado sem
-  reboot com o hook atual; validação pós-reboot fica para janela autorizada).
+- **H536X 15.0.4.5537 (validado em reboot real, V2):** **2 reboots
+  controlados consecutivos OK no primeiro boot** (`sync; echo b >
+  /proc/sysrq-trigger`, 2026-12-23): worker uid=501 com settle em uptime ~45 s,
+  `gx_bind_soft esc` rc=0, `after_root.sh` original direto →
+  `SUPERROOT before lock=1` → `SRPATCH step grsec_lock` → `[step] OK:
+  grsec_lock = 0` → `SROOT_TOOL` → manager 8090/SSH 22 → `APPS reapply` (Doom +
+  Privacy) → `PRIVACY auto apply rc=0` (firewall/LinkDB 11/11) → `STATUS uid=0
+  findtask=0 lock=0` → worker `SUCCESS`, `attempts=0`, hook restaurado. No
+  segundo reboot houve troca de entrada via ECP (`Home` + `InputHDMI1`) durante
+  o boot sem afetar o hook; input final `tvinput.hdmi1` (Xbox).
+- **Limite conhecido do GhostLock:** a corrida futex/PI é sensível a
+  carga/timing; se um boot congelar, o watchdog reinicia a TV e o hook (restaurado
+  antes do `gx`) tenta de novo até `attempts` (3). No H536X, rodar o `srpatch`
+  depois das 6 danças do `gx` (wrapper antigo) aumentava muito a taxa de
+  freeze; o caminho sem wrapper + settle foi validado 2/2 no primeiro boot.
 - **Outras builds/TVs:** **não validadas**. O código suporta detecção de
   mecanismo + bundle experimental runtime-config, mas **não** prometemos que
   qualquer Roku 15.0.4 funcione: sem `target.env`/offsets derivados o estado é
