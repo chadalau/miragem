@@ -16,6 +16,7 @@ import { isOnboardingDone, markOnboardingDone, resetOnboarding, initialScreen, w
 import { readPersistenceScript, getPersistenceStatus, runPersistenceAction, evaluatePersistenceCapability, extractRootPersistScriptFromZip, persistenceStateLabelKey, persistenceCapabilityLabelKey } from './core/persistence.js';
 import { DEFAULT_STORE_URL, fetchStoreCatalog, getStoreManagerState, applyInstalledState, filterSafeSlots, installStoreApp, removeStoreApp, fetchStoreRepos, resolveAppPackageUrl } from './core/store.js';
 import { planAutoport, canSafelyRetryRoot, buildPortReportJson } from './core/autoport.js';
+import { normalizePrivacyStatus, privacyStatusKey, privacyCanAct, privacyIsOn, fetchPrivacyStatus, runPrivacyAction } from './core/privacy.js';
 import { validateDerivedTarget, buildPatchedAppZip, testResultJson, buildTestResultIssueUrl, sanitizeTestResult } from './core/payload.js';
 import { DEFAULT_GITHUB_REPO, getGingaSteps, getParsejsonSteps, getEcpKeys, getBinaryFormatHelp, MIRAGEM_ZIP_NAME, GITHUB_RELEASES_API, GITHUB_ZIP_CANDIDATES, APP_VERSION, MIRAGEM_APP_VERSION } from './core/guides.js';
 
@@ -95,7 +96,7 @@ const state = {
     step6Loaded: false, step6Busy: false,
   },
   persistence: { loaded: false, loading: false, busy: false, capability: null, raw: null, error: '', source: '', script: '' },
-  privacy: { installed: false, enabled: '', loading: false, busy: false, error: '', package: '' },
+  privacy: { status: null, persistence: null, loaded: false, loading: false, busy: false, error: '', lastAction: '', pending: lsGet('miragem.privacyPending', 'no') === 'yes', pendingBusy: false },
   store: {
     url: lsGet('miragem.storeUrl', DEFAULT_STORE_URL), apps: [], meta: null, loading: false, online: false,
     errorKey: '', error: '', installed: {}, slots: [], selectedId: '', busy: false, busyMsg: '',
@@ -1720,8 +1721,9 @@ function bind() {
   if ($('btn-persist-refresh')) $('btn-persist-refresh').onclick = () => loadPersistenceForUi(true);
   if ($('btn-persist-enable')) $('btn-persist-enable').onclick = () => runPersistenceActionUi('enable');
   if ($('btn-persist-disable')) $('btn-persist-disable').onclick = () => runPersistenceActionUi('disable');
-  if ($('btn-privacy-refresh')) $('btn-privacy-refresh').onclick = () => loadPrivacyState(true);
-  if ($('btn-privacy-install')) $('btn-privacy-install').onclick = () => installPrivacyApp();
+  if ($('btn-privacy-refresh')) $('btn-privacy-refresh').onclick = async () => { log(t('privacyLogRefreshing'), 'info'); await loadPrivacyState(true); };
+  if ($('btn-privacy-enable')) $('btn-privacy-enable').onclick = () => runPrivacyActionUi('enable');
+  if ($('btn-privacy-disable')) $('btn-privacy-disable').onclick = () => runPrivacyActionUi('disable');
   if ($('btn-store-open')) $('btn-store-open').onclick = () => showView('store');
   if ($('btn-store-refresh')) $('btn-store-refresh').onclick = async () => { await loadStoreCatalog(true); await loadStoreManagerState(true); };
   if ($('btn-store-manager')) $('btn-store-manager').onclick = () => loadStoreManagerState(true);
@@ -2362,9 +2364,15 @@ async function ensurePersistenceScript() {
 function applyPrivacyFromRaw(raw) {
   const pr = raw?.privacy;
   if (!pr) return false;
-  state.privacy.installed = pr.installed === true || pr.installed === 'true' || pr.installed === 1;
-  state.privacy.enabled = String(pr.enabled ?? '');
-  state.privacy.package = pr.package ? 'present' : '';
+  state.privacy.persistence = {
+    mode: String(pr.mode || 'legacy'),
+    elf: pr.elf === true || pr.elf === 'true' || pr.elf === 1,
+    config: pr.config === true || pr.config === 'true' || pr.config === 1,
+    configEnabled: pr.config_enabled === true || pr.config_enabled === 'true' || pr.config_enabled === 1,
+    legacy: pr.legacy === true || pr.legacy === 'true' || pr.legacy === 1,
+    installed: pr.installed === true || pr.installed === 'true' || pr.installed === 1,
+    enabled: String(pr.enabled ?? ''),
+  };
   return true;
 }
 async function loadPersistenceForUi(manual = false, { silent = false } = {}) {
@@ -2384,7 +2392,7 @@ async function loadPersistenceForUi(manual = false, { silent = false } = {}) {
       state.persistence.raw = res.raw;
       state.persistence.source = res.source;
       state.persistence.loaded = true;
-      if (!applyPrivacyFromRaw(res.raw)) { /* privacy via manager apps/Loja */ }
+      if (!applyPrivacyFromRaw(res.raw)) { /* privacy lida via /api/privacy */ }
       if (manual && !silent) {
         persistLog(t('persistLogStatus', { state: persistenceSummaryText(), source: res.source }), res.capability.state === 'unsupported' || res.capability.state === 'needs_port' ? 'warn' : 'ok');
         toast(persistenceSummaryText(), res.capability.canEnable ? 'ok' : 'warn');
@@ -2467,99 +2475,168 @@ async function runPersistenceActionUi(action, { from = 'manager', skipConfirm = 
 }
 function privacyStatusText() {
   const p = state.privacy;
-  if (p.loading) return t('persistLoading');
-  if (p.installed) {
-    let s = t('privacyInstalled');
-    if (p.enabled === '1') s += ' · ' + t('privacyEnabledOn');
-    else if (p.enabled === '0') s += ' · ' + t('privacyEnabledOff');
-    return s + ' · ' + t('privacyAutoBootHint');
+  if (p.loading) return t('privacyLoading');
+  if (!p.status) return p.error ? t('privacyErrorDetail', { err: p.error }) : t('privacyNotLoaded');
+  const st = p.status;
+  if (!st.available) {
+    let out = t('privacyStateUnavailable');
+    const fb = st.fallback || p.persistence;
+    if (fb) {
+      if (fb.configEnabled) out += ' · ' + t('privacyBootOn');
+      else if (fb.config) out += ' · ' + t('privacyBootOff');
+      if (fb.legacy) out += ' · ' + t('privacyLegacy');
+      if (fb.mode === 'elf') out += ' · ELF';
+    }
+    if (st.error) out += ' · ' + st.error;
+    return out;
   }
-  return t('privacyNotInstalled');
+  const parts = [t(privacyStatusKey(st))];
+  if (st.legacy) parts.push(t('privacyLegacy'));
+  if (st.firewall.mode === 'sinkhole_only') parts.push(t('privacyFirewallSinkhole'));
+  else if (st.firewall.mode === 'payload') parts.push(t('privacyFirewallPayload'));
+  if (st.linkdb.total > 0) parts.push(t('privacyLinkdb', { matched: st.linkdb.matched, total: st.linkdb.total }));
+  parts.push(st.bootEnabled ? t('privacyBootOn') : t('privacyBootOff'));
+  if (st.error) parts.push(t('privacyErrorDetail', { err: st.error }));
+  return parts.join(' · ');
 }
 function renderPrivacyUi() {
+  const p = state.privacy;
+  const st = p.status;
   const info = $('privacy-info');
-  const btn = $('btn-privacy-install');
   if (info) info.textContent = privacyStatusText();
   const tile = $('privacy-tile');
-  if (tile) tile.className = 'hub-tile ' + (state.privacy.installed ? 'good' : '');
-  if (btn) {
-    btn.disabled = state.privacy.loading || state.privacy.busy || state.privacy.installed;
-    btn.classList.toggle('hidden', state.privacy.installed);
+  if (tile) {
+    let cls = 'hub-tile';
+    if (st) {
+      if (st.available && st.state === 'active') cls += st.limited ? ' alert' : ' good';
+      else if (!st.available || st.state === 'partial' || st.state === 'error') cls += ' alert';
+    }
+    tile.className = cls;
+  }
+  const bR = $('btn-privacy-refresh');
+  const bE = $('btn-privacy-enable');
+  const bD = $('btn-privacy-disable');
+  const busy = p.loading || p.busy;
+  const usable = privacyCanAct(st);
+  const on = privacyIsOn(st);
+  if (bR) bR.disabled = busy;
+  if (bE) {
+    bE.disabled = busy || !usable || on;
+    bE.classList.toggle('hidden', on);
+  }
+  if (bD) {
+    bD.disabled = busy || !usable || !on;
+    bD.classList.toggle('hidden', !on);
   }
   renderWizardStep6();
 }
 async function loadPrivacyState(force = false) {
-  if (state.privacy.loading || state.privacy.busy) return;
-  if (!state.ip) return;
-  if (state.privacy.installed && !force) return;
-  state.privacy.loading = true;
+  const p = state.privacy;
+  if (p.loading || p.busy) return p.status;
+  if (!state.ip) return p.status;
+  if (p.loaded && !force) return p.status;
+  p.loading = true;
+  p.error = '';
   renderPrivacyUi();
   try {
-    const ep = await getPersistence(transport, state.ip, { port: 8090, timeoutMs: 3000 });
-    if (ep.ok && ep.data) {
-      applyPrivacyFromRaw(ep.data);
-      if (!state.persistence.raw && !state.persistence.loaded) state.persistence.raw = ep.data;
+    const res = await fetchPrivacyStatus(transport, state.ip, { port: 8090, timeoutMs: 12000, persistenceFallback: true });
+    p.status = res.status;
+    p.loaded = true;
+    if (res.fallback) p.persistence = res.fallback;
+    if (res.ok) p.error = '';
+    else p.error = res.error || res.status?.error || '?';
+  } catch (e) {
+    p.error = e.message || String(e);
+    if (!p.status) p.status = normalizePrivacyStatus({ ok: false, state: 'unavailable', error: p.error });
+  } finally {
+    p.loading = false;
+    renderPrivacyUi();
+    renderStoreSummary();
+    renderWizardStep6();
+    if (!state.onboarding.active && p.pending && !p.busy && !p.pendingBusy) {
+      maybeApplyPendingPrivacy().catch(() => {});
     }
-    if (!state.privacy.installed && !state.store.installed?.['privacy'] && state.store.managerOnline === false) {
-      const st = await getStoreManagerState(transport, state.ip, { port: 8090, timeoutMs: 12000 });
-      if (st.ok) {
-        state.store.installed = st.installed; state.store.slots = st.slots; state.store.helper = st.helper;
-        state.store.managerOnline = true;
-        if (st.installed['privacy']) state.privacy.installed = true;
-      }
-    }
-    state.privacy.error = '';
-  } catch (e) { state.privacy.error = e.message || String(e); }
-  finally { state.privacy.loading = false; renderPrivacyUi(); renderStoreSummary(); }
+  }
+  return p.status;
 }
-async function installPrivacyApp({ from = 'manager', skipConfirm = false } = {}) {
-  if (state.privacy.busy) return { ok: false, error: t('storeBusy') };
+function clearPrivacyPending() {
+  lsSet('miragem.privacyPending', 'no');
+  state.privacy.pending = false;
+}
+async function runPrivacyActionUi(action, { from = 'manager', skipConfirm = false } = {}) {
+  const p = state.privacy;
+  if (p.loading || p.busy) return { ok: false, error: t('privacyActionFail', { err: t('persistBusy') }) };
   if (!state.ip) return { ok: false, error: t('detectInvalidIp') };
-  if (!skipConfirm && !confirm(t('privacyConfirmInstall'))) return { ok: false, canceled: true };
-  state.privacy.busy = true;
-  state.store.busy = true;
-  state.store.busyMsg = t('storeBusyInstall', { name: 'Miragem Privacy' });
-  const logf = from === 'wizard' ? wlog : persistLog;
-  renderPrivacyUi(); renderStore(); renderWizardStep6();
+  const act = String(action || '').toLowerCase();
+  const isEnable = act === 'enable' || act === 'apply';
+  const isDisable = act === 'disable' || act === 'off' || act === 'restore';
+  if (isEnable && !skipConfirm && !confirm(t('privacyConfirmEnable'))) return { ok: false, canceled: true };
+  if (isDisable && !skipConfirm && !confirm(t('privacyConfirmDisable'))) return { ok: false, canceled: true };
+  p.busy = true;
+  p.lastAction = act;
+  renderPrivacyUi();
+  renderWizardStep6();
+  renderManagerHub();
+  const logf = from === 'wizard' ? wlog : (state.view === 'store' ? storeLog : log);
+  logf(t(isEnable ? 'privacyLogEnabling' : (isDisable ? 'privacyLogDisabling' : 'privacyLogRefreshing')), 'info');
   try {
-    if (!state.store.apps.length) await loadStoreCatalog(false, { silent: true });
-    let app = state.store.apps.find((a) => a.id === 'privacy');
-    if (!app) {
-      // fallback: entrada conhecida do catalogo remoto
-      app = {
-        id: 'privacy', name: 'Miragem Privacy', version: '1.0.2', kind: 'app', experimental: false, requires_root: true,
-        package: 'miragem-privacy.zip', url: 'packages/miragem-privacy.zip',
-        _pkgUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip',
-        size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425', _base: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main',
-      };
+    const res = await runPrivacyAction(transport, state.ip, act, { port: 8090, timeoutMs: 35000 });
+    if (res.status) {
+      p.status = res.status;
+      p.loaded = true;
     }
-    const res = await installStoreApp(transport, state.ip, {
-      app, slot: '', port: 8090,
-      onProgress: (m, lv) => storeLog(m, lv || 'info'),
-      onLog: (m, lv) => { storeLog(m, lv || 'info'); logf(m, lv || 'info'); },
-    });
-    await loadStoreManagerState(false, { silent: true });
     if (res.ok) {
-      state.privacy.installed = true;
-      const prev = state.store.installed?.privacy || {};
-      state.store.installed = { ...(state.store.installed || {}), privacy: { ...prev, id: 'privacy', name: prev.name || 'Miragem Privacy' } };
-      logf(t('privacyInstalledToast'), 'ok');
-      toast(t('privacyInstalledToast'), 'ok');
-      renderPrivacyUi(); renderStore(); renderManagerHub();
-      return { ok: true, res };
+      p.error = '';
+      if (isEnable) {
+        logf(t('privacyEnabledToast'), 'ok');
+        toast(t('privacyEnabledToast'), 'ok');
+        clearPrivacyPending();
+      } else if (isDisable) {
+        logf(t('privacyDisabledToast'), 'ok');
+        toast(t('privacyDisabledToast'), 'ok');
+      }
+      p.busy = false;
+      await loadPrivacyState(true);
+      return { ok: true, status: p.status, raw: res.raw };
     }
-    const err = res.error || '?';
-    logf(t('privacyInstallFail', { err }), 'error');
-    toast(t('privacyInstallFail', { err }), 'err');
-    return { ok: false, error: err };
+    const err = res.error || t('privacyActionFail', { err: '?' });
+    p.error = err;
+    const msg = t('privacyActionFail', { err });
+    logf(msg, 'error');
+    toast(msg, 'err');
+    return { ok: false, error: err, status: p.status, raw: res.raw };
   } catch (e) {
     const err = e.message || String(e);
-    logf(t('privacyInstallFail', { err }), 'error');
-    toast(t('privacyInstallFail', { err }), 'err');
+    p.error = err;
+    const msg = t('privacyActionFail', { err });
+    logf(msg, 'error');
+    toast(msg, 'err');
     return { ok: false, error: err };
   } finally {
-    state.privacy.busy = false; state.store.busy = false; state.store.busyMsg = '';
-    renderPrivacyUi(); renderStore(); renderWizardStep6(); renderManagerHub();
+    p.busy = false;
+    renderPrivacyUi();
+    renderWizardStep6();
+    renderManagerHub();
+    renderStoreSummary();
+  }
+}
+async function maybeApplyPendingPrivacy() {
+  const p = state.privacy;
+  if (!p.pending || p.pendingBusy || p.busy || p.loading) return;
+  if (!state.ip) return;
+  p.pendingBusy = true;
+  try {
+    if (!p.loaded || !p.status) await loadPrivacyState(true);
+    const st = p.status;
+    if (!st || !st.available || !st.superroot) return;
+    if (privacyIsOn(st)) { clearPrivacyPending(); return; }
+    const r = await runPrivacyActionUi('enable', { from: 'manager', skipConfirm: true });
+    if (r.ok) {
+      clearPrivacyPending();
+      log(t('privacyDeferredApplied'), 'ok');
+    }
+  } finally {
+    p.pendingBusy = false;
   }
 }
 
@@ -2628,7 +2705,6 @@ async function loadStoreManagerState(manual = false, { silent = false } = {}) {
       s.slots = res.slots || [];
       s.helper = res.helper !== false;
       s.managerOnline = true;
-      if (res.installed && res.installed.privacy) state.privacy.installed = true;
       if (manual) { log(t('storeLogManagerOk', { installed: Object.keys(s.installed).length, slots: filterSafeSlots(s.slots).length }), 'ok'); toast(t('storeLogManagerOk', { installed: Object.keys(s.installed).length, slots: filterSafeSlots(s.slots).length }), 'ok'); }
       // repos (opcional)
       fetchStoreRepos(transport, state.ip, { port: 8090, timeoutMs: 3500 }).then((r) => { if (r.ok) { s.repos = r.repos; renderStore(); renderStoreSummary(); } }).catch(() => {});
@@ -2647,7 +2723,6 @@ function renderStoreSummary() {
   if (!el) return;
   const s = state.store;
   const installed = Object.keys(s.installed || {});
-  const priv = state.privacy.installed ? t('privacyInstalledShort') : t('privacyNotInstalledShort');
   const parts = [];
   if (s.loading) parts.push(t('storeLoading'));
   else if (s.online) parts.push(t('storeSummaryCatalog', { n: s.apps.length, updated: s.meta?.updated || '—' }));
@@ -2655,7 +2730,6 @@ function renderStoreSummary() {
   else parts.push(t('storeNotLoaded'));
   if (s.managerOnline) parts.push(t('storeSummaryManagerOn', { n: installed.length }));
   else parts.push(t('storeSummaryManagerOff'));
-  parts.push(priv);
   el.textContent = parts.join(' · ');
 }
 function renderStore() {
@@ -2763,7 +2837,6 @@ async function storeInstallSelected() {
       const msg = t('storeToastInstalled', { name: app.name || app.id, slot: res.slot || slot || t('storeSlotAuto') });
       storeLog(msg + (res.already ? ' · ' + t('storeAlready') : ''), 'ok'); toast(msg, 'ok');
       await loadStoreManagerState(false, { silent: true });
-      if (app.id === 'privacy') await loadPrivacyState(true);
     } else {
       const err = res.error || '?';
       storeLog(t('storeLogInstallFail', { err }), 'error'); toast(t('storeLogInstallFail', { err }), 'err');
@@ -2791,7 +2864,6 @@ async function storeRemoveSelected() {
       const msg = t('storeToastRemoved', { name: app.name || app.id });
       storeLog(msg, 'ok'); toast(msg, 'ok');
       await loadStoreManagerState(false, { silent: true });
-      if (app.id === 'privacy') { state.privacy.installed = false; state.privacy.enabled = ''; renderPrivacyUi(); }
     } else {
       const err = res.error || '?';
       storeLog(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'error'); toast(t('storeLogRemoveFail', { name: app.name || app.id, err }), 'err');
@@ -2964,12 +3036,7 @@ async function loadWizardStep6Data(force = false) {
       state.persistence.error = capRes.error || '?';
       wlog(t('persistLogStatusFail', { err: state.persistence.error }), 'warn');
     }
-    if (!state.privacy.installed) {
-      const ep = await getPersistence(transport, state.ip, { port: 8090, timeoutMs: 2500 });
-      if (ep.ok && ep.data) applyPrivacyFromRaw(ep.data);
-    }
-    // se marcou instalar privacy mas nao temos app no catalogo ainda, carrega silenciosamente
-    if (ob.privacyChoice && !state.privacy.installed && !state.store.apps.length) await loadStoreCatalog(false, { silent: true });
+    await loadPrivacyState(true);
     ob.step6Loaded = true;
   } catch (e) {
     state.persistence.error = e.message || String(e);
@@ -3012,15 +3079,33 @@ function renderWizardStep6() {
   const prInfo = $('wiz-privacy-info');
   const prCheck = $('wiz-privacy-check');
   if (prInfo) {
-    if (state.privacy.installed) {
+    const ps = state.privacy;
+    const st = ps.status;
+    if (ps.loading) {
+      prInfo.textContent = t('privacyLoading');
+      if (prTag) prTag.textContent = t('wizPrivacyTag');
+      if (prCheck) prCheck.disabled = !!ob.step6Busy;
+    } else if (st && st.available) {
       prInfo.textContent = privacyStatusText();
-      if (prTag) prTag.textContent = t('privacyTagInstalled');
-      if (prCheck) { prCheck.disabled = true; setChecked('wiz-privacy-check', true); }
-    } else if (state.privacy.loading) {
-      prInfo.textContent = t('persistLoading');
+      const active = privacyIsOn(st);
+      const usable = privacyCanAct(st);
+      if (active) {
+        if (prTag) prTag.textContent = t('wizPrivacyTagActive');
+        if (prCheck) { prCheck.disabled = true; setChecked('wiz-privacy-check', true); }
+      } else if (usable) {
+        if (prTag) prTag.textContent = t('wizPrivacyTagAvailable');
+        if (prInfo) prInfo.textContent = privacyStatusText() + ' · ' + t('wizPrivacyInfoAvailable');
+        if (prCheck) { prCheck.disabled = !!ob.step6Busy; setChecked('wiz-privacy-check', !!ob.privacyChoice); }
+      } else {
+        if (prTag) prTag.textContent = t('wizPrivacyTagUnavailable');
+        prInfo.textContent = privacyStatusText() + ' · ' + t('privacyRequiresRoot');
+        if (prCheck) { prCheck.disabled = !!ob.step6Busy; setChecked('wiz-privacy-check', !!ob.privacyChoice); }
+      }
     } else {
-      prInfo.textContent = t('wizPrivacyInfoNotInstalled');
-      if (prTag) prTag.textContent = t('privacyTagOptional');
+      // manager antigo/sem /api/privacy ou erro: permite salvar a escolha e aplicar depois
+      const err = ps.error || st?.error || '';
+      prInfo.textContent = (err ? t('privacyErrorDetail', { err }) : t('privacyNotLoaded')) + ' · ' + t('wizPrivacyInfoUnavailable');
+      if (prTag) prTag.textContent = t('wizPrivacyTagUnavailable');
       if (prCheck) { prCheck.disabled = !!ob.step6Busy; setChecked('wiz-privacy-check', !!ob.privacyChoice); }
     }
   }
@@ -3199,12 +3284,24 @@ async function finishWizard() {
     } else if (!persistChecked) {
       wlog(t('wizardLogPersistSkipped'), 'dim');
     }
-    if (privacyChecked && !state.privacy.installed) {
-      const r = await installPrivacyApp({ from: 'wizard', skipConfirm: true });
-      if (!r.ok && !r.canceled) { ob.step6Busy = false; renderWizard(); return; }
-    } else if (state.privacy.installed) {
-      wlog(t('privacyAlreadyInstalledLog'), 'ok');
-    } else if (!privacyChecked) {
+    if (privacyChecked) {
+      lsSet('miragem.privacyPending', 'yes');
+      state.privacy.pending = true;
+      const st = state.privacy.status;
+      if (privacyIsOn(st)) {
+        clearPrivacyPending();
+        wlog(t('wizardLogPrivacyAlready'), 'ok');
+      } else {
+        const r = await runPrivacyActionUi('enable', { from: 'wizard', skipConfirm: true });
+        if (r.ok) {
+          clearPrivacyPending();
+          wlog(t('wizardLogPrivacyEnabled'), 'ok');
+        } else {
+          wlog(t('wizardLogPrivacyDeferred', { err: r.error || '?' }), 'warn');
+        }
+      }
+    } else {
+      clearPrivacyPending();
       wlog(t('wizardLogPrivacySkipped'), 'dim');
     }
   } finally {

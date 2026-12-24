@@ -61,6 +61,41 @@ export async function getPersistence(transport, host, { port = 8090, timeoutMs =
   return { ok: false, status: r.status, error: (r.json && (r.json.msg || r.json.error)) || r.error || `HTTP ${r.status || '?'}`, url: r.url };
 }
 
+/** GET /api/privacy (Miragem Privacy ELF integrado no miragemd novo). */
+export async function getPrivacy(transport, host, { port = 8090, timeoutMs = 8000 } = {}) {
+  const r = await managerGetJson(transport, host, '/api/privacy', { port, timeoutMs });
+  const j = r.json;
+  if (r.ok && j && j.ok !== false && (j.implementation !== undefined || j.state !== undefined || j.applied !== undefined || j.boot_enabled !== undefined)) {
+    return { ok: true, status: r.status, data: j, url: r.url };
+  }
+  // miragemd antigo responde 200 {"ok":false,"msg":"acao desconhecida"}
+  const err = (j && (j.error || j.msg)) || r.error || `HTTP ${r.status || '?'}`;
+  return { ok: false, status: r.status, error: err, data: j || null, url: r.url };
+}
+
+/** POST /api/privacy (form action=enable|disable|off|restore|apply|status). */
+export async function managerPrivacyAction(transport, host, action, { port = 8090, timeoutMs = 35000 } = {}) {
+  const url = managerBase(host, port) + '/api/privacy';
+  const form = new URLSearchParams();
+  form.set('action', String(action || 'status'));
+  try {
+    const r = await httpSend(transport, {
+      method: 'POST', url, timeoutMs,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: utf8Encode(form.toString()),
+    });
+    const text = responseText(r);
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* ignore */ }
+    const okHttp = r.status >= 200 && r.status < 300;
+    const ok = okHttp && !!json && json.ok !== false;
+    const error = !ok ? (json?.error || json?.msg || `HTTP ${r.status || '?'}`) : '';
+    return { ok, status: r.status, json, text, error, url };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e), url };
+  }
+}
+
 /** POST /api/tweaks/run (script base64) - usado para status/enable/disable V2 na TV. */
 export async function managerTweaksRun(transport, host, { id = 'rootpersist-status', kind = 'restore', scriptB64 = '', port = 8090, timeoutMs = 60000 } = {}) {
   const url = managerBase(host, port) + '/api/tweaks/run';

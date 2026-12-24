@@ -13,6 +13,7 @@ import {
   installStoreApp, removeStoreAppEndpoint, storeErrorKeyFromStatus, DEFAULT_STORE_URL,
 } from '../www/core/store.js';
 import { targetEnvFromTarget } from '../www/core/payload.js';
+import { normalizePrivacyStatus, privacyStatusKey, privacyIsOn, privacyCanAct, fetchPrivacyStatus, runPrivacyAction } from '../www/core/privacy.js';
 import { bytesToBase64, utf8Encode, utf8Decode, base64ToBytes } from '../www/core/bytes.js';
 import { KERNELS, STUDIO_DIR } from './helpers.mjs';
 
@@ -179,15 +180,15 @@ test('loja: catalogo 6 apps, URL de pacote, JSON invalido, 403 e offline', async
     { id: 'quake', name: 'Quake', version: '1.0.1', url: 'packages/quake.zip' },
     { id: 'fruitninja', name: 'Fruit Ninja', version: '1.0.1', url: 'packages/fruitninja.zip' },
     { id: 'xash3d', name: 'Half-Life (Xash3D)', version: '1.0.1', url: 'packages/xash3d.zip' },
-    { id: 'privacy', name: 'Miragem Privacy', version: '1.0.2', kind: 'app', url: 'packages/miragem-privacy.zip', size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425' },
+    { id: 'retro', name: 'Retro Arcade', version: '1.0.0', kind: 'app', url: 'packages/retro.zip', size: 1234, md5: 'b'.repeat(32) },
     { id: 'bad id!', name: 'Bad' },
   ];
   const parsed = parseStoreCatalog(JSON.stringify({ schema: 1, name: 'Miragem Apps', updated: '2026-12-22', apps }), { baseUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main', repoName: 'GitHub', repoUrl: DEFAULT_STORE_URL });
   assert.equal(parsed.ok, true);
   assert.equal(parsed.apps.length, 6);
-  assert.deepEqual(parsed.apps.map((a) => a.id), ['doom', 'miragem', 'quake', 'fruitninja', 'xash3d', 'privacy']);
+  assert.deepEqual(parsed.apps.map((a) => a.id), ['doom', 'miragem', 'quake', 'fruitninja', 'xash3d', 'retro']);
   assert.equal(parsed.apps[0]._pkgUrl, 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/doom.zip');
-  assert.equal(parsed.apps[5]._pkgUrl, 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip');
+  assert.equal(parsed.apps[5]._pkgUrl, 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/retro.zip');
   assert.equal(parsed.errors.length, 1);
   assert.equal(parseStoreCatalog('not-json').ok, false);
   assert.equal(parseStoreCatalog('{"name":"x"}').errorKey, 'storeErrNoApps');
@@ -223,13 +224,13 @@ test('loja: slots seguros (exclui protegidos/visiveis/volateis/dev), estado de a
   const safe = filterSafeSlots(slots);
   assert.deepEqual(safe.map((s) => s.value), ['696778']);
   const installed = parseInstalledApps({ ok: true, status: { installed: [
-    { id: 'privacy', slot: '709724', live: true, title: 'Miragem Privacy', version: '1.0.2' },
+    { id: 'retro', slot: '709724', live: true, title: 'Retro Arcade', version: '1.0.0' },
     { id: 'doom', slot: '696778', live: false },
   ] }, slots: slotsPayload.slots });
-  assert.equal(installed.privacy.live, true);
-  assert.equal(installed.privacy.slot, '709724');
+  assert.equal(installed.retro.live, true);
+  assert.equal(installed.retro.slot, '709724');
   assert.equal(installed.doom.live, false);
-  const app = normalizeStoreApp({ id: 'privacy', name: 'Miragem Privacy', url: 'packages/miragem-privacy.zip', size: 339865, md5: '8da7fbccab5254f98c8d0b543b83d425' }, { baseUrl: 'https://x/main' });
+  const app = normalizeStoreApp({ id: 'retro', name: 'Retro Arcade', url: 'packages/retro.zip', size: 1234, md5: 'b'.repeat(32) }, { baseUrl: 'https://x/main' });
   const merged = applyInstalledState([app], installed);
   assert.equal(merged[0].installed, true);
   assert.equal(merged[0].slot, '709724');
@@ -242,11 +243,11 @@ test('loja: slots seguros (exclui protegidos/visiveis/volateis/dev), estado de a
   const stub = {
     async http(p) {
       calls.push(p);
-      if (p.url.includes('/api/store/package/privacy')) return jsonResp({ ok: true, id: 'privacy', bytes: zipBytes.length, path: '/tmp/miragem/store/packages/privacy.zip' });
-      if (p.url.includes('/api/apps/install/privacy')) return jsonResp({ ok: true, id: 'privacy', kind: 'install', slot: '696778', rc: 0, output: JSON.stringify({ ok: true, slot: '696778', already: false }) });
-      if (p.url.includes('/api/apps/remove/privacy')) return jsonResp({ ok: true, id: 'privacy', kind: 'remove', rc: 0, output: JSON.stringify({ ok: true, slot: '709724' }) });
-      if (p.url.includes('/api/apps')) return jsonResp({ ok: true, helper: true, status: { installed: [{ id: 'privacy', slot: '709724', live: true }] }, slots: slotsPayload.slots });
-      if (p.url.includes('mirage-privacy') || p.url.endsWith('packages/miragem-privacy.zip')) return { status: 200, headers: {}, bodyBase64: bytesToBase64(zipBytes) };
+      if (p.url.includes('/api/store/package/retro')) return jsonResp({ ok: true, id: 'retro', bytes: zipBytes.length, path: '/tmp/miragem/store/packages/retro.zip' });
+      if (p.url.includes('/api/apps/install/retro')) return jsonResp({ ok: true, id: 'retro', kind: 'install', slot: '696778', rc: 0, output: JSON.stringify({ ok: true, slot: '696778', already: false }) });
+      if (p.url.includes('/api/apps/remove/retro')) return jsonResp({ ok: true, id: 'retro', kind: 'remove', rc: 0, output: JSON.stringify({ ok: true, slot: '709724' }) });
+      if (p.url.includes('/api/apps')) return jsonResp({ ok: true, helper: true, status: { installed: [{ id: 'retro', slot: '709724', live: true }] }, slots: slotsPayload.slots });
+      if (p.url.endsWith('packages/retro.zip')) return { status: 200, headers: {}, bodyBase64: bytesToBase64(zipBytes) };
       return jsonResp({}, 404);
     },
   };
@@ -255,22 +256,22 @@ test('loja: slots seguros (exclui protegidos/visiveis/volateis/dev), estado de a
   assert.equal(res.ok, true, res.error);
   assert.equal(res.slot, '696778');
   assert.equal(res.pkgBytes, zipBytes.length);
-  assert.equal(calls.some((c) => c.url.endsWith('/api/store/package/privacy') && c.method === 'POST'), true);
-  const installCall = calls.find((c) => c.url.includes('/api/apps/install/privacy'));
+  assert.equal(calls.some((c) => c.url.endsWith('/api/store/package/retro') && c.method === 'POST'), true);
+  const installCall = calls.find((c) => c.url.includes('/api/apps/install/retro'));
   assert.ok(installCall);
   assert.equal(installCall.url.includes('?slot='), false);
   assert.ok(logs.some(([lv, m]) => lv === 'ok' && /instalad/i.test(m)));
   // slot invalido/protegido bloqueia antes de rede
   const bad = await installStoreApp(stub, '127.0.0.1', { app, slot: 'dev' });
   assert.equal(bad.ok, false);
-  const rm = await removeStoreAppEndpoint(stub, '127.0.0.1', { id: 'privacy' });
+  const rm = await removeStoreAppEndpoint(stub, '127.0.0.1', { id: 'retro' });
   assert.equal(rm.ok, true);
   const state = await getStoreManagerState(stub, '127.0.0.1');
   assert.equal(state.ok, true);
-  assert.equal(state.installed.privacy.live, true);
+  assert.equal(state.installed.retro.live, true);
   assert.equal(filterSafeSlots(state.slots).length, 1);
   // download 403/offline tratados
-  const app403 = { ...app, _pkgUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/miragem-privacy.zip', _base: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main' };
+  const app403 = { ...app, _pkgUrl: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/packages/retro.zip', _base: 'https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main' };
   const stub403 = { async http(p) { if (p.url.includes('raw.githubusercontent.com')) return jsonResp('forbidden', 403); return jsonResp({}, 500); } };
   const r403 = await installStoreApp(stub403, '127.0.0.1', { app: app403, slot: '' });
   assert.equal(r403.ok, false);
@@ -299,9 +300,27 @@ test('UI/wiring Studio 1.1.1: aba Loja, wizard passo 6 com persistencia/Privacy,
   assert.ok(app.includes('storeRemoveSelected'));
   assert.ok(app.includes('filterSafeSlots'));
   assert.ok(app.includes('runPersistenceActionUi'));
-  assert.ok(app.includes('installPrivacyApp'));
+  assert.ok(app.includes('runPrivacyActionUi'));
+  assert.ok(app.includes('loadPrivacyState'));
+  assert.ok(app.includes('maybeApplyPendingPrivacy'));
+  assert.ok(html.includes('id="btn-privacy-enable"'));
+  assert.ok(html.includes('id="btn-privacy-disable"'));
+  assert.ok(html.includes('id="btn-privacy-refresh"'));
   assert.ok(app.includes('enterStep6'));
   assert.ok(app.includes('loadWizardStep6Data'));
+  const managerJs = read('studio/www/core/manager.js');
+  assert.ok(managerJs.includes('getPrivacy'));
+  assert.ok(managerJs.includes('managerPrivacyAction'));
+  assert.ok(managerJs.includes('/api/privacy'));
+  const privJs = read('studio/www/core/privacy.js');
+  assert.ok(privJs.includes('normalizePrivacyStatus'));
+  assert.ok(privJs.includes('/api/privacy') || privJs.includes('runPrivacyAction'));
+  // fluxo antigo de app/zip removido do Studio
+  for (const src of [html, app, read('studio/www/core/privacy.js'), read('studio/www/core/locales/pt-BR.js'), read('studio/www/core/locales/en.js'), read('studio/www/core/locales/es.js')]) {
+    assert.equal(src.includes('installPrivacyApp'), false);
+    assert.equal(src.includes('miragem-privacy.zip'), false);
+    assert.equal(src.includes('Dumb TV'), false);
+  }
   // after_root dos dois fluxos com Privacy ELF (config allowlist + legado)
   for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
     const ar = read(f);
@@ -312,4 +331,76 @@ test('UI/wiring Studio 1.1.1: aba Loja, wizard passo 6 com persistencia/Privacy,
   // versao C/Android bump ja no working tree
   assert.match(read('studio/android/app/build.gradle'), /versionCode 14/);
   assert.match(read('studio/android/app/build.gradle'), /versionName "1\.1\.1"/);
+});
+
+test('Privacy ELF: /api/privacy status/acoes e fallback /api/persistence (manager antigo)', async () => {
+  const sample = {
+    ok: true, implementation: 'elf', version: '2.0.0', applied: true, pref: 'on', state: 'active',
+    superroot: true, limited: true, limitations: ['firewall_payload_unavailable', 'ipv6_unavailable'],
+    firewall: { v4: true, v6: false, rules: 8, hits: 0, mode: 'sinkhole_only', payload: false, target: 'drop', v4_supported: true, v6_supported: false },
+    dns: { system_hosts: true, dnsmasq_hosts: true, dnsmasq: true },
+    linkdb: { ok: true, matched: 11, total: 11, persisted: true, real_access: true },
+    config: { path: '/nvram/miragem/autostart.conf', exists: true, valid: true, enabled: true, binary_ok: true, error: '' },
+    legacy: false, boot_enabled: true,
+  };
+  const calls = [];
+  const stub = {
+    async http(p) {
+      calls.push(p);
+      if (p.url.endsWith('/api/privacy') && (!p.method || p.method === 'GET')) return jsonResp(sample);
+      if (p.url.endsWith('/api/privacy') && p.method === 'POST') {
+        const body = dec.decode(base64ToBytes(p.bodyBase64 || ''));
+        if (body.includes('action=disable')) return jsonResp({ ok: true, action: 'disable', command: 'restore', rc: 0, config_written: true, status: { ...sample, applied: false, state: 'disabled', pref: 'off', boot_enabled: false } });
+        return jsonResp({ ok: true, action: 'enable', command: 'apply', rc: 0, config_written: true, status: sample });
+      }
+      return jsonResp({}, 404);
+    },
+  };
+  const got = await fetchPrivacyStatus(stub, '127.0.0.1');
+  assert.equal(got.ok, true);
+  assert.equal(got.status.available, true);
+  assert.equal(got.status.limited, true);
+  assert.equal(privacyStatusKey(got.status), 'privacyStateActiveLimited');
+  assert.equal(privacyIsOn(got.status), true);
+  assert.equal(privacyCanAct(got.status), true);
+  assert.equal(got.status.firewall.mode, 'sinkhole_only');
+  assert.equal(got.status.linkdb.matched, 11);
+  assert.equal(got.status.bootEnabled, true);
+  assert.equal(privacyStatusKey(normalizePrivacyStatus({ ok: true, state: 'active', limited: false })), 'privacyStateActive');
+  assert.equal(privacyStatusKey(normalizePrivacyStatus({ ok: true, state: 'disabled' })), 'privacyStateDisabled');
+  assert.equal(privacyStatusKey(normalizePrivacyStatus({ ok: true, state: 'partial' })), 'privacyStatePartial');
+
+  const en = await runPrivacyAction(stub, '127.0.0.1', 'enable');
+  assert.equal(en.ok, true);
+  assert.equal(en.action, 'enable');
+  assert.equal(en.configWritten, true);
+  assert.equal(en.status.state, 'active');
+  const post = calls.find((c) => c.url.endsWith('/api/privacy') && c.method === 'POST');
+  assert.ok(post);
+  const body = dec.decode(base64ToBytes(post.bodyBase64 || ''));
+  assert.match(body, /action=enable/);
+
+  const dis = await runPrivacyAction(stub, '127.0.0.1', 'disable');
+  assert.equal(dis.ok, true);
+  assert.equal(dis.status.state, 'disabled');
+  assert.equal(privacyIsOn(dis.status), false);
+
+  // manager antigo: /api/privacy responde {"ok":false,msg}; fallback /api/persistence
+  const oldCalls = [];
+  const oldStub = {
+    async http(p) {
+      oldCalls.push(p);
+      if (p.url.endsWith('/api/privacy')) return jsonResp({ ok: false, msg: 'acao desconhecida' });
+      if (p.url.endsWith('/api/persistence')) return jsonResp({ ok: true, mechanism_present: true, privacy: { mode: 'elf', elf: true, config: true, config_enabled: true, legacy: false, installed: false, enabled: '1' } });
+      return jsonResp({}, 404);
+    },
+  };
+  const old = await fetchPrivacyStatus(oldStub, '127.0.0.1');
+  assert.equal(old.ok, false);
+  assert.equal(old.status.available, false);
+  assert.equal(privacyStatusKey(old.status), 'privacyStateUnavailable');
+  assert.equal(old.fallback.mode, 'elf');
+  assert.equal(old.fallback.configEnabled, true);
+  assert.equal(oldCalls.some((c) => c.url.endsWith('/api/privacy')), true);
+  assert.equal(oldCalls.some((c) => c.url.endsWith('/api/persistence')), true);
 });

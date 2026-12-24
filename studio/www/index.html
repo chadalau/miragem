@@ -262,13 +262,14 @@
               <div class="hint" data-i18n="mgrHubPersistHint">Detecta o mecanismo na TV (init script/SharedObjectNumPages), o alvo validado (H536X) ou derivado experimental; nunca reinicia a TV.</div>
             </div>
             <div class="hub-tile" id="privacy-tile">
-              <h3 data-i18n="mgrHubPrivacyTitle">Miragem Privacy (Dumb TV)</h3>
+              <h3 data-i18n="mgrHubPrivacyTitle">Miragem Privacy (ELF integrado)</h3>
               <div id="privacy-info" class="hint"></div>
               <div class="btn-row">
-                <button class="btn ghost sm" id="btn-privacy-refresh" data-i18n="mgrHubPrivacyRefreshBtn">Verificar Privacy</button>
-                <button class="btn primary sm" id="btn-privacy-install" data-i18n="mgrHubPrivacyInstallBtn">Instalar Miragem Privacy</button>
+                <button class="btn ghost sm" id="btn-privacy-refresh" data-i18n="mgrHubPrivacyRefreshBtn">Atualizar status do Privacy</button>
+                <button class="btn primary sm" id="btn-privacy-enable" data-i18n="mgrHubPrivacyEnableBtn">Ativar Privacy</button>
+                <button class="btn ghost sm" id="btn-privacy-disable" data-i18n="mgrHubPrivacyDisableBtn">Desativar e restaurar</button>
               </div>
-              <div class="hint" data-i18n="mgrHubPrivacyHint">Instala o miragem-privacy.zip do catálogo via manager (root ativo); com persistência ativa ele é reaplicado automaticamente no boot.</div>
+              <div class="hint" data-i18n="mgrHubPrivacyHint">ELF nativo integrado ao Miragem: firewall, hosts/DNS e LinkDB persistente; config em /nvram/miragem/autostart.conf. Na 15.3.4 opera limitado (sinkhole IPv4 + hosts/DNS/LinkDB; sem xt_string/IPv6).</div>
             </div>
             <div class="hub-tile" id="store-hub-tile">
               <h3 data-i18n="mgrHubStoreTitle">Loja Miragem</h3>
@@ -599,12 +600,12 @@
           <div class="btn-row"><button class="btn ghost sm" id="btn-wiz-persist-refresh" data-i18n="wizPersistRefreshBtn">Verificar capacidade/estado</button></div>
         </div>
         <div class="card" id="wiz-privacy-box">
-          <div class="card-head"><h2 data-i18n="wizPrivacyTitle">Miragem Privacy (Dumb TV)</h2><span class="tag" id="wiz-privacy-tag" data-i18n="wizPrivacyTag">opcional</span></div>
+          <div class="card-head"><h2 data-i18n="wizPrivacyTitle">Miragem Privacy (ELF integrado)</h2><span class="tag" id="wiz-privacy-tag" data-i18n="wizPrivacyTag">opcional</span></div>
           <div id="wiz-privacy-info" class="hint"></div>
           <div class="checks-inline">
-            <label><input type="checkbox" id="wiz-privacy-check"> <span data-i18n="wizPrivacyCheckLabel">Quero instalar o Miragem Privacy</span></label>
+            <label><input type="checkbox" id="wiz-privacy-check"> <span data-i18n="wizPrivacyCheckLabel">Quero ativar o Miragem Privacy</span></label>
           </div>
-          <div class="hint" data-i18n="wizPrivacyWarn">Bloqueia ACR/telemetria/anúncios/voz/updates automáticos; instalado pelo catálogo com root ativo e reaplicado no boot quando o root persistente está ativo.</div>
+          <div class="hint" data-i18n="wizPrivacyWarn">Ativa o Privacy ELF nativo via manager (root+superroot). Na 15.3.4 fica limitado: sinkhole IPv4 + hosts/DNS/LinkDB; xt_string/IPv6 indisponíveis. Config em /nvram/miragem/autostart.conf; sobrevive ao reboot.</div>
         </div>
       </section>
     </div>
