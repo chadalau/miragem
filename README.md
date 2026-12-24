@@ -37,9 +37,11 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 > legacy 1.2.0, `target.env` sem os campos v2) e **v2 = H536X 15.3.4.2402**
 > (`DDG.34E02402A`, validado em root/superroot/reboot real, binários genéricos
 > runtime-config com `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/
-> `panic_on_oops`). O `default_target`/default/latest do ZIP e do Studio é a
+> `panic_on_oops`). Também é v2 o alvo **3940X2 16.0.4.853** (`4.9.185-grsec`,
+> fallback clássico de 16 B sem `/proc/CMA_threshold`; `ghost_buf` é placeholder).
+> O `default_target`/default/latest do ZIP e do Studio é a
 > **15.3.4.2402**; o app sempre grava/instala o `target.env`/`target.json` do
-> alvo casado por OS/build (15.0.4 recebe sempre v1; 15.3.4 recebe v2), o ZIP
+> alvo casado por OS/build (15.0.4 recebe sempre v1; 15.3.4 e 16.0.4 recebem v2), o ZIP
 > traz `data/targets/<id>.env|json` e os binários/scripts recusam v2 no 15.0.4,
 > v1 fora do 15.0.4 ou v2 sem os 5 campos. Não há afirmação de v2 validado na
 > 15.0.4 nem de v1 validado na 15.3.4; a persistência da 15.3.4 segue
@@ -48,7 +50,8 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 
 > **Modelo/hardware obrigatório (OS/build iguais NÃO bastam):** cada alvo de
 > `kernels.json`/`brightscript_targets.json` traz `model_ids` + `model_numbers` +
-> `model_names` explícitos (H536X: `H536X` + `PTV24G5YR2CP`; `hw_models: ["H000X"]`
+> `model_names` explícitos (H536X: `H536X` + `PTV24G5YR2CP`; 3940X2: `3940BR2` +
+> `Roku Express 4K`; `hw_models: ["H000X"]`
 > é só informativo — **`H000X` sozinho não valida**, pois vários modelos Roku TV
 > retornam `H000X` em `GetModel()`). O app lê
 > `roDeviceInfo.GetModel()/GetModelDetails()/GetModelDisplayName()` + ECP
@@ -172,6 +175,7 @@ O `tools/fallback_kernel.py` coleta tudo via shell uid 501 (porta 2223, sem root
 
 - **H536X / 15.0.4.5537 (validado):** kernel em `Firmware` → AImage `imgARMcCprod` → seção `kind=0x18` (`0x4598000`) → uImage gzip (`0x4598100`); sem root, `--scan-mtd Firmware` lê 4.360.448 B em ~7,2 s, extrai o kernel 9.986.048 B e **casa exatamente** os 18 offsets + `grsec_block`/`grsec_lock`/flags do `kernels.json` conhecido. Rescue H536X (kallsyms próprio) também derivado sem misturar `/proc/kallsyms` live.
 - **H536X / 15.3.4.2402 (validado, GhostLock v2):** kernel exato `DDG.34E02402A_@20260822_18:59` derivado pelo `fallback_kernel.py` (`todos=[]`) com os **23 offsets** (18 clássicos + `ghost_buf`, `init_task`, `init_fs`, `init_nsproxy`, `panic_on_oops`) e superroot; validado na TV em root, chroot-escape, superroot (`findtask=0`/`lock=0`, `mount(tmpfs)` real) e reboot persistente V2 runtime-config/experimental (`attempts=0`, hook restaurado).
+- **Roku Express 4K 3940X2 / 3940BR2 (validado, GhostLock v2):** OS 16.0.4.853 build `E4H.04E00853A`, kernel `4.9.185-grsec` armv7 sem KASLR (base `0xc0208000`); 23 offsets derivados de `/proc/kallsyms` + disassembly e validados na TV (o `fallback_kernel.py` ainda não extrai o kallsyms embutido dessa imagem — endereços `0xc0...` fora da faixa `0x80000000` do parser). Validado em read, root, chroot-escape (`task->fs=init_fs` + `task->nsproxy=init_nsproxy`) com o `gx_bind_soft` genérico v2 (fallback clássico de 16 B), superroot (`grsec_lock=0` + 12 flags por sysctl) e root+superroot persistentes no boot em 3 reboots reais.
 - **Semp S42R (análise offline, não validada em TV):** `update.roku.tcl.roku` decriptado (AES-128-CBC, IV zero, PKCS7, chave pública conhecida) → TAR com `MLG.14E38300A` (main, build-info `DDG.14E38300A`) e `MLG.14R38300A` (rescue); kernels Linux 4.9.118 (2026-08-05) extraídos e offsets/superroot derivados estaticamente (`role=main`/`rescue`). `os` semântico/modelo S42R/`kimage` ficam `TODO` até validar na TV.
 - **Método:** kallsyms embutido (Linux 4.9 ARM/Thumb-2), ELF32, uImage com CRC header+data, gzip/lzma/xz, AImage/TAR/squashfs, disassembly Capstone e leitura de `ctl_table` para struct offsets e bloco grsecurity.
 - **Limites:** offsets de kernel continuam por build; sem validação em hardware (leitura/root/escape/superroot) não use como alvo verificado.
@@ -184,13 +188,13 @@ Saídas: [`brightscript-re/fallback/h536x-mtd-u501/`](https://github.com/teogabr
 
 | Item | Estado |
 |---|---|
-| Modelos | Qualquer TV Roku com **dev mode/portal** (ParseJSON UAF) **ou** com **Ginga** (fluxo Ginga, 15.0.4) — verificado no **H536X / Philco PTV24G5YR2CP** |
-| Roku OS | **15.0.4** (`15.0.4.5537` / `G1G.04E05537A`) e **15.3.4** (`15.3.4.2402` / `DDG.34E02402A`) verificados no H536X (GhostLock v2 nesta última); outra build precisa validar offsets/GhostLock |
-| Kernel | **Linux 4.9.118 ARMv7**, sem KASLR no H536X; outros kernels via autoport/port manual |
+| Modelos | Qualquer TV Roku com **dev mode/portal** (ParseJSON UAF) **ou** com **Ginga** (fluxo Ginga, 15.0.4) — verificado no **H536X / Philco PTV24G5YR2CP** e no **Roku Express 4K 3940X2 / 3940BR2** |
+| Roku OS | **15.0.4** (`15.0.4.5537` / `G1G.04E05537A`) e **15.3.4** (`15.3.4.2402` / `DDG.34E02402A`) verificados no H536X (GhostLock v2 nesta última); **16.0.4** (`16.0.4.853` / `E4H.04E00853A`) verificado no 3940X2 (GhostLock v2 com fallback clássico); outra build precisa validar offsets/GhostLock |
+| Kernel | **Linux 4.9.118 ARMv7** (H536X) e **4.9.185-grsec ARMv7** (3940X2), sem KASLR; outros kernels via autoport/port manual |
 | Região | Brasil (Ginga/ISDB-Tb) **ou** fora do Brasil via ParseJSON UAF + dev mode/sideload |
 | Root / superroot | Sessão (por boot); superroot obrigatório para apps NDK/multi-plugin/manager |
-| Roku OS 16.0 | **Não validado / não suportado.** O 16.0 remove a cadeia de certificados usada no MITM do fluxo Ginga, e o relato de campo do **16.0.4 build 853 (issue #3)** mostra leak/reader funcionando mas falha na descoberta de classes (reader NUL-terminado/endereço-relativo, header contíguo truncado por NUL, walk `+4/+8`) com app kill antes de GOT/kernel no relato da TV. A main tem uma correção candidata que reconstrói headers em torno de NUL com limites de página/região, registra diagnóstico (`MIRAGEM: dyn diag`: layout/leitura/walk) e bloqueia sem escrever; **não validado/corrigido em hardware 16.0.4** e **não atualize para 16.0** — detalhes em [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) §5 |
-| Persistência de root | Não persistente (por sessão/boot); root e superroot são reaplicados no startup enquanto houver sessão. Opcional V2 validada em reboot real no H536X 15.0.4.5537 (legacy) e 15.3.4.2402 (runtime-config/experimental) |
+| Roku OS 16.0 | **Parcialmente validado no 16.0.4.853 (3940X2/3940BR2):** ParseJSON UAF com descoberta dinâmica em runtime → uid 501 → GhostLock v2 (fallback clássico de 16 B; o kernel não tem `/proc/CMA_threshold`) → root/superroot/escape → root+superroot persistentes no boot (3 reboots reais, worker dedicado do port). O 16.x remove a cadeia de certificados do MITM do fluxo Ginga (Ginga/DTV não se aplica) e **outras builds/modelos 16.x seguem não validados** — não atualize para 16.0 sem alvo em `kernels.json`; detalhes em [`docs/KERNELS.md`](docs/KERNELS.md) e [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) §5 |
+| Persistência de root | Não persistente (por sessão/boot); root e superroot são reaplicados no startup enquanto houver sessão. Opcional V2 validada em reboot real no H536X 15.0.4.5537 (legacy), 15.3.4.2402 (runtime-config/experimental) e 3940X2 16.0.4.853 (worker de boot dedicado; runtime-config/experimental no bundle padrão) |
 
 ---
 

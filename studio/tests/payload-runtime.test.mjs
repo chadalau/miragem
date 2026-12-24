@@ -88,11 +88,12 @@ test('payload: target.env runtime completo e parser JS; kernelsDoc prepend/subst
   for (const k of ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops']) {
     assert.equal(lp.offsets[k], undefined, 'legacy sem ' + k);
   }
-  // default/latest do kernels.json = 15.3.4 e ambos os alvos presentes
+  // default/latest do kernels.json = 15.3.4 e os tres alvos presentes
   assert.equal(KERNELS.default_target, 'h536x-15.3.4.2402');
-  assert.deepEqual(KERNELS.targets.map((x) => x.id), ['h536x-15.0.4.5537', 'h536x-15.3.4.2402']);
+  assert.deepEqual(KERNELS.targets.map((x) => x.id), ['h536x-15.0.4.5537', 'h536x-15.3.4.2402', '3940x2-16.0.4.853']);
   assert.equal(KERNELS.targets[0].ghostlock_version, 1);
   assert.equal(KERNELS.targets[1].ghostlock_version, 2);
+  assert.equal(KERNELS.targets[2].ghostlock_version, 2);
   assert.equal(p.flags.harden_ptrace, '0x60');
   assert.equal(p.flags.grsec_lock, t.superroot.flags.grsec_lock);
   assert.deepEqual(p.apply, t.superroot.apply);

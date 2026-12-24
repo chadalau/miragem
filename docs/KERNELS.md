@@ -161,6 +161,21 @@ do espaço do kernel (`0x80000000`+); os demais são offsets de campo.
   `init_task=0x80823400`, `init_fs=0x80831014`, `init_nsproxy=0x8082a948`,
   `panic_on_oops=0x8087d32c` (derivados pelo `fallback_kernel.py`, `todos=[]`,
   e validados em root+superroot+reboot real nessa build).
+- **GhostLock v2 sem `/proc/CMA_threshold` (fallback clássico de 16 B):** em
+  kernels que não têm `write_CMA_threshold_proc` (ex.: Roku OS 16.0.4.853 /
+  4.9.185-grsec), `gx_bind_local.c` detecta a ausência do proc e usa o stamp
+  clássico de 16 B (`tree_entry.__rb_parent_color = alvo-4`, `rb_right =
+  valor`, `rb_left = 0`), mantendo `waiter->task/lock/prio` do frame real do
+  futex (`pi_mutex` verdadeiro) em vez do fake `rt_mutex` no `ghost_buf`.
+  O `ghost_buf` continua obrigatório no schema (hex32 alinhado na faixa do
+  kernel) apenas como placeholder válido — não é escrito nesse modo;
+  `panic_on_oops`, `init_fs` e `init_nsproxy` seguem sendo usados no `esc`.
+  O `setup_fakelock()` (quando usado) roda antes da corrida, fora da janela
+  do stamp, e o `nice_tid()` é disparado imediatamente após o stamp (spin
+  puro em userspace, sem `usleep`/syscalls na janela). A `main` fica na CPU0
+  e, com <3 CPUs online (CPU2/CPU3 em hot-unplug no Roku OS 16) ou se
+  `pin(2)` falhar, o victim vai para a CPU1 (owner/K ficam bloqueados em
+  futex nessa fase).
 - **Seleção/default:** o app casa kernel/arch/OS/build e grava/instala o
   `target.env`/`target.json` **do alvo escolhido** antes do GhostLock (inclusive
   no 15.0.4 legacy); `bin/target.env`/`bin/target.json` do ZIP e o
@@ -255,6 +270,29 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
 
 ## 2. Estado atual (honesto)
 
+- **Roku Express 4K 3940X2 / 3940BR2, OS 16.0.4.853 (build `E4H.04E00853A`,
+  kernel `4.9.185-grsec`, armv7, sem KASLR, base `0xc0208000`/`_stext=0xc0300000`):**
+  validado em read (`0xc0a102b4` → `a=2fe60000 b=2fe6e000`), root e escape de
+  chroot (`uid=0`, `task->fs=init_fs`, `task->nsproxy=init_nsproxy`, filho
+  escapado) com o `gx_bind_soft` genérico v2; superroot (`grsec_lock=0` via
+  GhostLock + 12 flags por sysctl; `mount`/`/proc`/`dmesg`/`chmod` reais) e
+  root+superroot persistentes no boot validados com o worker dedicado do port
+  em 3 reboots reais seguidos (hook `/nvram/SharedObjectNumPages` → worker →
+  `gx_bind_soft esc`; prova em `/nvram/miragem_root_proof.txt`). O kernel
+  **não tem `/proc/CMA_threshold`**: o `gx_bind_soft` usa o fallback
+  clássico de 16 B descrito em §1.1.1; `ghost_buf=0xc0a1b84c` é placeholder
+  (não é escrito). O `fallback_kernel.py` não derivou o kallsyms embutido
+  nesta imagem (endereços `0xc0...` fora da faixa `0x80000000` que o parser
+  espera), então os offsets foram derivados de `/proc/kallsyms` + disassembly
+  e validados na TV. `lock_optional: true` (modo `grsec_lock=0` + sysctl
+  validado). Observação: esse kernel tem `futex_wait_requeue_pi` com o
+  `rt_waiter` no mesmo layout de stack do H536X (o stamp de 16 B casa); no
+  teste do `esc` genérico o `rootagent_clean` parou em `copy_local_file`
+  (`ETXTBSY`, pois o rootagent do boot já rodava de `/tmp/rootx/ra6`) — o
+  fluxo `srpatch`/`sroot_tool` do app não foi testado neste alvo. O binário
+  pré-compilado `apps/miragem-roku/bin/gx_bind_soft` não foi reconstruído
+  neste PR; rode `tools/build_parsejson_app.py` com o toolchain ARM padrão
+  (`arm-linux-gnueabi-gcc-14`) antes de publicar o app/Studio.
 - **H536X 15.3.4.2402 (build `DDG.34E02402A`):** validado em root,
   superroot, escape de chroot e root persistente V2 runtime-config em reboot
   real (manager 8090/SSH 22/2222, `attempts=0`, hook restaurado/desativado);

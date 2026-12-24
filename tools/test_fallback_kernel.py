@@ -235,10 +235,17 @@ def test_ghostlock_split_contract():
     root = _repo_root()
     kj = _load_known()
     assert kj.get("default_target") == "h536x-15.3.4.2402"
-    assert [t["id"] for t in kj["targets"]] == ["h536x-15.0.4.5537", "h536x-15.3.4.2402"]
+    assert [t["id"] for t in kj["targets"]] == ["h536x-15.0.4.5537", "h536x-15.3.4.2402", "3940x2-16.0.4.853"]
     leg = next(t for t in kj["targets"] if t["id"] == "h536x-15.0.4.5537")
     v2 = next(t for t in kj["targets"] if t["id"] == "h536x-15.3.4.2402")
+    t3940 = next(t for t in kj["targets"] if t["id"] == "3940x2-16.0.4.853")
     assert leg["ghostlock_version"] == 1 and v2["ghostlock_version"] == 2
+    assert t3940["ghostlock_version"] == 2
+    assert t3940.get("model_ids") == ["3940X2", "3940BR2"], t3940.get("model_ids")
+    assert t3940.get("model_numbers") == ["3940BR2"], t3940.get("model_numbers")
+    assert t3940.get("model_names") == ["ROKU EXPRESS 4K"], t3940.get("model_names")
+    assert t3940.get("hw_models") == [], t3940.get("hw_models")
+    assert t3940.get("kernel") == "4.9.185-grsec" and t3940.get("build") == "E4H.04E00853A"
     # modelo especifico: H536X exige H536X + PTV24G5YR2CP (H000X e' so hw_models, nunca basta)
     for t in (leg, v2):
         assert t.get("model_ids") == ["H536X", "PTV24G5YR2CP"], t.get("model_ids")
@@ -265,6 +272,9 @@ def test_ghostlock_split_contract():
     v2keys = ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops")
     assert all(k not in leg["offsets"] for k in v2keys)
     assert all(k in v2["offsets"] for k in v2keys)
+    assert all(k in t3940["offsets"] for k in v2keys)
+    assert t3940["offsets"]["ghost_buf"] == "0xc0a1b84c"  # placeholder valido (nao escrito no fallback classico)
+    assert t3940["offsets"]["panic_on_oops"] == "0xc0a4e76c"
 
     # make_target_entry: legacy v1 sem campos v2; derivado v2 sempre com os 5 campos
     leg_cand = _cand_from_target(leg)
@@ -322,6 +332,13 @@ def test_ghostlock_split_contract():
     assert "\nghostlock_version=2\n" in env_v2
     for k in v2keys:
         assert ("\n%s=" % k) in env_v2
+    env_3940 = open(os.path.join(app, "data", "targets", "3940x2-16.0.4.853.env"), encoding="utf-8").read()
+    assert "\nid=3940x2-16.0.4.853\n" in env_3940 and "\nghostlock_version=2\n" in env_3940
+    assert "\nmodel_ids=3940X2,3940BR2\n" in env_3940
+    assert "\nmodel_numbers=3940BR2\n" in env_3940 and "\nmodel_names=ROKU EXPRESS 4K\n" in env_3940
+    assert "\nlock_optional=1\n" in env_3940 and "\nghost_buf=0xc0a1b84c\n" in env_3940
+    for k in v2keys:
+        assert ("\n%s=" % k) in env_3940
     # hashes legacy 1.2.0 preservados (app e tools)
     import hashlib
     for rel, exp in (("apps/miragem-roku/bin/legacy_h536x/gx_bind_soft", "99f5bbc5174afe917fd04425ad389003"),
@@ -361,6 +378,7 @@ int main(int argc, char **argv){
         subprocess.run([cc, "-O2", "-I", os.path.join(root, "exploit", "parsejson"), cfile, "-o", exe], check=True)
         leg = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "h536x-15.0.4.5537.env"), encoding="utf-8").read()
         v2 = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()
+        t3940 = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "3940x2-16.0.4.853.env"), encoding="utf-8").read()
 
         def run(name, text, want_ok, want_ver=None, want_v2=None):
             f = os.path.join(td, name)
@@ -375,6 +393,7 @@ int main(int argc, char **argv){
 
         run("legacy.env", leg, True, 1, 0)
         run("v2.env", v2, True, 2, 1)
+        run("3940x2.env", t3940, True, 2, 1)
         run("legacy_v2_ver.env", leg.replace("ghostlock_version=1", "ghostlock_version=2"), False)
         run("legacy_v2_field.env", leg + "ghost_buf=0x8088aa2c\n", False)
         run("legacy_v2_zero.env", leg + "ghost_buf=0x0\n", False)

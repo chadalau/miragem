@@ -226,6 +226,121 @@
         "lock_optional": false,
         "note": "validado na TV H536X em 2026-12-24: read/root/chroot-escape, superroot (findtask=0, lock=0, mount(tmpfs)/proc/dmesg/chmod/mknod/chroot reais) e root persistente V2 em reboot real (runtime-config experimental, attempts=0, hook restaurado); offsets derivados de 4.9.118 build 34E02402A por tools/fallback_kernel.py; escrever 0 (u32) em grsec_block+offset, grsec_lock validado via srpatch --allow-lock"
       }
+    },
+    {
+      "id": "3940x2-16.0.4.853",
+      "ghostlock_version": 2,
+      "model": "Roku Express 4K 3940X2 (3940BR2)",
+      "model_ids": [
+        "3940X2",
+        "3940BR2"
+      ],
+      "model_numbers": [
+        "3940BR2"
+      ],
+      "model_names": [
+        "ROKU EXPRESS 4K"
+      ],
+      "hw_models": [],
+      "os": "16.0.4.853",
+      "build": "E4H.04E00853A",
+      "build_suffix": "04E00853A",
+      "kernel": "4.9.185-grsec",
+      "arch": "armv7",
+      "kimage": "no KASLR (_stext=0xc0300000, imagem base 0xc0208000)",
+      "verified": [
+        "read",
+        "root",
+        "chroot-escape",
+        "superroot"
+      ],
+      "offsets": {
+        "_stext": "0xc0300000",
+        "init_cred": "0xc0a1bc98",
+        "tcp_wmem_data": "0xc0a48790",
+        "__per_cpu_offset": "0xc0a102b4",
+        "runqueues": "0xc0931380",
+        "rq_curr": "0x4a8",
+        "rq_idle": "0x4ac",
+        "task_fs": "0x3d0",
+        "task_nsproxy": "0x3d8",
+        "task_real_cred": "0x450",
+        "task_cred": "0x484",
+        "fs_root": "0x14",
+        "mnt_namespace_root": "0x10",
+        "rb_erase": "0xc047b2d4",
+        "current_chrooted": "0xc03ca75e",
+        "page_offset": "0xc0000000",
+        "task_size": "0xbf000fff",
+        "thread_size": "0x2000",
+        "ghost_buf": "0xc0a1b84c",
+        "init_task": "0xc0a16500",
+        "init_fs": "0xc0a21c14",
+        "init_nsproxy": "0xc0a1bbf8",
+        "panic_on_oops": "0xc0a4e76c"
+      },
+      "superroot": {
+        "method": "ghostlock-u32-write",
+        "grsec_block": "0xc0a104d4",
+        "grsec_lock": "0xc0a10530",
+        "apply": [
+          "chroot_caps",
+          "chroot_deny_mount",
+          "chroot_deny_sysctl",
+          "chroot_deny_chmod",
+          "chroot_deny_chroot",
+          "chroot_deny_mknod",
+          "chroot_deny_unix",
+          "chroot_deny_shmat",
+          "chroot_enforce_chdir",
+          "chroot_restrict_nice",
+          "chroot_deny_bad_rename",
+          "chroot_findtask"
+        ],
+        "flags": {
+          "rwxmap_logging": "0x0",
+          "linking_restrictions": "0x4",
+          "deter_bruteforce": "0x8",
+          "dmesg": "0xc",
+          "fifo_restrictions": "0x10",
+          "resource_logging": "0x14",
+          "chroot_findtask": "0x18",
+          "chroot_deny_unix": "0x1c",
+          "chroot_deny_mount": "0x20",
+          "chroot_deny_fchdir": "0x24",
+          "chroot_deny_shmat": "0x28",
+          "chroot_deny_chroot": "0x2c",
+          "chroot_deny_pivot": "0x30",
+          "chroot_enforce_chdir": "0x34",
+          "chroot_deny_chmod": "0x38",
+          "chroot_deny_mknod": "0x3c",
+          "chroot_restrict_nice": "0x40",
+          "chroot_caps": "0x44",
+          "chroot_deny_bad_rename": "0x48",
+          "chroot_deny_sysctl": "0x4c",
+          "tpe": "0x50",
+          "tpe_gid": "0x54",
+          "tpe_restrict_all": "0x58",
+          "grsec_lock": "0x5c",
+          "romount_protect": "0x94"
+        },
+        "left_enabled": [
+          "chroot_deny_fchdir",
+          "chroot_deny_pivot",
+          "tpe",
+          "tpe_restrict_all",
+          "grsec_lock"
+        ],
+        "verified": [
+          "mount",
+          "proc",
+          "dmesg",
+          "chmod",
+          "sysctl"
+        ],
+        "lock_optional": true,
+        "note": "validado na TV em 2026-12-24 (Roku Express 4K 3940X2/3940BR2, OS 16.0.4.853 build E4H.04E00853A, kernel 4.9.185-grsec): gx_bind_soft v2 com fallback classico de 16 B (o kernel NAO tem /proc/CMA_threshold; ghost_buf=0xc0a1b84c e apenas placeholder valido, nao e escrito) em read/root/chroot-escape (task->fs=init_fs + task->nsproxy=init_nsproxy); superroot (grsec_lock=0 via GhostLock + 12 flags por sysctl; mount/proc/dmesg/chmod reais) e root+superroot persistentes no boot validados com o worker dedicado do port em 3 reboots reais seguidos. CPU2/CPU3 em hot-unplug no Roku OS 16: gx_bind_local.c pina a main na CPU0 e o victim na CPU1 quando ha <3 CPUs online (ou se pin(2) falhar)."
+      }
     }
   ]
 }
