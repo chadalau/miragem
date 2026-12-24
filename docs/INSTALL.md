@@ -61,6 +61,20 @@ root persistente V2 runtime-config/experimental em reboot real.
 > `target.env`/`target.json` do alvo casado por OS/build (15.0.4 sempre v1;
 > 15.3.4 sempre v2) e a persistência escolhe `data/targets/<id>.env|json` pelo
 > kernel/build real; qualquer mistura/ausência de campos é recusada.
+>
+> **Modelo específico (OS/build iguais não bastam; H000X sozinho não valida):**
+> os alvos trazem `model_ids` (`H536X`, `PTV24G5YR2CP`) + `model_numbers`
+> (`H536X`) + `model_names` (`PTV24G5YR2CP`) e `hw_models: ["H000X"]` apenas
+> informativo — vários modelos Roku TV retornam `H000X` em `GetModel()`. O app
+> confere `roDeviceInfo.GetModelDetails()/GetModelDisplayName()` + ECP
+> `/query/device-info` pelo IP da TV (`model-number`/`model-name`) antes de usar
+> alvo estático/legacy/offsets ou GhostLock. Modelo vazio/genérico/ambíguo, ECP
+> 403/offline, TCL com `H000X` ou outro hardware (ex.: HW `G000X`/Element
+> E450AC58R no mesmo Roku OS 15.0.4 build 5537) não casa H536X: o app avisa
+> “modelo não validado / talvez compatível”, segue na descoberta dinâmica
+> ParseJSON e coleta kernel (`uname -a`/`/proc/version`/`/etc/build-info`) via
+> uid501, sem GhostLock/offsets estáticos até modelo específico+kernel+build
+> casarem.
 
 ## 1. Release v1.1.1 — downloads e artefatos
 

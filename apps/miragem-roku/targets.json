@@ -1,12 +1,25 @@
 {
   "schema": 1,
-  "updated": "2026-12-20",
-  "note": "Layout do exploit ParseJSON UAF (libBrightScript/libc) por build do Roku OS. Diferente de kernels.json (GhostLock): o app so executa o ParseJSON UAF se a build/OS casar com uma entrada daqui; depois do shell uid=501 o kernel e conferido contra kernels.json antes do GhostLock.",
+  "updated": "2026-12-24",
+  "note": "Layout do exploit ParseJSON UAF (libBrightScript/libc) por build do Roku OS. Diferente de kernels.json (GhostLock): o app so usa alvo estatico/fallback se OS/build E modelo especifico (model_ids/model_numbers/model_names; H536X exige model-number H536X + model-name PTV24G5YR2CP; H000X e generico e sozinho NAO valida; G000X/Element nao casa) casarem. Modelo vazio/generico/ambiguo bloqueia alvo H536X e segue na descoberta dinamica + coleta uid501 sem GhostLock. Depois do shell uid=501 o kernel/modelo/build sao conferidos contra kernels.json antes do GhostLock.",
   "targets": [
     {
       "id": "h536x-15.0.4.5537-parsejson",
       "kernel_target": "h536x-15.0.4.5537",
       "model": "H536X / PTV24G5YR2CP",
+      "model_ids": [
+        "H536X",
+        "PTV24G5YR2CP"
+      ],
+      "model_numbers": [
+        "H536X"
+      ],
+      "model_names": [
+        "PTV24G5YR2CP"
+      ],
+      "hw_models": [
+        "H000X"
+      ],
       "os": "15.0.4",
       "build": "G1G.04E05537A",
       "build_suffix": "04E05537A",

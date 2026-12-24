@@ -210,11 +210,35 @@ def stage_assets():
             raise SystemExit("target legacy 15.0.4 exige ghostlock_version=1")
         if not legacy and ver != 2:
             raise SystemExit("target nao-legacy exige ghostlock_version=2")
+        model_ids = t.get("model_ids")
+        if not isinstance(model_ids, list) or not model_ids:
+            raise SystemExit("target %s sem model_ids explicitos (modelo obrigatorio; OS/build nao bastam)" % t.get("id"))
+        ids_clean = [str(x).strip().upper() for x in model_ids if str(x).strip()]
+        if not ids_clean or any(x in ("?", "UNKNOWN", "GENERIC", "TODO") for x in ids_clean):
+            raise SystemExit("target %s com model_ids invalido/generico" % t.get("id"))
+        nums_clean = [str(x).strip().upper() for x in (t.get("model_numbers") or []) if str(x).strip()]
+        names_clean = [str(x).strip().upper() for x in (t.get("model_names") or []) if str(x).strip()]
+        hw_clean = [str(x).strip().upper() for x in (t.get("hw_models") or []) if str(x).strip()]
+        h536x = ("H536X" in ids_clean or "PTV24G5YR2CP" in ids_clean or legacy)
+        if h536x:
+            if any(x in ("G000X", "E450AC58R") for x in ids_clean + nums_clean + names_clean + hw_clean):
+                raise SystemExit("target H536X nao pode incluir G000X/E450AC58R (hardware incompativel)")
+            for req in ("H536X", "PTV24G5YR2CP"):
+                if req not in ids_clean:
+                    raise SystemExit("target H536X sem model_id obrigatorio %s" % req)
+            if "H536X" not in nums_clean or "PTV24G5YR2CP" not in names_clean:
+                raise SystemExit("target H536X exige model_numbers=H536X + model_names=PTV24G5YR2CP (H000X sozinho nao valida)")
+        if "H000X" in ids_clean:
+            raise SystemExit("model_ids nao pode usar H000X generico (use hw_models; H000X sozinho nao valida)")
         lines = [
             "format=1",
             "id=%s" % t.get("id", ""),
             "ghostlock_version=%d" % ver,
             "model=%s" % t.get("model", ""),
+            "model_ids=%s" % ",".join(ids_clean),
+            "model_numbers=%s" % ",".join(nums_clean),
+            "model_names=%s" % ",".join(names_clean),
+            "hw_models=%s" % ",".join(hw_clean),
             "os=%s" % t.get("os", ""),
             "build=%s" % t.get("build", ""),
             "build_suffix=%s" % (t.get("build_suffix") or (t.get("build", "").split(".", 1)[1] if "." in t.get("build", "") else t.get("build", ""))),
@@ -265,6 +289,23 @@ def stage_assets():
     # payload JSON (groom N) por alvo ParseJSON; app le pkg:/parsejson_payload.hex
     bt = json.load(open(os.path.join(ROOT, "brightscript_targets.json")))
     tgt = bt["targets"][0]
+    for btx in bt.get("targets", []):
+        mids = btx.get("model_ids")
+        if not isinstance(mids, list) or not mids:
+            raise SystemExit("brightscript_targets: alvo %s sem model_ids explicitos" % btx.get("id"))
+        mids_u = [str(x).strip().upper() for x in mids]
+        nums_u = [str(x).strip().upper() for x in (btx.get("model_numbers") or [])]
+        names_u = [str(x).strip().upper() for x in (btx.get("model_names") or [])]
+        if any(x in ("G000X", "E450AC58R") for x in mids_u + nums_u + names_u):
+            raise SystemExit("brightscript_targets: alvo %s nao pode incluir G000X/E450AC58R" % btx.get("id"))
+        if "H000X" in mids_u:
+            raise SystemExit("brightscript_targets: alvo %s nao pode usar H000X generico em model_ids" % btx.get("id"))
+        if ("H536X" in mids_u or btx.get("id") == "h536x-15.0.4.5537-parsejson"):
+            for req in ("H536X", "PTV24G5YR2CP"):
+                if req not in mids_u:
+                    raise SystemExit("brightscript_targets: alvo H536X sem model_id %s" % req)
+            if "H536X" not in nums_u or "PTV24G5YR2CP" not in names_u:
+                raise SystemExit("brightscript_targets: alvo H536X exige model_numbers/model_names especificos")
     g = tgt.get("groom") or {}
     fake = fake_robytearray(int(tgt["libbrightscript"]["fake_buf_base"], 16))
     src = make_groom(fake, int(g.get("n", 256)), int(g.get("long_len", 30)),

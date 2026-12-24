@@ -1852,6 +1852,40 @@ function isLegacyH536xTargetLocal(id, build, kernel) {
   return id === 'h536x-15.0.4.5537' && kernel === '4.9.118' && String(build || '').includes('04E05537A');
 }
 
+const H536X_MODEL_IDS = ['H536X', 'PTV24G5YR2CP'];
+const H536X_MODEL_NUMBERS = ['H536X'];
+const H536X_MODEL_NAMES = ['PTV24G5YR2CP'];
+const H536X_HW_MODELS = ['H000X'];
+const GENERIC = new Set(['', '?', 'TODO', 'UNKNOWN', 'UNKNOWNMODEL', 'GENERIC', 'ROKU', 'TV', 'NONE', 'N/A', 'NA']);
+function deriveList(raw) {
+  const list = [];
+  const add = (v) => {
+    const s = String(v ?? '').trim().toUpperCase();
+    if (s && !GENERIC.has(s) && s !== 'MODELO') list.push(s);
+  };
+  if (Array.isArray(raw)) for (const x of raw) add(x);
+  else if (typeof raw === 'string') for (const x of raw.split(/[,/\s]+/)) add(x);
+  return [...new Set(list)];
+}
+function deriveModelMeta(model, opts = {}) {
+  const tokens = model && model !== 'TODO'
+    ? String(model).toUpperCase().split(/[^A-Z0-9._-]+/).filter((x) => x && !GENERIC.has(x))
+    : [];
+  const modelIds = deriveList(opts.model_ids ?? opts.modelIds);
+  const knownH536x = tokens.includes('H536X') || tokens.includes('PTV24G5YR2CP') ||
+    modelIds.includes('H536X') || modelIds.includes('PTV24G5YR2CP');
+  const modelNumbers = deriveList(opts.model_numbers ?? opts.modelNumbers ?? (knownH536x ? H536X_MODEL_NUMBERS : []));
+  const modelNames = deriveList(opts.model_names ?? opts.modelNames ?? (knownH536x ? H536X_MODEL_NAMES : []));
+  const hwModels = deriveList(opts.hw_models ?? opts.hwModels ?? (knownH536x ? H536X_HW_MODELS : []));
+  let ids = modelIds;
+  if (!ids.length) {
+    if (knownH536x) ids = H536X_MODEL_IDS.slice();
+    else if (modelNumbers.length && modelNames.length) ids = [...modelNumbers, ...modelNames];
+    else ids = tokens;
+  }
+  return { model_ids: [...new Set(ids)], model_numbers: modelNumbers, model_names: modelNames, hw_models: hwModels };
+}
+
 export function makeTargetEntry(candidate, opts = {}, index = 0) {
   void index;
   const info = candidate.kernel_info || {};
@@ -1892,10 +1926,15 @@ export function makeTargetEntry(candidate, opts = {}, index = 0) {
   let grsecLock = sr.grsec_lock === undefined ? 'TODO' : sr.grsec_lock;
   if (typeof grsecBlock === 'number') grsecBlock = hex0(grsecBlock);
   if (typeof grsecLock === 'number') grsecLock = hex0(grsecLock);
+  const modelMeta = deriveModelMeta(model, opts);
   const entry = {
     id: tid,
     ghostlock_version: glv,
     model,
+    model_ids: modelMeta.model_ids,
+    model_numbers: modelMeta.model_numbers,
+    model_names: modelMeta.model_names,
+    hw_models: modelMeta.hw_models,
     os: osver,
     build,
     build_suffix: opts.build_suffix || suffix,

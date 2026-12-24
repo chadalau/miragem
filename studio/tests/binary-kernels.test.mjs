@@ -247,15 +247,38 @@ test('kernels.json: split explicito GhostLock v1 legacy 15.0.4 x v2 15.3.4 e def
   assert.equal(v2.offsets.init_cred, '0x8082a9fc');
   assert.equal(leg.superroot.grsec_block, '0x8091e518');
   assert.equal(v2.superroot.grsec_block, '0x8081d50c');
-  // matching por OS/build: cada TV cai no alvo certo (nunca mistura 15.0.4 com v2)
-  const m153 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.3.4', softwareBuild: '2402', buildInfo: 'DDG.34E02402A_@20260822', uname: 'Linux X 4.9.118 armv7l' }, KERNELS);
+  assert.deepEqual(leg.model_ids, ['H536X', 'PTV24G5YR2CP']);
+  assert.deepEqual(leg.model_numbers, ['H536X']);
+  assert.deepEqual(leg.model_names, ['PTV24G5YR2CP']);
+  assert.deepEqual(leg.hw_models, ['H000X']);
+  assert.deepEqual(v2.model_ids, ['H536X', 'PTV24G5YR2CP']);
+  assert.deepEqual(v2.model_numbers, ['H536X']);
+  assert.deepEqual(v2.model_names, ['PTV24G5YR2CP']);
+  // matching por OS/build + modelo/hardware: cada TV cai no alvo certo (nunca mistura 15.0.4 com v2)
+  const hwH = { model: 'H000X', modelNumber: 'H536X', modelName: 'PTV24G5YR2CP' };
+  const m153 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.3.4', softwareBuild: '2402', buildInfo: 'DDG.34E02402A_@20260822', uname: 'Linux X 4.9.118 armv7l', ...hwH }, KERNELS);
   assert.equal(m153.matched.length, 1);
   assert.equal(m153.best.target.id, 'h536x-15.3.4.2402');
   assert.equal(m153.best.target.ghostlock_version, 2);
-  const m150 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l' }, KERNELS);
+  const m150 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', ...hwH }, KERNELS);
   assert.equal(m150.matched.length, 1);
   assert.equal(m150.best.target.id, 'h536x-15.0.4.5537');
   assert.equal(m150.best.target.ghostlock_version, 1);
+  // G000X (Element E450AC58R) com MESMO OS 15.0.4 build 5537 NAO pode casar H536X
+  const mSameOsWrongModel = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', model: 'G000X', modelNumber: 'G000X', modelName: 'E450AC58R' }, KERNELS);
+  assert.equal(mSameOsWrongModel.matched.length, 0);
+  assert.ok(mSameOsWrongModel.results.every((r) => !r.checks.find((c) => c.name === 'model').ok));
+  // H000X e' generico (varios modelos): sozinho NAO aprova H536X
+  const mH000xOnly = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', model: 'H000X' }, KERNELS);
+  assert.equal(mH000xOnly.matched.length, 0);
+  // TCL com H000X + modelNumber/modelName diferentes tambem NAO casa
+  const mTcl = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', model: 'H000X', modelNumber: 'TCL43S41', modelName: 'TCL 43S41' }, KERNELS);
+  assert.equal(mTcl.matched.length, 0);
+  // modelo vazio/generico: conservador, nao casa alvo estatico
+  const mNoModel = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', model: '' }, KERNELS);
+  assert.equal(mNoModel.matched.length, 0);
+  const mGenericModel = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l', model: 'Roku TV' }, KERNELS);
+  assert.equal(mGenericModel.matched.length, 0);
   // Studio resources espelham a mesma tabela (2 alvos + default)
   const res = JSON.parse(fs.readFileSync(path.join(STUDIO_DIR, 'www/resources/kernels.json'), 'utf8'));
   assert.equal(res.default_target, 'h536x-15.3.4.2402');
@@ -263,7 +286,7 @@ test('kernels.json: split explicito GhostLock v1 legacy 15.0.4 x v2 15.3.4 e def
 });
 
 test('kernels.json: matching de alvos, mismatch de kernel/build e validacao de simbolos', () => {
-  const meta = { kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'DDG.04E05537A_@20251007_20:18', uname: 'Linux X 4.9.118 armv7l' };
+  const meta = { kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'DDG.04E05537A_@20251007_20:18', uname: 'Linux X 4.9.118 armv7l', model: 'H000X', modelNumber: 'H536X', modelName: 'PTV24G5YR2CP' };
   const m = matchTargets(meta, KERNELS);
   assert.equal(m.best.target.id, 'h536x-15.0.4.5537');
   assert.ok(m.best.checks.every((c) => c.ok));

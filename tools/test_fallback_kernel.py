@@ -239,6 +239,29 @@ def test_ghostlock_split_contract():
     leg = next(t for t in kj["targets"] if t["id"] == "h536x-15.0.4.5537")
     v2 = next(t for t in kj["targets"] if t["id"] == "h536x-15.3.4.2402")
     assert leg["ghostlock_version"] == 1 and v2["ghostlock_version"] == 2
+    # modelo especifico: H536X exige H536X + PTV24G5YR2CP (H000X e' so hw_models, nunca basta)
+    for t in (leg, v2):
+        assert t.get("model_ids") == ["H536X", "PTV24G5YR2CP"], t.get("model_ids")
+        assert t.get("model_numbers") == ["H536X"], t.get("model_numbers")
+        assert t.get("model_names") == ["PTV24G5YR2CP"], t.get("model_names")
+        assert t.get("hw_models") == ["H000X"], t.get("hw_models")
+        assert "G000X" not in t["model_ids"] and "E450AC58R" not in t["model_ids"]
+    bt = json.load(open(os.path.join(root, "brightscript_targets.json"), encoding="utf-8"))
+    for t in bt["targets"]:
+        assert t.get("model_ids") == ["H536X", "PTV24G5YR2CP"], t.get("model_ids")
+        assert t.get("model_numbers") == ["H536X"]
+        assert t.get("model_names") == ["PTV24G5YR2CP"]
+    # geracao/validacao de model_ids/model_numbers/model_names
+    assert fk.normalize_model_ids(["generic", "?"], "H536X / PTV24G5YR2CP") == ["H536X", "PTV24G5YR2CP"]
+    assert fk.normalize_model_ids(None, "G000X") == ["G000X"]
+    assert fk.normalize_model_ids(None, "TODO") == []
+    ids, nums, names, hws = fk.normalize_target_model_fields({}, "H536X / PTV24G5YR2CP")
+    assert ids == ["H536X", "PTV24G5YR2CP"] and nums == ["H536X"] and names == ["PTV24G5YR2CP"] and hws == ["H000X"]
+    try:
+        fk.normalize_target_model_fields({"model_numbers": ["G000X"]}, "H536X / PTV24G5YR2CP")
+        raise AssertionError("G000X em alvo H536X nao rejeitado")
+    except ValueError:
+        pass
     v2keys = ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops")
     assert all(k not in leg["offsets"] for k in v2keys)
     assert all(k in v2["offsets"] for k in v2keys)
@@ -251,6 +274,7 @@ def test_ghostlock_split_contract():
         {"target_id": "h536x-15.0.4.5537", "model": "H536X / PTV24G5YR2CP",
          "os_version": "15.0.4.5537", "build": "G1G.04E05537A"})
     assert entry_leg["ghostlock_version"] == 1
+    assert entry_leg["model_ids"] == ["H536X", "PTV24G5YR2CP"] and entry_leg["model_numbers"] == ["H536X"] and entry_leg["model_names"] == ["PTV24G5YR2CP"]
     assert all(k not in entry_leg["offsets"] for k in v2keys)
     try:
         fk.make_target_entry(
@@ -284,9 +308,14 @@ def test_ghostlock_split_contract():
     app = os.path.join(root, "apps", "miragem-roku")
     env_default = open(os.path.join(app, "bin", "target.env"), encoding="utf-8").read()
     assert "\nid=h536x-15.3.4.2402\n" in env_default
+    assert "\nmodel_ids=H536X,PTV24G5YR2CP\n" in env_default
+    assert "\nmodel_numbers=H536X\n" in env_default and "\nmodel_names=PTV24G5YR2CP\n" in env_default
+    assert "\nhw_models=H000X\n" in env_default
+    assert "G000X" not in env_default and "E450AC58R" not in env_default
     assert "\nghostlock_version=2\n" in env_default and "\nghost_buf=0x8088aa2c\n" in env_default
     env_leg = open(os.path.join(app, "data", "targets", "h536x-15.0.4.5537.env"), encoding="utf-8").read()
     assert "\nid=h536x-15.0.4.5537\n" in env_leg and "\nghostlock_version=1\n" in env_leg
+    assert "\nmodel_ids=H536X,PTV24G5YR2CP\n" in env_leg
     assert "\ninit_cred=0x8092f2bc\n" in env_leg
     assert not any(("\n%s=" % k) in env_leg for k in v2keys)
     env_v2 = open(os.path.join(app, "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()

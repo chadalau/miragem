@@ -49,6 +49,8 @@ test('payload: validacao bloqueia TODO/ausente/faixa/arch/grsec incoerente', () 
   const legacyVer2 = legacyTarget(); legacyVer2.ghostlock_version = 2; cases.push(legacyVer2);
   const legacyV2Field = legacyTarget(); legacyV2Field.offsets.ghost_buf = '0x8088aa2c'; cases.push(legacyV2Field);
   const legacyNoVer = legacyTarget(); delete legacyNoVer.ghostlock_version; cases.push(legacyNoVer);
+  const noModelIds = newTarget(); delete noModelIds.model_ids; cases.push(noModelIds);
+  const genericModelIds = newTarget(); genericModelIds.model_ids = ['GENERIC']; cases.push(genericModelIds);
   const unaligned = newTarget(); unaligned.offsets.ghost_buf = '0x8088aa2d'; cases.push(unaligned);
   for (const x of cases) { const v = validateDerivedTarget(x); assert.equal(v.ok, false, JSON.stringify(x).slice(0, 140)); assert.ok(v.missing.length > 0 || v.errors.length > 0); }
   assert.throws(() => targetEnvFromTarget(a), /incompleto|invalido/);
@@ -66,6 +68,8 @@ test('payload: target.env runtime completo e parser JS; kernelsDoc prepend/subst
   assert.equal(p.format, '1');
   assert.equal(p.id, t.id); assert.equal(p.model, t.model); assert.equal(p.os, t.os); assert.equal(p.build, t.build);
   assert.equal(p.build_suffix, t.build_suffix); assert.equal(p.kernel, t.kernel); assert.equal(p.arch, t.arch);
+  assert.equal(p.model_ids, 'H536X,PTV24G5YR2CP');
+  assert.equal(p.model_numbers, 'H536X'); assert.equal(p.model_names, 'PTV24G5YR2CP'); assert.equal(p.hw_models, 'H000X');
   assert.equal(p.ghostlock_version, '2');
   assert.equal(p.supported, '1'); assert.equal(p.lock, t.superroot.grsec_lock);
   assert.equal(p.grsec_block, t.superroot.grsec_block); assert.equal(p.grsec_lock, t.superroot.grsec_lock);
@@ -77,6 +81,8 @@ test('payload: target.env runtime completo e parser JS; kernelsDoc prepend/subst
   const lenv = targetEnvFromTarget(leg);
   const lp = parseTargetEnv(lenv);
   assert.equal(lp.id, 'h536x-15.0.4.5537');
+  assert.equal(lp.model_ids, 'H536X,PTV24G5YR2CP');
+  assert.equal(lp.model_numbers, 'H536X'); assert.equal(lp.model_names, 'PTV24G5YR2CP');
   assert.equal(lp.ghostlock_version, '1');
   assert.equal(lp.offsets.init_cred, '0x8092f2bc');
   for (const k of ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops']) {
@@ -139,6 +145,9 @@ test('payload: gera miragem-roku.zip em memoria com kernels.json/target.env/targ
   // por alvo: legacy v1 15.0.4 fica explicito em data/targets e nao herda campos v2
   const legEnvRaw = dec.decode(baseFiles['data/targets/h536x-15.0.4.5537.env']);
   const legEnv = parseTargetEnv(legEnvRaw);
+  assert.equal(legEnv.model_ids, 'H536X,PTV24G5YR2CP');
+  assert.equal(legEnv.model_numbers, 'H536X'); assert.equal(legEnv.model_names, 'PTV24G5YR2CP'); assert.equal(legEnv.hw_models, 'H000X');
+  assert.equal(parseTargetEnv(dec.decode(baseFiles['bin/target.env'])).model_ids, 'H536X,PTV24G5YR2CP');
   assert.equal(legEnv.id, 'h536x-15.0.4.5537');
   assert.equal(legEnv.ghostlock_version, '1');
   assert.equal(legEnv.offsets.init_cred, '0x8092f2bc');
@@ -224,6 +233,8 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   const z = unzipSync(BASE_ZIP);
   assert.ok(z['bin/gx_bind_soft'] && z['bin/srpatch'] && z['bin/sroot_tool'] && z['bin/target.env'] && z['bin/target.json']);
   assert.ok(z['bin/kernels.json'] && z['data/targets/h536x-15.0.4.5537.env'] && z['data/targets/h536x-15.3.4.2402.env']);
+  assert.ok(dec.decode(z['bin/kernels.json']).includes('"model_ids"'));
+  assert.ok(dec.decode(z['targets.json']).includes('"model_ids"'));
   const envTxt = dec.decode(z['bin/target.env']);
   assert.ok(envTxt.includes('id=h536x-15.3.4.2402')); assert.ok(envTxt.includes('ghostlock_version=2'));
   assert.ok(envTxt.includes('grsec_block=0x8081d50c')); assert.ok(envTxt.includes('task_cred=0x500')); assert.ok(envTxt.includes('flag.grsec_lock=0x5c'));

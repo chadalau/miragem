@@ -103,6 +103,14 @@ validate_target_env() {
         po = hexval(val["page_offset"])
         is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
         if (val["id"] == "") { print "id ausente"; exit 1 }
+        mids = tolower(val["model_ids"]); mnums = tolower(val["model_numbers"]); mnames = tolower(val["model_names"])
+        if (mids == "" || mids ~ /(^|,)(\?|unknown|generic|todo)(,|$)/) { print "model_ids ausente/invalido (modelo obrigatorio)" > "/dev/stderr"; exit 1 }
+        if (mids ~ /(^|,)h000x(,|$)/) { print "model_ids nao pode usar H000X generico" > "/dev/stderr"; exit 1 }
+        if (tolower(val["id"]) ~ /^h536x/) {
+            if ((mids mnums mnames) ~ /(^|,)(g000x|e450ac58r)(,|$)/) { print "modelo incompativel com alvo H536X (G000X/E450AC58R)" > "/dev/stderr"; exit 1 }
+            if (!(mids ~ /(^|,)h536x(,|$)/) || !(mids ~ /(^|,)ptv24g5yr2cp(,|$)/)) { print "model_ids H536X exige h536x+ptv24g5yr2cp" > "/dev/stderr"; exit 1 }
+            if (!(mnums ~ /(^|,)h536x(,|$)/) || !(mnames ~ /(^|,)ptv24g5yr2cp(,|$)/)) { print "H536X exige model_numbers=H536X + model_names=PTV24G5YR2CP (H000X sozinho nao valida)" > "/dev/stderr"; exit 1 }
+        }
         split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
         gv = val["ghostlock_version"]
         if (is_old) {

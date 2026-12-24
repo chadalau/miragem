@@ -27,6 +27,22 @@ e gerenciador no mesmo app**:
    `/api/store/package/<id>` e o `index.json` do GitHub.
 
 Se o alvo **não estiver em `kernels.json`** (kernel/build diferente), o app
+> **Modelo específico primeiro (H000X sozinho NÃO valida):**
+> `kernels.json`/`targets.json` trazem `model_ids` (`H536X`/`PTV24G5YR2CP`) +
+> `model_numbers` (`H536X`) + `model_names` (`PTV24G5YR2CP`) e `hw_models:
+> ["H000X"]` apenas informativo — vários modelos Roku TV retornam `H000X` em
+> `GetModel()`. O app lê `roDeviceInfo.GetModelDetails()/GetModelDisplayName()`
+> e ECP `/query/device-info` pelo IP da TV (`model-number`/`model-name`/
+> `friendly-model-name`/`vendor`), registrando `model`/`hw`/`modelNumber`/
+> `modelName` no `devinfo raw` e no log do instalador. Alvo estático/fallback/
+> legacy/offsets/GhostLock só é usado se OS, build, kernel **e** o par
+> `modelNumber`+`modelName` casarem; OS/build iguais não bastam. Modelo vazio/
+> genérico/ambíguo, ECP 403/offline, TCL com `H000X`/modelName próprio ou outro
+> hardware (ex.: HW `G000X`/Element E450AC58R no mesmo OS 15.0.4 build 5537)
+> não casa H536X: o app avisa “modelo não validado / talvez compatível”, segue
+> na descoberta dinâmica ParseJSON + coleta uid501 (`uname -a`/`kernel raw`/
+> build) e bloqueia GhostLock/offsets estáticos até modelo específico+kernel+
+> build baterem com alvo validado.
 **não executa o GhostLock**: ele sobe o shell **uid=501** (`u501sh`, porta
 **2223**) e mostra o modo de fallback para o PC coletar kernel/informações com
 `tools/fallback_kernel.py`. O ParseJSON UAF **descobre em runtime** classes/base ELF/GOT/libc na TV

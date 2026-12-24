@@ -34,6 +34,23 @@ de IA junto com o `update.roku` da **sua** TV: copie o bloco
 > v2 no 15.0.4, v1 fora do 15.0.4 ou v2 sem os 5 campos. Ao portar um kernel
 > novo (não-15.0.4), gere `ghostlock_version: 2` com os 5 campos derivados;
 > `_draft`/`TODO` bloqueiam o GhostLock.
+>
+> **Modelo específico antes de alvo estático:** cada alvo precisa de metadata
+> explícita; H536X exige o par `model_numbers=["H536X"]` +
+> `model_names=["PTV24G5YR2CP"]` (além de `model_ids` `H536X`/`PTV24G5YR2CP`;
+> `hw_models=["H000X"]` é só informativo porque **H000X sozinho não valida** —
+> vários modelos Roku TV retornam H000X em `GetModel()`). O app lê
+> `roDeviceInfo.GetModelDetails()/GetModelDisplayName()` e ECP
+> `/query/device-info` pelo IP da TV; `modelNumber`/`modelName` vazios ou ECP
+> 403/offline bloqueiam alvo estático. Só aplica alvo estático/legacy/offsets/
+> GhostLock quando OS/build/kernel **e** modelo específico casam. Para outro
+> hardware (ex.: Element E450AC58R/HW `G000X`, ou TCL com `H000X` + modelNumber
+> próprio, no mesmo OS 15.0.4 build 5537) o app avisa “modelo não validado /
+> talvez compatível”, usa a descoberta dinâmica ParseJSON + coleta uid501
+> (`uname -a`, `/proc/version`, `/etc/build-info`) e bloqueia GhostLock/offsets
+> estáticos até modelo+kernel+build baterem com alvo validado. Para portar outro
+> modelo, informe `--model-ids/--model-numbers/--model-names`/inclua os campos
+> no alvo; nunca inclua IDs de hardware incompatível.
 
 Portar para outra TV/build envolve **duas superfícies independentes** (visão
 didática do achado em [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md)):

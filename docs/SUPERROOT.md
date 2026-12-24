@@ -39,6 +39,13 @@ kernel/alvo não estiver declarado corretamente:
   com os 5 campos) e a persistência escolhe `data/targets/<id>.env|json` pelo
   kernel/build real; `ghostlock_version` incoerente ou v2 sem os 5 campos é
   recusado.
+- A seleção também exige **modelo específico** compatível (`model_ids` +
+  `model_numbers`/`model_names` em `kernels.json`/`target.env`, comparados com
+  roDeviceInfo/ECP pelo IP da TV). OS/build iguais não bastam e `H000X` sozinho
+  não valida (H536X exige modelNumber `H536X` + modelName `PTV24G5YR2CP`; campos
+  vazios/ECP offline/TCL com `H000X`/Element HW `G000X` não usam
+  alvo/offsets/GhostLock H536X e seguem na descoberta dinâmica + coleta uid501
+  segura).
 - `GET /api/superroot` devolve `target`, `supported`, `build_ok`, `kernel_ok`,
   `match` e `lock_addr`.
 - `POST /api/superroot/apply/...` recusa (HTTP 200 com `ok:false` e

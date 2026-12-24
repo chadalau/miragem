@@ -46,6 +46,25 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 > `MODE=experimental` (confirmação de risco) no gate, já validada em reboot
 > real nessa build.
 
+> **Modelo/hardware obrigatório (OS/build iguais NÃO bastam):** cada alvo de
+> `kernels.json`/`brightscript_targets.json` traz `model_ids` + `model_numbers` +
+> `model_names` explícitos (H536X: `H536X` + `PTV24G5YR2CP`; `hw_models: ["H000X"]`
+> é só informativo — **`H000X` sozinho não valida**, pois vários modelos Roku TV
+> retornam `H000X` em `GetModel()`). O app lê
+> `roDeviceInfo.GetModel()/GetModelDetails()/GetModelDisplayName()` + ECP
+> `/query/device-info` **pelo IP da TV** (`model-number`, `model-name`,
+> `friendly-model-name`, `vendor-name`/`hardware`), registra `model`/`hw` no
+> diagnóstico e só usa alvo estático/fallback/legacy/offsets/GhostLock se OS,
+> build, kernel **e** o par específico `modelNumber`+`modelName` casarem. Modelo
+> vazio/genérico/ambíguo, ECP 403/offline, TCL com `H000X` ou outro hardware
+> (ex.: HW `G000X`/Element E450AC58R no mesmo Roku OS 15.0.4 build 5537) não casa
+> H536X: o app avisa **“modelo não validado / talvez compatível”**, segue na
+> descoberta dinâmica ParseJSON + coleta uid501 (`uname -a`/`/proc/version`/
+> `/etc/build-info`) e bloqueia GhostLock/offsets estáticos até modelo+kernel+
+> build baterem com um alvo validado. `target.env`/`target.json` também levam
+> `model_ids`/`model_numbers`/`model_names`, e `targets.json`/`kernels.json` são
+> validados no build.
+
 Por padrão o fluxo é **de sessão** (root/superroot/manager/SSH se perdem no reboot). O **root persistente V2** (`tools/root_persist.sh` + `root_persist_boot.sh` + `root_persist_restore_hook.sh` + `root_persist_tv.sh`) instala um hook de boot reversível que restaura **root + superroot + manager `8090` + SSH `22` + shell `2222`** automaticamente e reaplica os apps do registro (Doom/Privacy). O **Miragem Privacy agora é reaplicado automaticamente no boot** (`privacy.sh apply`) se instalado e habilitado, sem `restore`/desmontar hosts. O app 1.2.10 (**Ajustes**) e o Studio 1.1.1 (**wizard passo 6 + Manager**) mostram o diagnóstico `validated` (H536X legacy 1.2.0 validado) / `experimental` (alvo derivado runtime-config com `target.env`/`target.json` sem TODO, confirmação de risco, limite 3 tentativas) / `needs_port` (mecanismo presente sem payload — derivar no autoport) / `unsupported` (mecanismo ausente) e só ativam quando `validated`/`experimental`. **Não prometemos funcionamento em qualquer Roku 15.0.4 sem validação**: fora da H536X o alvo é derivado/experimental e o boot aborta sem GhostLock se kernel/build/offsets não casarem. O firewall/hosts do Privacy continua de sessão (LinkDB já é persistente no NVRAM real).
 
 ```sh

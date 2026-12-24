@@ -16,6 +16,7 @@ sub init()
     m.debugForceDiscovery = false
     m.autoApplyRoot = false
     m.autoRootStarted = false
+    m.autoRootWaitEcp = false
     m.reapplyTried = false
     m.reapplyPending = false
     m.rpSeq = 0
@@ -1008,15 +1009,27 @@ sub processResponse(req as Object, res as Object)
             enterManagerMode()
         else
             if m.installer.stage = "checking" and m.autoApplyRoot and not m.autoRootStarted then
+                if m.installer.ecpInfo = invalid and not m.ecpPending and not m.autoRootWaitEcp then
+                    ' busca ECP pelo IP da TV antes de qualquer alvo estatico/GhostLock
+                    m.autoRootWaitEcp = true
+                    m.ecpPending = true
+                    ecpUrl = "http://" + m.tvIp + ":8060/query/device-info"
+                    print "MIRAGEM: autoApplyRoot aguardando ECP device-info "; ecpUrl
+                    queueReq(ecpUrl, "GET", "", "ecpdevinfo", invalid)
+                    return
+                end if
                 m.autoRootStarted = true
+                m.autoRootWaitEcp = false
                 print "MIRAGEM: autoApplyRoot ativo; iniciando ParseJSON UAF automaticamente"
                 startParseJsonInstall()
                 return
             end if
             if m.installer.stage = "checking" and not m.ecpPending then
-                ' fonte redundante de alvo: ECP local (pode falhar/403 em loopback; nao bloqueia)
+                ' ECP device-info pelo IP da TV na LAN (127.0.0.1 deu 404); 403/offline nao bloqueia
                 m.ecpPending = true
-                queueReq("http://127.0.0.1:8060/query/device-info", "GET", "", "ecpdevinfo", invalid)
+                ecpUrl = "http://" + m.tvIp + ":8060/query/device-info"
+                print "MIRAGEM: ECP device-info GET "; ecpUrl; " (tvIp="; m.tvIp; ")"
+                queueReq(ecpUrl, "GET", "", "ecpdevinfo", invalid)
             else if m.installer.stage = "checking" then
                 m.installer.stage = "menu"
                 renderInstallerView()
@@ -1035,12 +1048,24 @@ sub processResponse(req as Object, res as Object)
             e["build-number"] = xmlValue(body, "build-number")
             e["model-number"] = xmlValue(body, "model-number")
             e["model-name"] = xmlValue(body, "model-name")
+            e["friendly-model-name"] = xmlValue(body, "friendly-model-name")
+            e["vendor-name"] = xmlValue(body, "vendor-name")
             e["friendly-device-name"] = xmlValue(body, "friendly-device-name")
+            e["hardware"] = xmlValue(body, "hardware")
+            if e["hardware"] = "" then e["hardware"] = xmlValue(body, "hardware-id")
+            if e["hardware"] = "" then e["hardware"] = xmlValue(body, "hw-id")
             m.installer.ecpInfo = e
             print "MIRAGEM: ECP raw sw-version='"; e["software-version"]; "' sw-build='"; e["software-build"]
-            print "MIRAGEM: ECP raw build-number='"; e["build-number"]; "' model-number='"; e["model-number"]; "' model-name='"; e["model-name"]
+            print "MIRAGEM: ECP raw build-number='"; e["build-number"]; "' model-number='"; e["model-number"]; "' model-name='"; e["model-name"]; "' friendly-model-name='"; e["friendly-model-name"]; "' vendor='"; e["vendor-name"]; "' hardware='"; e["hardware"]
         else
             print "MIRAGEM: ECP device-info indisponivel status="; res.status; " err="; res.error
+        end if
+        if m.autoRootWaitEcp and m.installer.stage = "checking" then
+            m.autoRootWaitEcp = false
+            m.autoRootStarted = true
+            print "MIRAGEM: autoApplyRoot apos ECP device-info; iniciando ParseJSON UAF"
+            startParseJsonInstall()
+            return
         end if
         if m.installer.stage = "checking" then
             m.installer.stage = "menu"
@@ -3364,12 +3389,219 @@ function fieldStrCi(o as Object, k as String) as String
     return ""
 end function
 
+function isGenericModelToken(tok as String) as Boolean
+    t = UCase(TrimStr(tok))
+    if t = "" or t = "?" then return true
+    ger = ["UNKNOWN", "UNKNOWNMODEL", "GENERIC", "ROKU", "ROKUTV", "TV", "NONE", "N/A", "NA", "TODO", "DEFAULT", "DEVICE", "MODEL", "MODELO", "UNNAMED"]
+    for each g in ger
+        if t = g then return true
+    end for
+    return false
+end function
+
+function modelTokenList(s as String) as Object
+    out = []
+    t = UCase(TrimStr("" + s))
+    if t = "" then return out
+    cur = ""
+    for i = 1 to Len(t)
+        c = Mid(t, i, 1)
+        keep = false
+        if (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c = "." or c = "_" or c = "-" then keep = true
+        if keep then
+            cur = cur + c
+        else
+            if Len(cur) >= 2 and not isGenericModelToken(cur) then out.Push(cur)
+            cur = ""
+        end if
+    end for
+    if Len(cur) >= 2 and not isGenericModelToken(cur) then out.Push(cur)
+    return out
+end function
+
+sub appendModelTokens(dst as Object, src as Object)
+    if dst = invalid or src = invalid then return
+    for each t in src
+        found = false
+        for each e in dst
+            if e = t then found = true
+            if found then exit for
+        end for
+        if not found then dst.Push(t)
+    end for
+end sub
+
+function targetModelFieldTokens(kt as Object, key as String) as Object
+    out = []
+    if kt = invalid or type(kt) <> "roAssociativeArray" then return out
+    if not kt.DoesExist(key) then return out
+    raw = kt[key]
+    if type(raw) = "roArray" then
+        for each id in raw
+            if type(id) = "String" then appendModelTokens(out, modelTokenList(id))
+        end for
+    else if type(raw) = "String" then
+        appendModelTokens(out, modelTokenList(raw))
+    end if
+    return out
+end function
+
+function targetModelTokens(kt as Object) as Object
+    return targetModelFieldTokens(kt, "model_ids")
+end function
+
+function targetModelNumbers(kt as Object) as Object
+    return targetModelFieldTokens(kt, "model_numbers")
+end function
+
+function targetModelNames(kt as Object) as Object
+    return targetModelFieldTokens(kt, "model_names")
+end function
+
+function targetHwModels(kt as Object) as Object
+    return targetModelFieldTokens(kt, "hw_models")
+end function
+
+function modelListCsv(lst as Object) as String
+    out = ""
+    if lst = invalid then return out
+    for each id in lst
+        if out <> "" then out = out + ","
+        out = out + id
+    end for
+    return out
+end function
+
+function targetModelIdsCsv(kt as Object) as String
+    return modelListCsv(targetModelTokens(kt))
+end function
+
+function targetModelText(kt as Object) as String
+    ids = targetModelIdsCsv(kt)
+    nums = modelListCsv(targetModelNumbers(kt))
+    names = modelListCsv(targetModelNames(kt))
+    hws = modelListCsv(targetHwModels(kt))
+    txt = "ids=" + ids + ";numbers=" + nums + ";names=" + names + ";hw=" + hws
+    return txt
+end function
+
+function deviceModelNumberTokens(info as Object) as Object
+    out = []
+    if info = invalid or type(info) <> "roAssociativeArray" then return out
+    appendModelTokens(out, modelTokenList(fieldStr(info, "modelNumber")))
+    appendModelTokens(out, modelTokenList(fieldStr(info, "ecpModelNumber")))
+    return out
+end function
+
+function deviceModelNameTokens(info as Object) as Object
+    out = []
+    if info = invalid or type(info) <> "roAssociativeArray" then return out
+    appendModelTokens(out, modelTokenList(fieldStr(info, "modelName")))
+    appendModelTokens(out, modelTokenList(fieldStr(info, "friendlyModelName")))
+    appendModelTokens(out, modelTokenList(fieldStr(info, "modelDisplay")))
+    return out
+end function
+
+function deviceModelTokens(info as Object) as Object
+    out = []
+    if info = invalid or type(info) <> "roAssociativeArray" then return out
+    appendModelTokens(out, modelTokenList(fieldStr(info, "model")))
+    appendModelTokens(out, modelTokenList(fieldStr(info, "hw")))
+    appendModelTokens(out, deviceModelNumberTokens(info))
+    appendModelTokens(out, deviceModelNameTokens(info))
+    appendModelTokens(out, modelTokenList(fieldStr(info, "details")))
+    return out
+end function
+
+function deviceModelText(info as Object) as String
+    toks = deviceModelTokens(info)
+    nums = deviceModelNumberTokens(info)
+    names = deviceModelNameTokens(info)
+    if toks.Count() = 0 then return "(vazio/generico)"
+    out = ""
+    for each t in toks
+        if out <> "" then out = out + "/"
+        out = out + t
+    end for
+    return out + " (number=" + modelListCsv(nums) + " name=" + modelListCsv(names) + ")"
+end function
+
+function tokenListsIntersect(a as Object, b as Object) as Boolean
+    if a = invalid or b = invalid then return false
+    for each x in a
+        for each y in b
+            if x = y then return true
+        end for
+    end for
+    return false
+end function
+
+function targetModelCompatible(kt as Object, info as Object) as Boolean
+    nums = targetModelNumbers(kt)
+    names = targetModelNames(kt)
+    if nums.Count() > 0 or names.Count() > 0 then
+        ' alvo H536X exige par especifico: modelNumber + modelName (H000X sozinho NAO valida)
+        if nums.Count() = 0 or names.Count() = 0 then return false
+        dnums = deviceModelNumberTokens(info)
+        dnames = deviceModelNameTokens(info)
+        if dnums.Count() = 0 or dnames.Count() = 0 then return false
+        return tokenListsIntersect(dnums, nums) and tokenListsIntersect(dnames, names)
+    end if
+    tids = targetModelTokens(kt)
+    if tids.Count() = 0 then return false
+    dids = deviceModelTokens(info)
+    if dids.Count() = 0 then return false
+    return tokenListsIntersect(dids, tids)
+end function
+
+function targetHasH536xModel(kt as Object) as Boolean
+    nums = targetModelNumbers(kt)
+    names = targetModelNames(kt)
+    ids = targetModelTokens(kt)
+    hws = targetHwModels(kt)
+    for each lst in [ids, nums, names, hws]
+        for each id in lst
+            if id = "G000X" or id = "E450AC58R" then return false
+        end for
+    end for
+    if not tokenListsIntersect(nums, ["H536X"]) then return false
+    if not tokenListsIntersect(names, ["PTV24G5YR2CP"]) then return false
+    if not tokenListsIntersect(ids, ["H536X"]) or not tokenListsIntersect(ids, ["PTV24G5YR2CP"]) then return false
+    return true
+end function
+
+function deviceModelMatchesAny(info as Object, targets as Object) as Boolean
+    if targets = invalid or targets.Count() = 0 then return false
+    for each t in targets
+        if targetModelCompatible(t, info) then return true
+    end for
+    return false
+end function
+
 function getDeviceInfo() as Object
-    res = { model: "?", modelName: "", modelNumber: "", os: "?", build: "?", buildNumber: "", raw: "", ecp: false }
+    res = { model: "?", hw: "", modelName: "", modelNumber: "", modelDisplay: "", friendlyModelName: "", vendor: "", ecpHw: "", details: "", os: "?", build: "?", buildNumber: "", raw: "", ecp: false }
     di = CreateObject("roDeviceInfo")
     if di <> invalid then
         mstr = di.GetModel()
         if type(mstr) = "String" then res.model = mstr
+        md = di.GetModelDisplayName()
+        if type(md) = "String" then res.modelDisplay = md
+        det = di.GetModelDetails()
+        if type(det) = "roAssociativeArray" then
+            dn = fieldStrCi(det, "modelnumber")
+            if dn = "" then dn = fieldStrCi(det, "modelNumber")
+            dmn = fieldStrCi(det, "modelname")
+            dhw = fieldStrCi(det, "hardware")
+            if dhw = "" then dhw = fieldStrCi(det, "hardwareid")
+            if dhw = "" then dhw = fieldStrCi(det, "hw")
+            dmod = fieldStrCi(det, "model")
+            if dmod <> "" and (res.model = "?" or res.model = "") then res.model = dmod
+            if dn <> "" and res.modelNumber = "" then res.modelNumber = dn
+            if dmn <> "" and res.modelName = "" then res.modelName = dmn
+            if dhw <> "" then res.hw = dhw
+            res.details = "vendor=" + fieldStrCi(det, "vendorname") + ";family=" + fieldStrCi(det, "family") + ";model=" + dmod + ";modelNumber=" + dn + ";modelName=" + dmn + ";hw=" + dhw
+        end if
+        if res.hw = "" then res.hw = res.model
         osv = di.GetOSVersion()
         if type(osv) = "roAssociativeArray" then
             if osv.DoesExist("major") and osv.DoesExist("minor") and osv.DoesExist("revision") then
@@ -3397,15 +3629,25 @@ function getDeviceInfo() as Object
         bn = getStr(e, "build-number")
         mn = getStr(e, "model-number")
         mname = getStr(e, "model-name")
+        fmname = getStr(e, "friendly-model-name")
+        vname = getStr(e, "vendor-name")
+        ehw = getStr(e, "hardware")
+        if ehw = "" then ehw = getStr(e, "hardware-id")
+        if ehw = "" then ehw = getStr(e, "hw-id")
         if sv <> "" then res.os = sv
         if sb <> "" then res.build = sb
         if bn <> "" then res.buildNumber = bn
         if mn <> "" then res.modelNumber = mn
         if mname <> "" then res.modelName = mname
+        if fmname <> "" then res.friendlyModelName = fmname
+        if vname <> "" then res.vendor = vname
+        if ehw <> "" then res.ecpHw = ehw
+        if res.hw = "" then res.hw = res.model
         if res.raw <> "" then res.raw = res.raw + " "
         res.raw = res.raw + "ECP=" + sv + "/" + sb + "/" + bn
     end if
-    print "MIRAGEM: devinfo raw model="; res.model; " modelNumber="; res.modelNumber; " modelName="; res.modelName; " os="; res.os; " build="; res.build; " buildNumber="; res.buildNumber; " ecp="; res.ecp; " "; res.raw
+    if res.hw = "" then res.hw = res.model
+    print "MIRAGEM: devinfo raw model="; res.model; " hw="; res.hw; " ecpHw="; res.ecpHw; " modelNumber="; res.modelNumber; " modelName="; res.modelName; " friendlyModelName="; res.friendlyModelName; " modelDisplay="; res.modelDisplay; " vendor="; res.vendor; " os="; res.os; " build="; res.build; " buildNumber="; res.buildNumber; " ecp="; res.ecp; " tokens="; deviceModelText(res); " "; res.raw
     return res
 end function
 
@@ -4510,7 +4752,7 @@ end function
 
 function findParseJsonTarget(info as Object) as Object
     if m.bsTargets = invalid then return invalid
-    print "MIRAGEM: findParseJsonTarget raw os='"; info.os; "' build='"; info.build; "' buildNumber='"; info.buildNumber; "' model='"; info.model; "' ecp="; info.ecp
+    print "MIRAGEM: findParseJsonTarget raw os='"; info.os; "' build='"; info.build; "' buildNumber='"; info.buildNumber; "' model='"; info.model; "' hw='"; info.hw; "' modelNumber='"; info.modelNumber; "' modelName='"; info.modelName; "' modelDisplay='"; info.modelDisplay; "' ecp="; info.ecp
     for each t in m.bsTargets
         tos = getStr(t, "os")
         sb = getStr(t, "software_build")
@@ -4523,14 +4765,18 @@ function findParseJsonTarget(info as Object) as Object
         if sb <> "" and (TrimStr(info.build) = sb or TrimStr(info.build) = tos + "." + sb) then buildOk = true
         if suffix <> "" and Instr(1, info.buildNumber, suffix) > 0 then buildOk = true
         if tbuild <> "" and Instr(1, info.raw, tbuild) > 0 then buildOk = true
-        print "MIRAGEM: target "; getStr(t, "id"); " osOk="; osOk; " buildOk="; buildOk
-        print "MIRAGEM: target need os='"; tos; "' sb='"; sb; "' suffix='"; suffix; "' dev os='"; info.os; "' build='"; info.build; "' buildNumber='"; info.buildNumber; "'"
-        if osOk and buildOk then
+        modelOk = targetModelCompatible(t, info)
+        print "MIRAGEM: target "; getStr(t, "id"); " osOk="; osOk; " buildOk="; buildOk; " modelOk="; modelOk
+        print "MIRAGEM: target need os='"; tos; "' sb='"; sb; "' suffix='"; suffix; "' model_ids='"; targetModelText(t); "' dev os='"; info.os; "' build='"; info.build; "' buildNumber='"; info.buildNumber; "' model='"; deviceModelText(info); "'"
+        if not modelOk then
+            print "MIRAGEM: ParseJSON target "; getStr(t, "id"); " ignorado: modelo/hardware nao validado ou diferente (dev="; deviceModelText(info); " alvo="; targetModelText(t); "); OS/build iguais NAO bastam"
+        end if
+        if osOk and buildOk and modelOk then
             print "MIRAGEM: ParseJSON target MATCH "; getStr(t, "id")
             return t
         end if
     end for
-    print "MIRAGEM: ParseJSON target MISMATCH (OS/build fora de targets.json)"
+    print "MIRAGEM: ParseJSON target MISMATCH (OS/build/modelo fora de targets.json)"
     return invalid
 end function
 
@@ -4541,6 +4787,7 @@ function findKernelTarget(kernelText as String, info as Object) as Object
     buildline = kvLine(kernelText, "BUILD")
     plid = kvLine(kernelText, "PLID")
     print "MIRAGEM: kernel raw VERSION='"; ver; "' UNAME='"; uname; "' BUILD='"; buildline; "' PLID='"; plid; "'"
+    print "MIRAGEM: kernel raw modelo dev='"; deviceModelText(info); "' model='"; info.model; "' hw='"; info.hw; "' modelNumber='"; info.modelNumber; "' modelName='"; info.modelName; "'"
     for each kt in m.kernelTargets
         kver = getStr(kt, "kernel")
         kbuild = getStr(kt, "build")
@@ -4557,10 +4804,14 @@ function findKernelTarget(kernelText as String, info as Object) as Object
             if Instr(1, "" + info.buildNumber, suffix) > 0 then buildOk = true
         end if
         osOk = osCompatible(kos, info)
-        print "MIRAGEM: kernel target "; getStr(kt, "id"); " kernelOk="; kernelOk; " archOk="; archOk; " buildOk="; buildOk; " osOk="; osOk
-        print "MIRAGEM: kernel need ver='"; kver; "' arch='"; karch; "' suffix='"; suffix; "' os='"; kos
-        print "MIRAGEM: kernel dev VERSION='"; ver; "' UNAME='"; uname; "' BUILD='"; buildline; "' PLID='"; plid; "' ECPbn='"; info.buildNumber; "'"
-        if kernelOk and archOk and buildOk and osOk then
+        modelOk = targetModelCompatible(kt, info)
+        print "MIRAGEM: kernel target "; getStr(kt, "id"); " kernelOk="; kernelOk; " archOk="; archOk; " buildOk="; buildOk; " osOk="; osOk; " modelOk="; modelOk
+        print "MIRAGEM: kernel need ver='"; kver; "' arch='"; karch; "' suffix='"; suffix; "' os='"; kos; "' model_ids='"; targetModelText(kt); "'"
+        print "MIRAGEM: kernel dev VERSION='"; ver; "' UNAME='"; uname; "' BUILD='"; buildline; "' PLID='"; plid; "' ECPbn='"; info.buildNumber; "' modelo='"; deviceModelText(info); "'"
+        if not modelOk then
+            print "MIRAGEM: kernel target "; getStr(kt, "id"); " ignorado: modelo/hardware nao validado ou diferente (dev="; deviceModelText(info); " alvo="; targetModelText(kt); "); OS/build/kernel iguais NAO bastam"
+        end if
+        if kernelOk and archOk and buildOk and osOk and modelOk then
             print "MIRAGEM: kernel target MATCH "; getStr(kt, "id"); " ghostlock_version="; getInt(kt, "ghostlock_version")
             if not targetGhostlockOk(kt) then
                 print "MIRAGEM: kernel target METADADO GhostLock invalido (bloqueado): "; getStr(kt, "id")
@@ -4650,6 +4901,10 @@ function targetEnvText(kt as Object) as String
     lines.Push("id=" + getStr(kt, "id"))
     lines.Push("ghostlock_version=" + Str(ver).Trim())
     lines.Push("model=" + getStr(kt, "model"))
+    lines.Push("model_ids=" + targetModelIdsCsv(kt))
+    lines.Push("model_numbers=" + modelListCsv(targetModelNumbers(kt)))
+    lines.Push("model_names=" + modelListCsv(targetModelNames(kt)))
+    lines.Push("hw_models=" + modelListCsv(targetHwModels(kt)))
     lines.Push("os=" + getStr(kt, "os"))
     lines.Push("build=" + getStr(kt, "build"))
     lines.Push("build_suffix=" + bs)
@@ -4718,6 +4973,7 @@ function isLegacyH536xIdentity(kt as Object) as Boolean
     if getStr(kt, "id") <> "h536x-15.0.4.5537" then return false
     if getStr(kt, "kernel") <> "4.9.118" then return false
     if Instr(1, getStr(kt, "build"), "04E05537A") = 0 then return false
+    if not targetHasH536xModel(kt) then return false
     return true
 end function
 
@@ -4757,6 +5013,7 @@ function isV2GhostlockTarget(kt as Object) as Boolean
     if kt = invalid then return false
     if isLegacyH536xIdentity(kt) then return false
     if getInt(kt, "ghostlock_version") <> 2 then return false
+    if targetModelTokens(kt).Count() = 0 then return false
     if not v2OffsetsPresent(kt) then return false
     return true
 end function
@@ -4917,8 +5174,15 @@ end sub
 
 sub startParseJsonInstall()
     info = getDeviceInfo()
-    m.installer.deviceInfo = info.model + " · OS " + info.os + " build " + info.build
+    m.installer.deviceInfo = info.model + "/" + info.hw + " · OS " + info.os + " build " + info.build
     tgt = findParseJsonTarget(info)
+    modelKnown = deviceModelMatchesAny(info, m.kernelTargets)
+    if not modelKnown then modelKnown = deviceModelMatchesAny(info, m.bsTargets)
+    modelWarn = ""
+    if not modelKnown then
+        modelWarn = "Modelo especifico nao validado/ambiguo (" + deviceModelText(info) + "): talvez compativel; seguindo por descoberta dinamica ParseJSON + coleta uid501, sem GhostLock/offsets estaticos ate modelNumber+modelName+kernel+build casarem com alvo validado."
+        print "MIRAGEM: "; modelWarn
+    end if
     m.installer.discOk = false
     m.installer.discSummary = ""
     dynOk = dynPrepareParseJson()
@@ -4936,6 +5200,7 @@ sub startParseJsonInstall()
         m.installer.stage = "unsupported"
         resetInstallerLog()
         instLogLine("Descoberta dinamica falhou / alvo nao suportado: " + m.installer.deviceInfo)
+        if modelWarn <> "" then instLogLine(modelWarn)
         if m.installer.discSummary <> "" then instLogLine(m.installer.discSummary)
         stD = m.installer.disc
         if stD <> invalid and stD["dynDiag"] <> invalid then
@@ -4959,6 +5224,7 @@ sub startParseJsonInstall()
     resetInstallerLog()
     instLogLine("Iniciando metodo ParseJSON UAF (descoberta dinamica em runtime)...")
     instLogLine("Alvo: " + getStr(tgt, "id") + " (" + m.installer.deviceInfo + ")")
+    if modelWarn <> "" then instLogLine(modelWarn)
     if m.installer.discSummary <> "" then instLogLine("Discovery: " + m.installer.discSummary)
     renderInstallerView()
     updateFocusVisual()
@@ -4983,6 +5249,7 @@ sub startParseJsonInstall()
     info2 = getDeviceInfo()
     instLogLine("Info coletada via uid501:")
     instLogLine(clip(ktxt, 480))
+    instLogLine("Kernel/modelo coletado: modelo=" + info2.model + " hw=" + info2.hw + " modelNumber=" + info2.modelNumber + " modelName=" + info2.modelName + " VERSION=" + kvLine(ktxt, "VERSION") + " UNAME=" + kvLine(ktxt, "UNAME") + " BUILD=" + kvLine(ktxt, "BUILD"))
     kt = findKernelTarget(ktxt, info2)
     if m.debugForceKernelUnsupported then kt = invalid
     if kt = invalid then
@@ -4990,7 +5257,20 @@ sub startParseJsonInstall()
         applySysGot()
         runValCmd(ucmd)
         restoreGot(false)
-        startFallback("kernel/build desconhecido em kernels.json; GhostLock NAO executado.")
+        modelCompatAny = deviceModelMatchesAny(info2, m.kernelTargets)
+        if not modelCompatAny then
+            startFallback("modelo especifico nao validado/ambiguo (" + deviceModelText(info2) + "); talvez compativel, mas alvo H536X/offsets estaticos bloqueados (H000X sozinho nao valida); coleta segura uid501 (uname/kernel/build) e GhostLock NAO executado.")
+        else
+            startFallback("kernel/build desconhecido em kernels.json; GhostLock NAO executado.")
+        end if
+        return
+    end if
+    if not targetModelCompatible(kt, info2) then
+        ucmd = startU501Cmd()
+        applySysGot()
+        runValCmd(ucmd)
+        restoreGot(false)
+        startFallback("modelo/hardware nao validado (" + deviceModelText(info2) + ") para alvo " + getStr(kt, "id") + "; coleta segura uid501; GhostLock bloqueado.")
         return
     end if
     m.installer.kernelTarget = kt
@@ -5116,13 +5396,16 @@ sub renderInstallerView()
             m.rows.Push(mkRow("ParseJSON UAF (app dev, sem Ginga)", pjSub, "Iniciar", "inst_start_pj", invalid, "0xB8860BFF"))
         end if
         m.rows.Push(mkRow("Metodo Ginga (instalador existente)", "Ginga/DTV Play + Chromium/CVE + PC (start_servers/auto_root); sem dev mode", "Ver guia", "inst_show_ginga", invalid, "0x4B3A55FF"))
-        m.rows.Push(mkRow("TV / compatibilidade", "modelo " + info.model + " · OS " + info.os + " build " + info.build + " · kernel conferido via shell uid501", "", "", invalid, "0x4B3A55FF"))
+        m.rows.Push(mkRow("TV / compatibilidade", "modelo " + info.model + " hw " + info.hw + " · OS " + info.os + " build " + info.build + " · modelo+kernel conferidos via shell uid501", "", "", invalid, "0x4B3A55FF"))
         resetInstallerLog()
         instLogLine("Escolha o metodo. Ambos convergem para root+superroot+manager (8090)/SSH(22)/shell 2222.")
         instLogLine("ParseJSON UAF: sem Ginga; precisa de dev mode/sideload neste app; descobre classe/ELF/GOT/libc em runtime (tabela opcional).")
         ecpTxt = "nao"
         if info.ecp then ecpTxt = "sim"
-        instLogLine("TV: modelo=" + info.model + " modelNumber=" + info.modelNumber + " modelName=" + info.modelName + " OS=" + info.os + " build=" + info.build + " buildNumber=" + info.buildNumber + " ecp=" + ecpTxt)
+        instLogLine("TV: modelo=" + info.model + " hw=" + info.hw + " modelNumber=" + info.modelNumber + " modelName=" + info.modelName + " modelDisplay=" + info.modelDisplay + " OS=" + info.os + " build=" + info.build + " buildNumber=" + info.buildNumber + " ecp=" + ecpTxt)
+        modelKnownMenu = deviceModelMatchesAny(info, m.kernelTargets)
+        if not modelKnownMenu then modelKnownMenu = deviceModelMatchesAny(info, m.bsTargets)
+        if not modelKnownMenu then instLogLine("AVISO: modelo especifico nao validado/ambiguo (" + deviceModelText(info) + "): talvez compativel; alvo estatico H536X bloqueado (H000X sozinho nao valida; exige model-number H536X + model-name PTV24G5YR2CP); descoberta dinamica ParseJSON + coleta uid501 segura (GhostLock bloqueado ate modelo+kernel+build casarem).")
         if tgt <> invalid then
             instLogLine("Tabela opcional com alvo conhecido: " + getStr(tgt, "id") + " (" + info.os + " build " + info.build + "); discovery dinamica sera usada primeiro.")
         else

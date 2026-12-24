@@ -12,6 +12,128 @@ export const OFFSET_KEYS = [
 export const V2_OFFSET_KEYS = ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
 export const ALL_OFFSET_KEYS = [...OFFSET_KEYS, ...V2_OFFSET_KEYS];
 
+// Modelo/hardware explicito: OS/build iguais NAO bastam. H000X e generico
+// (varios modelos Roku TV retornam H000X em GetModel), entao H000X sozinho
+// NUNCA aprova alvo H536X: exige o par especifico modelNumber=H536X +
+// modelName=PTV24G5YR2CP. H000X fica apenas como hw_models informativo.
+export const H536X_MODEL_IDS = ['H536X', 'PTV24G5YR2CP'];
+export const H536X_MODEL_NUMBERS = ['H536X'];
+export const H536X_MODEL_NAMES = ['PTV24G5YR2CP'];
+export const H536X_HW_MODELS = ['H000X'];
+const GENERIC_MODEL_TOKENS = new Set([
+  '', '?', 'UNKNOWN', 'UNKNOWNMODEL', 'GENERIC', 'ROKU', 'ROKUTV', 'TV', 'NONE',
+  'N/A', 'NA', 'TODO', 'DEFAULT', 'DEVICE', 'MODEL', 'MODELO', 'UNNAMED',
+]);
+
+/** Normaliza um identificador de modelo/hardware (maiusculo, sem separadores extras). */
+export function normalizeModelToken(s) {
+  return String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+/** Tokens de modelo/hardware de um campo/lista; ignora valores genericos/vazios. */
+export function modelTokens(value) {
+  const out = new Set();
+  const add = (v) => {
+    const raw = normalizeModelToken(v);
+    if (!raw || GENERIC_MODEL_TOKENS.has(raw)) return;
+    // campo descritivo "H536X / PTV24G5YR2CP" vira tokens individuais
+    const parts = raw.split(/[^A-Z0-9._-]+/).filter(Boolean);
+    if (parts.length > 1 || /[\/,\s]/.test(raw)) {
+      for (const p of parts) {
+        if (p.length >= 2 && !GENERIC_MODEL_TOKENS.has(p)) out.add(p);
+      }
+    } else if (raw.length >= 2) out.add(raw);
+  };
+  if (Array.isArray(value)) for (const x of value) add(x);
+  else if (typeof value === 'string' && value.includes(',')) for (const x of value.split(',')) add(x);
+  else add(value);
+  return [...out];
+}
+
+/** IDs de modelo aceitos explicitamente pelo alvo (model_ids). */
+export function targetModelIds(target) {
+  if (!target || typeof target !== 'object') return [];
+  return modelTokens(target.model_ids ?? target.modelIds ?? target.compatible_models);
+}
+export function targetModelNumbers(target) {
+  if (!target || typeof target !== 'object') return [];
+  return modelTokens(target.model_numbers ?? target.modelNumbers);
+}
+export function targetModelNames(target) {
+  if (!target || typeof target !== 'object') return [];
+  return modelTokens(target.model_names ?? target.modelNames);
+}
+export function targetHwModels(target) {
+  if (!target || typeof target !== 'object') return [];
+  return modelTokens(target.hw_models ?? target.hwModels);
+}
+
+/** Campos especificos reportados pelo aparelho (roDeviceInfo detalhes/ECP). */
+export function deviceModelNumberIds(meta) {
+  if (!meta || typeof meta !== 'object') return [];
+  const out = new Set();
+  for (const f of [meta.modelNumber, meta.model_number, meta.ecpModelNumber]) {
+    for (const tok of modelTokens(f)) out.add(tok);
+  }
+  return [...out];
+}
+export function deviceModelNameIds(meta) {
+  if (!meta || typeof meta !== 'object') return [];
+  const out = new Set();
+  for (const f of [meta.modelName, meta.model_name, meta.friendlyModelName, meta.friendly_model_name, meta.modelDisplayName, meta.modelDisplay]) {
+    for (const tok of modelTokens(f)) out.add(tok);
+  }
+  return [...out];
+}
+export function deviceHardwareIds(meta) {
+  if (!meta || typeof meta !== 'object') return [];
+  const out = new Set();
+  for (const f of [meta.model, meta.hw, meta.hardware, meta.hardwareId, meta.hwId, meta.ecpHw]) {
+    for (const tok of modelTokens(f)) out.add(tok);
+  }
+  return [...out];
+}
+
+/** IDs de modelo/hardware reportados pelo aparelho (diagnostico/UI). */
+export function deviceModelIds(meta) {
+  return [...new Set([
+    ...deviceHardwareIds(meta), ...deviceModelNumberIds(meta), ...deviceModelNameIds(meta),
+    ...modelTokens(meta?.modelIds ?? meta?.model_ids),
+  ])];
+}
+
+/**
+ * Target estatico so casa com modelo/hardware especifico.
+ * - Alvos com model_numbers+model_names (H536X): exige par completo e exato
+ *   (H536X + PTV24G5YR2CP); H000X sozinho, vazio/generico ou outro modelo falha.
+ * - Alvos derivados sem par: exige interseção de model_ids com campos do aparelho.
+ */
+export function modelMatchesTarget(meta, target) {
+  const nums = targetModelNumbers(target);
+  const names = targetModelNames(target);
+  if (nums.length || names.length) {
+    if (!nums.length || !names.length) return false; // metadado pela metade = fail closed
+    const dnums = deviceModelNumberIds(meta);
+    const dnames = deviceModelNameIds(meta);
+    if (!dnums.length || !dnames.length) return false;
+    return dnums.some((id) => nums.includes(id)) && dnames.some((id) => names.includes(id));
+  }
+  const tids = targetModelIds(target);
+  if (!tids.length) return false; // sem metadado explicito = fail closed
+  const dids = [...new Set([...deviceModelNumberIds(meta), ...deviceModelNameIds(meta), ...deviceHardwareIds(meta)])];
+  if (!dids.length) return false; // modelo vazio/generico = conservador
+  return dids.some((id) => tids.includes(id));
+}
+
+export function h536xModelMetadataOk(target) {
+  const nums = targetModelNumbers(target);
+  const names = targetModelNames(target);
+  if (!nums.includes('H536X') || !names.includes('PTV24G5YR2CP')) return false;
+  const bad = new Set(['G000X', 'E450AC58R']);
+  if ([...nums, ...names, ...targetModelIds(target)].some((x) => bad.has(x))) return false;
+  return targetModelIds(target).includes('H536X') && targetModelIds(target).includes('PTV24G5YR2CP');
+}
+
 export function isLegacyH536xIdentity(target) {
   return !!(target && target.id === 'h536x-15.0.4.5537' &&
     String(target.kernel || '') === '4.9.118' &&
@@ -29,6 +151,10 @@ export function ghostlockMetadataErrors(target) {
   const ver = targetGhostlockVersion(target);
   const legacy = isLegacyH536xIdentity(target);
   if (!ver) errors.push('ghostlock_version ausente/invalido (use 1 legacy 15.0.4 ou 2)');
+  if (!targetModelIds(target).length) errors.push('model_ids ausente/vazio (modelo obrigatorio para evitar match so por OS/build)');
+  if (/^h536x/i.test(String(target?.id || '')) && !h536xModelMetadataOk(target)) {
+    errors.push('alvo H536X exige model_numbers=H536X + model_names=PTV24G5YR2CP e model_ids H536X/PTV (H000X sozinho nao valida)');
+  }
   if (target && target.id === 'h536x-15.0.4.5537' && !legacy) errors.push('id legacy 15.0.4 com kernel/build divergente');
   if (legacy) {
     if (ver && ver !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
@@ -140,7 +266,14 @@ export function extractKernelMeta(collection, reported = {}) {
   return {
     kernel, arch, uname, procVersion, buildInfo, buildPlid, cmdline, id: idOut, buildSuffix,
     model: reported.model || 'unknown',
-    modelNumber: reported.modelNumber || '',
+    modelNumber: reported.modelNumber || reported.model_number || reported.ecpModelNumber || '',
+    modelName: reported.modelName || reported.model_name || '',
+    friendlyModelName: reported.friendlyModelName || reported.friendly_model_name || '',
+    modelDisplayName: reported.modelDisplayName || reported.modelDisplay || '',
+    vendor: reported.vendor || reported.vendorName || '',
+    hw: reported.hw || reported.hardware || reported.hardwareId || reported.ecpModel || '',
+    ecpHw: reported.ecpHw || '',
+    model_ids: reported.model_ids || reported.modelIds || [],
     os: reported.os || '',
     softwareBuild: reported.softwareBuild || '',
     buildNumber: reported.buildNumber || buildInfo,
@@ -190,6 +323,24 @@ export function matchTargets(meta, kernelsDoc) {
       const c = checks.find((x) => x.name === 'build');
       if (c) { c.ok = false; c.note = `sufixo esperado ${tSuffix}`; }
     }
+    const tNums = targetModelNumbers(target);
+    const tNames = targetModelNames(target);
+    const tModels = targetModelIds(target);
+    const expectedModel = (tNums.length || tNames.length)
+      ? `${tNums.join('/') || '?'}+${tNames.join('/') || '?'}`
+      : (tModels.join('/') || '?');
+    const dModels = deviceModelIds(meta);
+    const dNums = deviceModelNumberIds(meta);
+    const dNames = deviceModelNameIds(meta);
+    checks.push({
+      name: 'model',
+      expected: expectedModel,
+      actual: dModels.join('/') || '?',
+      ok: modelMatchesTarget(meta, target),
+      note: (!tModels.length && !tNums.length && !tNames.length)
+        ? 'alvo sem model_ids (bloqueado)'
+        : ((tNums.length || tNames.length) && (!dNums.length || !dNames.length) ? 'modelNumber/modelName vazio ou ambiguo (conservador: bloqueado)' : ''),
+    });
     return { target, checks, matched: checks.every((c) => c.ok) };
   });
   const matched = results.filter((r) => r.matched);
@@ -285,8 +436,14 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
     const osver = o.os_version || ([meta.os, meta.softwareBuild].filter(Boolean).join('.') || undefined);
     const build = o.build || meta.buildInfo || meta.buildNumber || undefined;
     const model = o.model || meta.model || 'unknown';
+    const reportedModelIds = [meta.modelNumber, meta.modelName, meta.friendlyModelName, meta.modelDisplayName].flatMap((x) => modelTokens(x));
+    const chosenModelIds = o.model_ids || (meta.model_ids?.length ? meta.model_ids : reportedModelIds);
     const target = makeTargetEntry(fullCand, {
       ...o, model, os_version: osver, build, arch: o.arch || meta.arch || undefined,
+      model_ids: chosenModelIds,
+      model_numbers: o.model_numbers || meta.modelNumber || undefined,
+      model_names: o.model_names || meta.modelName || meta.friendlyModelName || meta.modelDisplayName || undefined,
+      hw_models: o.hw_models || meta.hw || meta.model || undefined,
     }, 0);
     if (meta.uname) target.uname = meta.uname.replace(/^(\S+\s+)\S+/, '$1<hostname>');
     target._symbolEvidence = Object.fromEntries(SYMBOL_KEYS.filter((k) => target.offsets[k] && target.offsets[k] !== 'TODO').map((k) => [k, { symbol: k, addr: target.offsets[k] }]));
@@ -339,10 +496,15 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
   todos.push(t('kdTodoSuperroot'));
   todos.push(t('kdTodoValidate'));
   const osFull = [meta.os || '', meta.softwareBuild || ''].filter(Boolean).join('.') || 'TODO';
+  const draftModelIds = [meta.model, meta.modelNumber, meta.modelName, meta.modelDisplayName, meta.hw].flatMap((x) => modelTokens(x));
   const target = {
     id: `TODO-${slug(meta.modelNumber || meta.model)}-${meta.kernel || 'kernel'}`,
     ghostlock_version: 2,
     model: meta.model || 'unknown',
+    model_ids: draftModelIds,
+    model_numbers: modelTokens(meta.modelNumber),
+    model_names: modelTokens(meta.modelName || meta.friendlyModelName || meta.modelDisplayName),
+    hw_models: modelTokens(meta.hw || meta.model),
     os: osFull,
     build: meta.buildInfo || 'TODO',
     build_suffix: meta.buildSuffix || 'TODO',
@@ -396,7 +558,17 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
 export function validateDraftAgainstKernels(draft, kernelsDoc) {
   const t = draft?.targets?.[0];
   if (!t) return { ok: false, error: 'draft sem targets' };
-  const meta = { kernel: t.kernel, arch: t.arch, os: (t.os || '').split('.').slice(0, 3).join('.'), softwareBuild: (String(t.os || '').split('.')[3] || ''), buildInfo: t.build, buildNumber: t.build, uname: t.uname || '' };
+  const meta = {
+    kernel: t.kernel, arch: t.arch, os: (t.os || '').split('.').slice(0, 3).join('.'),
+    softwareBuild: (String(t.os || '').split('.')[3] || ''), buildInfo: t.build, buildNumber: t.build,
+    uname: t.uname || '', model: t.model || '',
+    modelNumber: t.modelNumber || targetModelNumbers(t)[0] || '',
+    modelName: t.modelName || targetModelNames(t)[0] || '',
+    friendlyModelName: t.friendlyModelName || '',
+    modelDisplayName: t.modelDisplayName || '',
+    hw: t.hw || targetHwModels(t)[0] || '',
+    model_ids: t.model_ids || t.modelIds || [],
+  };
   const match = matchTargets(meta, kernelsDoc);
   const out = { ok: !!match.best, matchedId: match.best?.target?.id || null, checks: match.results.map((r) => ({ id: r.target.id, matched: r.matched, checks: r.checks })) };
   if (match.best) {
@@ -427,6 +599,10 @@ export function summarizeCollection(collection, evaluation) {
   if (evaluation) {
     out.kernel = evaluation.meta.kernel;
     out.arch = evaluation.meta.arch;
+    out.model = evaluation.meta.model;
+    out.modelNumber = evaluation.meta.modelNumber || '';
+    out.modelName = evaluation.meta.modelName || '';
+    out.hw = evaluation.meta.hw || '';
     out.os = [evaluation.meta.os, evaluation.meta.softwareBuild].filter(Boolean).join('.');
     out.build = evaluation.meta.buildInfo;
     out.symbols = Object.fromEntries(Object.entries(evaluation.symbols).map(([k, v]) => [k, v.hex]));

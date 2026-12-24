@@ -1,12 +1,25 @@
 {
   "schema": 1,
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "default_target": "h536x-15.3.4.2402",
   "targets": [
     {
       "id": "h536x-15.0.4.5537",
       "ghostlock_version": 1,
       "model": "H536X / PTV24G5YR2CP",
+      "model_ids": [
+        "H536X",
+        "PTV24G5YR2CP"
+      ],
+      "model_numbers": [
+        "H536X"
+      ],
+      "model_names": [
+        "PTV24G5YR2CP"
+      ],
+      "hw_models": [
+        "H000X"
+      ],
       "os": "15.0.4.5537",
       "build": "G1G.04E05537A",
       "kernel": "4.9.118",
@@ -101,6 +114,19 @@
       "id": "h536x-15.3.4.2402",
       "ghostlock_version": 2,
       "model": "H536X / PTV24G5YR2CP",
+      "model_ids": [
+        "H536X",
+        "PTV24G5YR2CP"
+      ],
+      "model_numbers": [
+        "H536X"
+      ],
+      "model_names": [
+        "PTV24G5YR2CP"
+      ],
+      "hw_models": [
+        "H000X"
+      ],
       "os": "15.3.4.2402",
       "build": "DDG.34E02402A",
       "build_suffix": "34E02402A",

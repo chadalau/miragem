@@ -15,6 +15,15 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
 > [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ## Fluxo no PC/Android
+>
+> **Checagem de modelo específico:** o alvo estático/legacy/GhostLock só é usado
+> se o par H536X (`modelNumber=H536X` + `modelName=PTV24G5YR2CP`, de
+> roDeviceInfo/ECP pelo IP da TV) casar; `H000X` sozinho **não** valida (vários
+> modelos retornam H000X). OS/build iguais **não bastam** e campos vazios/ECP
+> 403/offline são conservadores: TCL com H000X, Element `G000X`/E450AC58R no
+> mesmo OS 15.0.4 build 5537 (ou qualquer modelo não confirmado) caem em
+> descoberta dinâmica ParseJSON + coleta uid501 segura com GhostLock bloqueado,
+> e o log avisa “modelo não validado / talvez compatível”.
 
 > **Antes de conectar (evita HTTP 403 em `/query/apps`):** na TV, ative
 > **Settings → System → Advanced system settings → Control by mobile apps →

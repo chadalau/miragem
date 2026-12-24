@@ -2,7 +2,7 @@
 // Puro JS (fflate): roda em Electron/Android/WebView e testes Node. Nao contem firmware/dumps/chaves.
 import { unzipSync, zipSync } from 'fflate';
 import { asBytes, md5 } from './bytes.js';
-import { V2_OFFSET_KEYS, isLegacyH536xIdentity, targetGhostlockVersion } from './kernels.js';
+import { V2_OFFSET_KEYS, isLegacyH536xIdentity, targetGhostlockVersion, h536xModelMetadataOk } from './kernels.js';
 
 export const PAYLOAD_OFFSET_KEYS = [
   '_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues', 'rb_erase', 'current_chrooted',
@@ -14,6 +14,21 @@ export const PAYLOAD_ALL_OFFSET_KEYS = [...PAYLOAD_OFFSET_KEYS, ...PAYLOAD_V2_OF
 
 const HEX_RE = /^0x[0-9a-fA-F]{1,8}$/;
 export function isHex32(v) { return typeof v === 'string' && HEX_RE.test(v.trim()); }
+function targetModelIdList(target) {
+  const raw = target?.model_ids ?? target?.modelIds;
+  const parts = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(',') : []);
+  const out = [];
+  for (const x of parts) {
+    const v = String(x ?? '').trim();
+    if (v && !/^TODO$/i.test(v) && !['?', 'UNKNOWN', 'GENERIC', 'ROKU', 'TV'].includes(v.toUpperCase())) out.push(v);
+  }
+  return [...new Set(out)];
+}
+function targetModelList(target, key, alias) {
+  const raw = target?.[key] ?? target?.[alias];
+  const parts = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(/[,\s/]+/) : []);
+  return [...new Set(parts.map((x) => String(x ?? '').trim()).filter((v) => v && !/^TODO$/i.test(v) && !['?', 'UNKNOWN', 'GENERIC'].includes(v.toUpperCase())))];
+}
 export function hex32Num(v) {
   if (typeof v === 'number' && Number.isFinite(v)) return v >>> 0;
   if (!isHex32(v)) return null;
@@ -41,6 +56,16 @@ export function validateDerivedTarget(target) {
   }
   for (const k of ['id', 'model', 'os', 'build', 'kernel', 'arch']) {
     if (!target[k] || isTodo(target[k])) missing.push(k);
+  }
+  if (!targetModelIdList(target).length) missing.push('model_ids');
+  if (/^h536x/i.test(String(target.id || ''))) {
+    const ids = targetModelIdList(target).map((x) => x.toUpperCase());
+    const nums = targetModelList(target, 'model_numbers', 'modelNumbers').map((x) => x.toUpperCase());
+    const names = targetModelList(target, 'model_names', 'modelNames').map((x) => x.toUpperCase());
+    if (!h536xModelMetadataOk(target) || nums.some((x) => ['G000X', 'E450AC58R'].includes(x)) || names.some((x) => ['G000X', 'E450AC58R'].includes(x))) {
+      missing.push('model_numbers/model_names');
+    }
+    if (ids.some((x) => ['G000X', 'E450AC58R'].includes(x))) missing.push('model_ids');
   }
   if (target.arch && !/arm/i.test(String(target.arch))) missing.push('arch');
   const sr = target.superroot || {};
@@ -128,6 +153,10 @@ export function targetEnvFromTarget(target) {
     `id=${envClean(target.id)}`,
     `ghostlock_version=${glv}`,
     `model=${envClean(target.model)}`,
+    `model_ids=${targetModelIdList(target).map(envClean).join(',')}`,
+    `model_numbers=${targetModelList(target, 'model_numbers', 'modelNumbers').map(envClean).join(',')}`,
+    `model_names=${targetModelList(target, 'model_names', 'modelNames').map(envClean).join(',')}`,
+    `hw_models=${targetModelList(target, 'hw_models', 'hwModels').map(envClean).join(',')}`,
     `os=${envClean(target.os)}`,
     `build=${envClean(target.build)}`,
     `build_suffix=${envClean(target.build_suffix || String(target.build).split('.').slice(1).join('.'))}`,

@@ -3,6 +3,7 @@
 import { base64ToBytes, utf8Decode } from './bytes.js';
 import { t } from './i18n.js';
 import { GITHUB_RELEASES_API, MIRAGEM_APP_VERSION, APP_VERSION } from './guides.js';
+import { modelMatchesTarget } from './kernels.js';
 
 export function parseVersion(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/i.exec(String(v ?? '').trim());
@@ -109,6 +110,13 @@ export function evaluateSupport({ summary = {}, deviceInfo = null, kernelsDoc = 
   const buildNumber = String(summary.buildNumber || d.buildNumber || '');
   const model = String(summary.modelNumber || d.modelNumber || summary.model || '');
   const modelName = String(summary.modelName || d.modelName || '');
+  const modelInfo = {
+    model: summary.model || d.model || '',
+    hw: summary.hw || summary.hardware || d.hw || d.hardware || '',
+    modelNumber: summary.modelNumber || d.modelNumber || '',
+    modelName: summary.modelName || d.modelName || '',
+    modelDisplayName: summary.modelDisplayName || d.modelDisplayName || '',
+  };
   const osFull = [osVersion, softwareBuild].filter(Boolean).join('.');
   const kernelMatches = [];
   for (const tgt of (kernelsDoc?.targets || [])) {
@@ -119,7 +127,7 @@ export function evaluateSupport({ summary = {}, deviceInfo = null, kernelsDoc = 
       (softwareBuild && buildCode && softwareBuild === buildCode) ||
       (buildNumber && (buildNumber === tgt.build || (tgtSuffix && buildNumber.includes(tgtSuffix))))
     );
-    const modelOk = !tgt.model || !model || !tgt.model.toLowerCase().includes(model.toLowerCase()) ? true : true;
+    const modelOk = modelMatchesTarget(modelInfo, tgt);
     if (osOk && buildOk && modelOk) kernelMatches.push(tgt);
   }
   const uafMatches = [];
@@ -128,8 +136,9 @@ export function evaluateSupport({ summary = {}, deviceInfo = null, kernelsDoc = 
     const swOk = !softwareBuild || String(tgt.software_build || '') === softwareBuild;
     const suffix = String(tgt.build_suffix || '');
     const buildOk = !suffix || !buildNumber || buildNumber.includes(suffix);
-    const abiOk = !tgt.arch || !model || true;
-    if (osOk && swOk && buildOk && abiOk) uafMatches.push(tgt);
+    const modelOk = modelMatchesTarget(modelInfo, tgt);
+    const archOk = !tgt.arch || String(tgt.arch).toLowerCase().startsWith('arm');
+    if (osOk && swOk && buildOk && archOk && modelOk) uafMatches.push(tgt);
   }
   const supported = kernelMatches.length > 0;
   const uafKnown = uafMatches.length > 0;

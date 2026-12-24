@@ -3,7 +3,7 @@
 import { unzipSync } from 'fflate';
 import { asBytes, base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from './bytes.js';
 import { parseTargetEnv, PAYLOAD_OFFSET_KEYS, PAYLOAD_V2_OFFSET_KEYS, validateDerivedTarget, targetEnvFromTarget } from './payload.js';
-import { isLegacyH536xIdentity, targetGhostlockVersion } from './kernels.js';
+import { isLegacyH536xIdentity, targetGhostlockVersion, modelTokens, deviceModelIds, targetModelIds, modelMatchesTarget, h536xModelMetadataOk } from './kernels.js';
 import { getPersistence, managerTweaksRun } from './manager.js';
 
 export const PERSIST_SCRIPT_PATH = 'data/root_persist_tv.sh';
@@ -25,8 +25,8 @@ function buildMatches(buildInfo, build, suffix) {
   return false;
 }
 
-/** Valida target.env derivado contra o kernel/build reais da TV (regras do payload.js). */
-export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '' } = {}) {
+/** Valida target.env derivado contra kernel/build/modelo reais da TV (regras do payload.js). */
+export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '', model = '', modelNumber = '', modelName = '', modelDisplayName = '', hw = '' } = {}) {
   const raw = String(envText || '');
   const errors = [];
   if (!raw.trim()) return { ok: false, errors: ['target.env vazio'], missing: ['target.env'], id: '' };
@@ -39,6 +39,25 @@ export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '
   if (!env.kernel) missing.push('kernel');
   if (kernel && env.kernel && String(env.kernel) !== String(kernel)) errors.push(`kernel divergente: ${env.kernel} != ${kernel}`);
   if (!buildMatches(buildInfo, env.build, env.build_suffix)) errors.push(`build divergente: ${env.build_suffix || env.build || '?'}`);
+  const envModelIds = modelTokens(env.model_ids || env.modelIds || '');
+  const envModelNumbers = modelTokens(env.model_numbers || '');
+  const envModelNames = modelTokens(env.model_names || '');
+  if (!envModelIds.length) missing.push('model_ids');
+  if (/^h536x/i.test(String(env.id || ''))) {
+    const bad = [...envModelIds, ...envModelNumbers, ...envModelNames].some((id) => id === 'G000X' || id === 'E450AC58R');
+    const metaTarget = { model_ids: envModelIds, model_numbers: envModelNumbers, model_names: envModelNames };
+    if (bad || !h536xModelMetadataOk(metaTarget)) {
+      errors.push('modelo/model_ids incompativel com alvo H536X (exige model_numbers=H536X + model_names=PTV24G5YR2CP; G000X/E450AC58R proibidos; H000X sozinho nao valida)');
+    }
+  }
+  const devInfo = { model, hw, modelNumber, modelName, modelDisplayName };
+  const devModelIds = deviceModelIds(devInfo);
+  if (devModelIds.length) {
+    const targetForModel = { model_ids: envModelIds, model_numbers: envModelNumbers, model_names: envModelNames };
+    if (!modelMatchesTarget(devInfo, targetForModel)) {
+      errors.push(`modelo/hardware divergente: TV=${devModelIds.join('/')} vs alvo=${[...envModelNumbers, ...envModelNames, ...envModelIds].join('/')}`);
+    }
+  }
   if (!env.apply || !env.apply.length) missing.push('apply');
   if (!Object.keys(env.flags || {}).length) missing.push('superroot.flags');
   const envTarget = {
@@ -100,13 +119,16 @@ export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '
   return { ok: all.length === 0, missing: all, errors, reason: all.slice(0, 8).join(', '), id: env.id || '', env };
 }
 
-function derivedMatchesDevice(target, { kernel, buildInfo }) {
+function derivedMatchesDevice(target, { kernel, buildInfo, model = '', modelNumber = '', modelName = '', modelDisplayName = '', hw = '' }) {
   if (!target) return false;
   const v = validateDerivedTarget(target);
   if (!v.ok) return false;
   if (kernel && target.kernel && String(target.kernel) !== String(kernel)) return false;
   if (!buildMatches(buildInfo, target.build, target.build_suffix)) return false;
-  return true;
+  const devInfo = { model, hw, modelNumber, modelName, modelDisplayName };
+  const devIds = deviceModelIds(devInfo);
+  if (devIds.length && !modelMatchesTarget(devInfo, target)) return false;
+  return targetModelIds(target).length > 0;
 }
 
 function mechanismFromRaw(raw = {}) {
@@ -125,10 +147,21 @@ export function evaluatePersistenceCapability(raw = {}, { derivedTarget = null, 
   const cap = raw.capability || raw || {};
   const kernel = String(raw.kernel || cap.kernel || raw.kernelRelease || raw.summary?.kernel || '');
   const buildInfo = String(raw.build_info || cap.build_info || raw.buildInfo || raw.firmware || '');
+  const device = {
+    model: raw.model || raw.summary?.model || '',
+    hw: raw.hw || raw.hardware || raw.hardwareId || raw.summary?.hw || '',
+    modelNumber: raw.modelNumber || raw.model_number || raw.summary?.modelNumber || '',
+    modelName: raw.modelName || raw.model_name || raw.summary?.modelName || '',
+    modelDisplayName: raw.modelDisplayName || raw.modelDisplay || '',
+  };
   const mechanismPresent = mechanismFromRaw(raw);
-  const targetValidated = raw.target_validated !== undefined
+  const legacyModel = { id: 'h536x-15.0.4.5537', model_ids: ['H536X', 'PTV24G5YR2CP'], model_numbers: ['H536X'], model_names: ['PTV24G5YR2CP'] };
+  const rawDevIds = deviceModelIds(device);
+  const legacyModelOk = !rawDevIds.length || modelMatchesTarget(device, legacyModel);
+  const rawValidated = raw.target_validated !== undefined
     ? truthy(raw.target_validated)
     : (cap.target_validated !== undefined ? truthy(cap.target_validated) : (kernel === '4.9.118' && /04E05537A/.test(buildInfo)));
+  const targetValidated = rawValidated && legacyModelOk;
   let payloadAvailable = false;
   let payloadSource = 'none';
   let targetId = String(raw.target_id || cap.target_id || '');
@@ -138,12 +171,12 @@ export function evaluatePersistenceCapability(raw = {}, { derivedTarget = null, 
     payloadAvailable = true;
     payloadSource = 'validated-h536x-legacy';
     if (!targetId) targetId = 'h536x-15.0.4.5537';
-  } else if (derivedTarget && derivedMatchesDevice(derivedTarget, { kernel, buildInfo })) {
+  } else if (derivedTarget && derivedMatchesDevice(derivedTarget, { kernel, buildInfo, ...device })) {
     payloadAvailable = true;
     payloadSource = 'derived-target';
     targetId = String(derivedTarget.id || targetId);
   } else if (typeof raw.target_env === 'string' && raw.target_env.trim()) {
-    envValid = validateTargetEnvForDevice(raw.target_env, { kernel, buildInfo });
+    envValid = validateTargetEnvForDevice(raw.target_env, { kernel, buildInfo, ...device });
     if (envValid.ok) { payloadAvailable = true; payloadSource = 'runtime-target.env'; targetId = envValid.id || targetId; }
   } else if (raw.state === 'experimental' && truthy(raw.payload_available)) {
     // saida confiavel do script TV (ja validou target.env/target.json)

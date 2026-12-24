@@ -54,6 +54,10 @@ def check_mode(out, tid, ver, mode, gx_md5):
     env = env_lines(os.path.join(out, "appx", "target.env"))
     assert env["id"] == tid, env.get("id")
     assert env["ghostlock_version"] == str(ver), env.get("ghostlock_version")
+    assert env.get("model_ids") == "H536X,PTV24G5YR2CP", env.get("model_ids")
+    assert env.get("model_numbers") == "H536X" and env.get("model_names") == "PTV24G5YR2CP"
+    assert env.get("hw_models") == "H000X"
+    assert "G000X" not in env.get("model_ids", "") and "E450AC58R" not in env.get("model_ids", "")
     if ver == 1:
         assert not any(k in env for k in V2_KEYS)
     else:
@@ -130,6 +134,7 @@ def test_tv_selector(td):
     assert st_leg["state"] == "validated" and st_leg["target_id"] == "h536x-15.0.4.5537"
     env = env_lines(os.path.join(base_leg, "appx", "target.env"))
     assert env["id"] == "h536x-15.0.4.5537" and env["ghostlock_version"] == "1"
+    assert env.get("model_ids") == "H536X,PTV24G5YR2CP"
     assert not any(k in env for k in V2_KEYS)
     assert open(os.path.join(base_leg, "MODE")).read().strip() == "validated"
     assert hashlib_md5(os.path.join(base_leg, "appx", "gx_bind_soft")) == "99f5bbc5174afe917fd04425ad389003"

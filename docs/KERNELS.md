@@ -33,6 +33,25 @@ ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 > v2; 15.3.4 recebe o v2 com os 5 campos). `data/targets/<id>.env|json` guarda
 > cada alvo para a persistência escolher pelo kernel/build real, e os binários
 > `target_config.h`/scripts recusam v2 no 15.0.4 ou v2 sem os 5 campos.
+>
+> **Checagem de modelo específico (H000X sozinho NÃO basta):** H536X exige o
+> par `model_numbers: ["H536X"]` + `model_names: ["PTV24G5YR2CP"]` (comparados
+> normalizados, sem substring) contra `roDeviceInfo.GetModelDetails()/
+> GetModelDisplayName()` e ECP `/query/device-info` **pelo IP da TV**
+> (`model-number`/`model-name`/`friendly-model-name`). `GetModel()` retornou
+> `H000X` na H536X, mas vários modelos Roku TV retornam `H000X`; por isso
+> `model_ids` do H536X é `["H536X","PTV24G5YR2CP"]` e `H000X` fica só em
+> `hw_models` (informativo, nunca aprova sozinho). `modelNumber`/`modelName`
+> vazios/ambíguos ou ECP 403/offline = não confirmado => bloqueia alvo
+> estático/legacy/GhostLock. Caso real de incompatibilidade: Element E450AC58R
+> com HW `G000X` (e TCL com `H000X` + modelNumber/modelName próprios) no mesmo
+> Roku OS 15.0.4 build 5537 **não** pode receber payload/offsets/legacy H536X —
+> o app ignora o alvo H536X, avisa “modelo não validado / talvez compatível” e
+> segue na descoberta dinâmica ParseJSON + coleta uid501 (`uname -a`/`kernel
+> raw`/build), sem GhostLock até modelo específico+kernel+build casarem com um
+> alvo validado. `target.env` inclui `model_ids=`/`model_numbers=`/
+> `model_names=`/`hw_models=` e os validadores (app/Studio/persistência/TV)
+> recusam env sem modelo ou com modelo divergente.
 
 > **EN (short):** `kernels.json` is the supported-kernel registry. Miragem runs
 > on Roku OS 15.0.4/15.3.4 via Ginga/DTV Play or, without Ginga, via the
@@ -55,6 +74,10 @@ ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
       "id": "h536x-15.0.4.5537",
       "ghostlock_version": 1,
       "model": "H536X / PTV24G5YR2CP",
+      "model_ids": ["H536X", "PTV24G5YR2CP"],
+      "model_numbers": ["H536X"],
+      "model_names": ["PTV24G5YR2CP"],
+      "hw_models": ["H000X"],
       "os": "15.0.4.5537",
       "build": "G1G.04E05537A",
       "kernel": "4.9.118",
@@ -73,6 +96,9 @@ ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 | `ghostlock_version` | int | **obrigatório no alvo**: `1` = GhostLock v1 legacy (somente `h536x-15.0.4.5537`/4.9.118/`04E05537A`, sem os 5 campos v2) ou `2` = GhostLock v2 (demais alvos, exige os 5 campos v2) |
 | `default_target` | string (raiz) | `id` preferido/default/latest (hoje `h536x-15.3.4.2402`); o app/Studio/persistência ainda escolhem pelo OS/build/kernel real da TV |
 | `model` | string | modelo comercial / codinome que a TV reporta |
+| `model_ids` | array | **obrigatório**: IDs de modelo aceitos (normalizados; H536X = `["H536X","PTV24G5YR2CP"]`; **não** usar `H000X` genérico). OS/build iguais **não** bastam; sem interseção explícita ou modelo vazio/genérico o alvo é recusado. |
+| `model_numbers` / `model_names` | array | **obrigatórios no H536X**: par específico `["H536X"]` + `["PTV24G5YR2CP"]` (ECP/roDeviceInfo model-number+model-name; ambos precisam casar; vazio/ambíguo/ECP offline bloqueia). |
+| `hw_models` | array | informativo (ex.: `["H000X"]`); **sozinho nunca aprova alvo** (vários modelos retornam H000X). `G000X`/Element proibido em H536X. |
 | `os` | string | versão do Roku OS, como em `/etc/BUILD_PLID` ou no update |
 | `build` | string | build interno do OS (opcional, mas recomendado) |
 | `kernel` | string | `uname -r` / versão do Linux |

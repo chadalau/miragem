@@ -57,7 +57,7 @@ export function makeFixtureCollection() {
 }
 
 export function reportedFixture() {
-  return { host: '192.0.2.10', model: 'H536X / PTV24G5YR2CP', modelNumber: 'H536X', os: '15.0.4', softwareBuild: '5537', buildNumber: 'G1G.04E05537A' };
+  return { host: '192.0.2.10', model: 'H536X / PTV24G5YR2CP', hw: 'H000X', modelNumber: 'H536X', modelName: 'PTV24G5YR2CP', os: '15.0.4', softwareBuild: '5537', buildNumber: 'G1G.04E05537A' };
 }
 
 export function realCollectionAvailable() {

@@ -29,7 +29,12 @@
 > kernel/build real e **recusam** mistura (v2 no 15.0.4, v1 fora do 15.0.4,
 > v2 sem os 5 campos, ou env de outra build). Na H536X 15.3.4.2402 o gate
 > continua conservador: `state=experimental` (confirmar risco), embora o reboot
-> real já tenha sido validado nessa build.
+> real já tenha sido validado nessa build. O `target.env` também carrega
+> `model_ids`/`model_numbers`/`model_names`/`hw_models` e os validadores
+> (`payload.js`, `persistence.js`, `root_persist.sh`/`root_persist_tv.sh`) exigem
+> o par H536X (`model_numbers=H536X` + `model_names=PTV24G5YR2CP`, sem `H000X`
+> genérico/`G000X`/`E450AC58R`); o app só gera/instala o env depois de confirmar
+> o modelo específico.
 
 ## 1. Como o mecanismo é detectado (capacidade, não modelo)
 

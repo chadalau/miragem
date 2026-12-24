@@ -131,7 +131,7 @@ test('evaluateSupport: H536X suportada, kernel desconhecido vira port positivo (
 
   // build conhecida no brightscript_targets mas kernel ainda nao validado
   const buildOnly = evaluateSupport({
-    summary: { modelNumber: 'H536X', osVersion: '15.0.4', softwareBuild: '5537', buildNumber: 'G1G.04E05537A' },
+    summary: { model: 'H000X', modelNumber: 'H536X', modelName: 'PTV24G5YR2CP', osVersion: '15.0.4', softwareBuild: '5537', buildNumber: 'G1G.04E05537A' },
     kernelsDoc: { targets: [] }, targetsDoc: TARGETS,
   });
   assert.equal(buildOnly.supported, false); assert.equal(buildOnly.uafKnown, true);

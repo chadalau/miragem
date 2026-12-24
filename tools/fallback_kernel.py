@@ -2305,6 +2305,76 @@ def is_legacy_h536x_identity(tid, build, kernel):
             "04E05537A" in str(build or ""))
 
 
+DEFAULT_H536X_MODEL_IDS = ["H536X", "PTV24G5YR2CP"]
+DEFAULT_H536X_MODEL_NUMBERS = ["H536X"]
+DEFAULT_H536X_MODEL_NAMES = ["PTV24G5YR2CP"]
+DEFAULT_H536X_HW_MODELS = ["H000X"]
+GENERIC_MODEL_IDS = {"", "?", "UNKNOWN", "UNKNOWNMODEL", "GENERIC", "ROKU",
+                     "ROKUTV", "TV", "NONE", "N/A", "NA", "TODO", "DEFAULT",
+                     "DEVICE", "MODEL", "MODELO", "UNNAMED"}
+
+
+def _split_model_tokens(value):
+    parts = []
+    if isinstance(value, (list, tuple)):
+        raw_items = list(value)
+    elif isinstance(value, str):
+        raw_items = re.split(r"[,/\s]+", value)
+    elif value is None:
+        raw_items = []
+    else:
+        raw_items = [value]
+    for item in raw_items:
+        s = str(item or "").strip().upper()
+        if s in GENERIC_MODEL_IDS:
+            continue
+        for tok in re.split(r"[^A-Z0-9._-]+", s):
+            if len(tok) >= 2 and tok not in GENERIC_MODEL_IDS and tok not in parts:
+                parts.append(tok)
+    return parts
+
+
+def normalize_model_ids(value, model=None, model_numbers=None, model_names=None):
+    """Lista normalizada de modelo (model_ids) para o alvo.
+
+    H536X NAO pode ser aprovado por H000X/OS/build sozinhos: model_ids do
+    H536X e' H536X/PTV24G5YR2CP; o par especifico vai em model_numbers/
+    model_names (H000X fica so' em hw_models, informativo).
+    """
+    parts = _split_model_tokens(value)
+    if not parts and model and str(model).strip().upper() not in GENERIC_MODEL_IDS:
+        toks = _split_model_tokens(str(model))
+        if any(t in ("H536X", "PTV24G5YR2CP") for t in toks):
+            parts = list(DEFAULT_H536X_MODEL_IDS)
+        else:
+            parts = toks
+    return parts
+
+
+def normalize_target_model_fields(opts, model):
+    opts = opts or {}
+    model_tokens = _split_model_tokens(model)
+    known_h536x = any(t in ("H536X", "PTV24G5YR2CP") for t in model_tokens) or any(
+        t in ("H536X", "PTV24G5YR2CP") for t in _split_model_tokens(opts.get("model_ids") or opts.get("modelIds")))
+    model_ids = normalize_model_ids(opts.get("model_ids") or opts.get("modelIds"), model,
+                                    opts.get("model_numbers"), opts.get("model_names"))
+    if any(t in ("H536X", "PTV24G5YR2CP") for t in model_ids):
+        known_h536x = True
+    model_numbers = _split_model_tokens(opts.get("model_numbers") or opts.get("modelNumbers"))
+    if not model_numbers and known_h536x:
+        model_numbers = list(DEFAULT_H536X_MODEL_NUMBERS)
+    model_names = _split_model_tokens(opts.get("model_names") or opts.get("modelNames"))
+    if not model_names and known_h536x:
+        model_names = list(DEFAULT_H536X_MODEL_NAMES)
+    hw_models = _split_model_tokens(opts.get("hw_models") or opts.get("hwModels"))
+    if not hw_models and known_h536x:
+        hw_models = list(DEFAULT_H536X_HW_MODELS)
+    bad = {"G000X", "E450AC58R"}
+    if known_h536x and (set(model_ids + model_numbers + model_names) & bad):
+        raise ValueError("H536X nao pode incluir G000X/E450AC58R em model_ids/model_numbers/model_names")
+    return model_ids, model_numbers, model_names, hw_models
+
+
 def make_target_entry(candidate, opts=None, index=0):
     opts = opts or {}
     info = candidate.get("kernel_info", {})
@@ -2362,10 +2432,15 @@ def make_target_entry(candidate, opts=None, index=0):
         grsec_block = "0x%x" % grsec_block
     if isinstance(grsec_lock, int):
         grsec_lock = "0x%x" % grsec_lock
+    model_ids, model_numbers, model_names, hw_models = normalize_target_model_fields(opts, model)
     entry = {
         "id": tid,
         "ghostlock_version": glv,
         "model": model,
+        "model_ids": model_ids,
+        "model_numbers": model_numbers,
+        "model_names": model_names,
+        "hw_models": hw_models,
         "os": osver,
         "build": build,
         "build_suffix": opts.get("build_suffix") or suffix,
@@ -2539,6 +2614,7 @@ def build_draft(summary, extra_symbols=None):
                   "derivar os offsets; NAO use sem validar na TV (docs/PORTING.md/KERNELS.md)."),
         "targets": [{
             "id": "TODO-<modelo>-%s" % (kernel or "kernel"), "ghostlock_version": 2, "model": model,
+            "model_ids": [], "model_numbers": [], "model_names": [], "hw_models": [],
             "os": plid or "TODO", "build": build_raw or "TODO",
             "build_suffix": build_suffix, "kernel": kernel, "uname": uname,
             "arch": "armv7" if "armv7" in uname else "TODO",
@@ -2583,6 +2659,14 @@ def main():
     ap.add_argument("--report", default=None, help="caminho do port-report.json (default OUT/port-report.json)")
     ap.add_argument("--target-id", default=None)
     ap.add_argument("--model", default=None)
+    ap.add_argument("--model-ids", default=None,
+                    help="lista CSV de model_ids compativeis (H536X usa H536X,PTV24G5YR2CP); obrigatoria para match seguro")
+    ap.add_argument("--model-numbers", default=None,
+                    help="lista CSV de model-number especificos (ex.: H536X; OBRIGATORIO para alvo H536X)")
+    ap.add_argument("--model-names", default=None,
+                    help="lista CSV de model-name especificos (ex.: PTV24G5YR2CP; OBRIGATORIO para alvo H536X)")
+    ap.add_argument("--hw-models", default=None,
+                    help="lista CSV de HW/models informativos (ex.: H000X; sozinho NUNCA aprova H536X)")
     ap.add_argument("--os-version", default=None)
     ap.add_argument("--build", default=None)
     ap.add_argument("--build-suffix", default=None)
@@ -2672,7 +2756,9 @@ def main():
             candidates.append(k)
         open(os.path.join(outdir, "update_roku_analysis.json"), "w").write(json.dumps(r, indent=2) + "\n")
     # metadados do alvo: deduzir build do update/main se nao passado
-    opts = {"target_id": args.target_id, "model": args.model, "os_version": args.os_version,
+    opts = {"target_id": args.target_id, "model": args.model, "model_ids": args.model_ids,
+            "model_numbers": args.model_numbers, "model_names": args.model_names,
+            "hw_models": args.hw_models, "os_version": args.os_version,
             "build": args.build, "build_suffix": args.build_suffix, "arch": args.arch,
             "kimage": args.kimage,
             "verified": [x.strip() for x in (args.verified or "").split(",") if x.strip()],

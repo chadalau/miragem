@@ -2,6 +2,19 @@
   "id": "h536x-15.3.4.2402",
   "ghostlock_version": 2,
   "model": "H536X / PTV24G5YR2CP",
+  "model_ids": [
+    "H536X",
+    "PTV24G5YR2CP"
+  ],
+  "model_numbers": [
+    "H536X"
+  ],
+  "model_names": [
+    "PTV24G5YR2CP"
+  ],
+  "hw_models": [
+    "H000X"
+  ],
   "os": "15.3.4.2402",
   "build": "DDG.34E02402A",
   "build_suffix": "34E02402A",
