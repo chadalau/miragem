@@ -40,11 +40,11 @@ test('apps.sh: retag mantem ID original, id_order lexicografico, espelho SdkLaun
   assert.ok(!/\bexp\s*=/.test(apps), 'nao usar nome de funcao builtin awk (exp) como variavel');
 });
 
-test('app Roku 1.2.10: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
+test('app Roku 1.2.11: slot picker so oculta seguros, nota/abrir app, reapply e i18n PT/EN', () => {
   const manifest = read('apps/miragem-roku/manifest');
-  assert.ok(manifest.includes('build_version=10'));
+  assert.ok(manifest.includes('build_version=11'));
   const brs = read('apps/miragem-roku/components/MiragemScene.brs');
-  assert.ok(brs.includes('m.appVersion = "1.2.10"'));
+  assert.ok(brs.includes('m.appVersion = "1.2.11"'));
   assert.ok(brs.includes('if not jsonFlag(sl, "safe") then skip = true'));
   assert.ok(brs.includes('"store_launch"'));
   assert.ok(brs.includes('sendRemote("launch", "", rt, "")'));
@@ -138,15 +138,19 @@ test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragem
   for (const src of [boot, pc, tv]) {
     assert.ok(src.includes('/nvram/miragem/rootpersist/ENABLED') || src.includes('$BASE/ENABLED'), 'deve respeitar ENABLED');
   }
-  // Privacy auto-ativado no boot nos dois after_root (apply, nunca restore)
+  // Privacy ELF integrado no boot nos dois after_root (config allowlist + migracao legado, nunca restore)
   for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
     const ar = read(f);
-    assert.ok(ar.includes('privacy_auto_apply'), f);
+    assert.ok(ar.includes('privacy_boot_autostart'), f);
+    assert.ok(ar.includes('privacy_config_state'), f);
+    assert.ok(ar.includes('/nvram/miragem/autostart.conf'), f);
+    assert.ok(ar.includes('/nvram/miragem/bin/miragem-privacy'), f);
+    assert.ok(ar.includes('miragemprivacy:/nvram/miragem/bin/miragem-privacy'), f);
+    assert.ok(ar.includes('privacy_legacy_state'), f);
     assert.ok(ar.includes('/nvram/miragem/apps/privacy.meta'), f);
     assert.ok(ar.includes('/nvram/miragem/privacy/enabled'), f);
-    assert.ok(ar.includes('data/privacy.sh'), f);
     assert.ok(ar.includes('privacy-boot.log'), f);
-    assert.ok(ar.includes('"$_pscript" apply'), f);
+    assert.equal(ar.includes('privacy_auto_apply'), false, f + ' nao deve manter auto apply antigo');
     assert.equal(/"\$_pscript" restore/.test(ar), false, f + ' nao pode chamar restore no boot');
   }
   const c = read('tools/miragemd.c');
@@ -154,7 +158,7 @@ test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragem
   assert.ok(c.includes('/api/persistence') || c.includes('"persistence"'));
   assert.ok(c.includes('persist_hook_path'));
   assert.ok(c.includes('SharedObjectNumPages'));
-  // build do app inclui data/root_persist_*.sh (fora de bin/ -> bundle 30 arquivos)
+  // build do app inclui data/root_persist_*.sh (fora de bin/ -> bundle 31 arquivos com ELF)
   const buildPy = read('tools/build_parsejson_app.py');
   assert.ok(buildPy.includes('root_persist_tv.sh'));
   assert.ok(buildPy.includes('root_persist_boot.sh'));

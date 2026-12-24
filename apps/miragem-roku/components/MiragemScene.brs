@@ -9,7 +9,7 @@ sub init()
     m.defaultStore = "https://raw.githubusercontent.com/teogabrielofc/miragem-apps/main/index.json"
     m.defaultLang = "auto"
     m.defaultLaunchId = "dev"
-    m.appVersion = "1.2.10"
+    m.appVersion = "1.2.11"
     m.debugForceInstaller = false
     m.debugSkipGhostlock = false
     m.debugForceKernelUnsupported = false
@@ -99,6 +99,11 @@ sub init()
     m.rpLoading = false
     m.rpBusy = false
     m.rpError = ""
+    m.pvStatus = invalid
+    m.pvLoaded = false
+    m.pvLoading = false
+    m.pvBusy = false
+    m.pvError = ""
     m.modalOpen = false
     m.modalAction = ""
     m.modalData = invalid
@@ -430,7 +435,30 @@ sub setupStrings()
             rp_foreign_title: "Hook externo detectado",
             rp_foreign_body: "O arquivo do hook tem conteúdo diferente do Miragem; não foi alterado. Verifique /nvram/SharedObjectNumPages manualmente.",
             rp_attempts_short: "tentativas",
-            rp_reboot_note: "Sem reboot automático."
+            rp_reboot_note: "Sem reboot automático.",
+            set_privacy: "Miragem Privacy (ELF nativo)",
+            pv_refresh: "Atualizar status do Privacy",
+            pv_loading: "Consultando Privacy…",
+            pv_pending: "Status do Privacy não carregado",
+            pv_busy: "Operação do Privacy em andamento…",
+            pv_offline: "Manager offline: não dá para consultar/alterar o Privacy agora.",
+            pv_error: "Falha no Privacy",
+            pv_active: "Ativo", pv_limited: "limitado", pv_disabled: "Desligado",
+            pv_inactive: "Inativo", pv_partial: "Parcial", pv_legacy: "modo legado",
+            pv_not_configured: "Não habilitado no boot",
+            pv_btn_enable: "Ativar proteção",
+            pv_btn_disable: "Desativar e restaurar",
+            pv_toast_enabled: "Privacy ativado e salvo em autostart.conf.",
+            pv_toast_disabled: "Privacy desativado e estado original restaurado.",
+            pv_fail_title: "Miragem Privacy",
+            pv_confirm_enable_title: "Ativar Miragem Privacy?",
+            pv_confirm_enable_body: "Grava a linha allowlist em /nvram/miragem/autostart.conf e executa o ELF nativo agora. No próximo boot, o Privacy é aplicado automaticamente após root+superroot. Em Roku OS 15.3.4 o firewall IPv4 fica em modo sinkhole (limitado, sem IPv6).",
+            pv_confirm_disable_title: "Desativar e restaurar Privacy?",
+            pv_confirm_disable_body: "Remove a linha de /nvram/miragem/autostart.conf, executa o ELF restore (remove firewall/hosts/DNS da sessão e restaura o LinkDB real+overlay pelo backup) e não reaplica no próximo boot.",
+            pv_requires_root: "Requer root+superroot ativos para aplicar o Privacy.",
+            pv_unsupported_title: "Privacy indisponível",
+            pv_unsupported_body: "O ELF miragem-privacy ainda não está instalado em /nvram/miragem/bin. Reaplique/atualize o root persistente ou abra o root para fazer o staging; depois tente de novo.",
+            pv_hint: "OK confirma · Back cancela"
         },
         en: {
             nav_home: "Home", nav_system: "System",
@@ -590,7 +618,30 @@ sub setupStrings()
             rp_foreign_title: "Foreign hook detected",
             rp_foreign_body: "Hook file content differs from Miragem; it was not changed. Check /nvram/SharedObjectNumPages manually.",
             rp_attempts_short: "attempts",
-            rp_reboot_note: "No automatic reboot."
+            rp_reboot_note: "No automatic reboot.",
+            set_privacy: "Miragem Privacy (native ELF)",
+            pv_refresh: "Refresh Privacy status",
+            pv_loading: "Checking Privacy…",
+            pv_pending: "Privacy status not loaded",
+            pv_busy: "Privacy operation in progress…",
+            pv_offline: "Manager offline: cannot check/change Privacy right now.",
+            pv_error: "Privacy failed",
+            pv_active: "Active", pv_limited: "limited", pv_disabled: "Off",
+            pv_inactive: "Inactive", pv_partial: "Partial", pv_legacy: "legacy mode",
+            pv_not_configured: "Not enabled at boot",
+            pv_btn_enable: "Enable protection",
+            pv_btn_disable: "Disable and restore",
+            pv_toast_enabled: "Privacy enabled and saved to autostart.conf.",
+            pv_toast_disabled: "Privacy disabled and original state restored.",
+            pv_fail_title: "Miragem Privacy",
+            pv_confirm_enable_title: "Enable Miragem Privacy?",
+            pv_confirm_enable_body: "Writes the allowlist line to /nvram/miragem/autostart.conf and runs the native ELF now. On the next boot Privacy is applied automatically after root+superroot. On Roku OS 15.3.4 the IPv4 firewall runs in sinkhole mode (limited, no IPv6).",
+            pv_confirm_disable_title: "Disable and restore Privacy?",
+            pv_confirm_disable_body: "Removes the line from /nvram/miragem/autostart.conf, runs the ELF restore (removes session firewall/hosts/DNS and restores real+overlay LinkDB from backup) and does not reapply on next boot.",
+            pv_requires_root: "Requires active root+superroot to apply Privacy.",
+            pv_unsupported_title: "Privacy unavailable",
+            pv_unsupported_body: "The miragem-privacy ELF is not installed in /nvram/miragem/bin yet. Re-stage/update root persistence or enter root to stage it, then try again.",
+            pv_hint: "OK confirms · Back cancels"
         }
     }
 end sub
@@ -985,8 +1036,8 @@ sub onPollTick()
         if rpSec - m.rpTaskStartedAt > m.rpTaskTimeout + 2 then
             m.rpTask.control = "STOP"
             m.rpTaskBusy = false
-            rres = { reqId: m.rpTaskReqId, ok: false, status: 0, body: "", error: "timeout (app)", url: m.manager + "/api/tweaks/run" }
-            handleRootPersistResult(m.rpTaskTag, m.rpTaskAction, rres)
+            rres = { reqId: m.rpTaskReqId, ok: false, status: 0, body: "", error: "timeout (app)", url: m.rpTask.url }
+            handleRpDispatch(m.rpTaskTag, m.rpTaskAction, rres)
         end if
     end if
     if m.pumpTicks > 0 then
@@ -2783,7 +2834,15 @@ sub onRpTaskPayload()
     if res = invalid then return
     if res.reqId <> m.rpTaskReqId then return
     m.rpTaskBusy = false
-    handleRootPersistResult(m.rpTaskTag, m.rpTaskAction, res)
+    handleRpDispatch(m.rpTaskTag, m.rpTaskAction, res)
+end sub
+
+sub handleRpDispatch(tag as String, action as String, res as Object)
+    if Left(tag, 3) = "pv_" then
+        handlePrivacyResult(tag, action, res)
+    else
+        handleRootPersistResult(tag, action, res)
+    end if
 end sub
 
 sub queueRootPersist(action as String, allowExp as Boolean)
@@ -2829,6 +2888,186 @@ sub loadRootPersist(force as Boolean)
         return
     end if
     queueRootPersist("status", false)
+end sub
+
+sub loadPrivacy(force as Boolean)
+    if m.pvLoading or m.pvBusy or m.rpTaskBusy then return
+    if m.pvLoaded and not force then return
+    if not m.statusOnline then
+        m.pvError = T("pv_offline")
+        return
+    end if
+    queuePrivacy("status")
+end sub
+
+function privacySummaryText() as String
+    if m.pvLoading then return T("pv_loading")
+    if m.pvError <> "" and m.pvStatus = invalid then return T("pv_error") + ": " + clip(m.pvError, 80)
+    if m.pvStatus = invalid then return T("pv_pending")
+    if not jsonFlag(m.pvStatus, "ok") then
+        e = firstStr(m.pvStatus, ["error", "msg"])
+        if e = "" then e = m.pvError
+        if e = "" then e = T("pv_error")
+        return clip(T("pv_error") + ": " + e, 170)
+    end if
+    st = getStr(m.pvStatus, "state")
+    bootOn = jsonFlag(m.pvStatus, "boot_enabled")
+    if st = "active" then
+        out = T("pv_active")
+        if jsonFlag(m.pvStatus, "limited") then out = out + " · " + T("pv_limited")
+    else if st = "disabled" or st = "inactive" then
+        if bootOn then out = T("pv_inactive") else out = T("pv_disabled")
+        if not bootOn then out = out + " · " + T("pv_not_configured")
+    else if st = "partial" then
+        out = T("pv_partial")
+    else
+        out = st
+    end if
+    if jsonFlag(m.pvStatus, "legacy") then out = out + " · " + T("pv_legacy")
+    ld = m.pvStatus.linkdb
+    if ld <> invalid and ld.ok <> invalid then
+        out = out + " · LinkDB " + Str(getInt(ld, "matched")).Trim() + "/" + Str(getInt(ld, "total")).Trim()
+    end if
+    fw = m.pvStatus.firewall
+    if fw <> invalid then
+        mode = getStr(fw, "mode")
+        if mode = "sinkhole_only" then out = out + " · IPv4 sinkhole"
+        if mode = "payload" then out = out + " · firewall payload"
+    end if
+    return clip(out, 170)
+end function
+
+function privacyActionLabel() as String
+    if m.pvBusy or m.pvLoading then return T("loading")
+    if m.pvStatus = invalid then return T("refresh")
+    if not jsonFlag(m.pvStatus, "ok") then return T("refresh")
+    st = getStr(m.pvStatus, "state")
+    if jsonFlag(m.pvStatus, "boot_enabled") or st = "active" or st = "partial" then return T("pv_btn_disable")
+    return T("pv_btn_enable")
+end function
+
+function privacyStatusColor() as String
+    if m.pvStatus = invalid then return "0x9A8FA3FF"
+    if not jsonFlag(m.pvStatus, "ok") then return "0xA3505FFF"
+    st = getStr(m.pvStatus, "state")
+    if st = "active" and not jsonFlag(m.pvStatus, "limited") then return "0x2F7D5BFF"
+    if st = "active" and jsonFlag(m.pvStatus, "limited") then return "0xB8860BFF"
+    if st = "partial" or st = "disabled" then return "0xA3505FFF"
+    return "0x4B3A55FF"
+end function
+
+sub privacyRowAction()
+    if m.pvBusy or m.pvLoading or m.rpTaskBusy then
+        showToast(T("pv_busy"))
+        return
+    end if
+    if not m.statusOnline then
+        showModal(T("pv_fail_title"), T("pv_offline"), T("modal_hint"))
+        return
+    end if
+    if not m.pvLoaded or m.pvStatus = invalid then
+        loadPrivacy(true)
+        showToast(T("pv_loading"))
+        refreshView()
+        return
+    end if
+    if not jsonFlag(m.pvStatus, "ok") then
+        showModal(T("pv_unsupported_title"), T("pv_unsupported_body") + Chr(10) + Chr(10) + getStr(m.pvStatus, "error"), T("modal_hint"))
+        return
+    end if
+    if not jsonFlag(m.pvStatus, "superroot") then
+        showModal(T("pv_fail_title"), T("pv_requires_root"), T("modal_hint"))
+        return
+    end if
+    st = getStr(m.pvStatus, "state")
+    if jsonFlag(m.pvStatus, "boot_enabled") or st = "active" or st = "partial" then
+        showActionModal(T("pv_confirm_disable_title"), T("pv_confirm_disable_body"), T("pv_hint"), "pv_disable", invalid)
+    else
+        showActionModal(T("pv_confirm_enable_title"), T("pv_confirm_enable_body"), T("pv_hint"), "pv_enable", invalid)
+    end if
+end sub
+
+sub queuePrivacy(action as String)
+    if m.pvBusy or m.pvLoading or m.rpTaskBusy then return
+    isStatus = (action = "status")
+    if isStatus then
+        m.pvLoading = true
+        tag = "pv_status"
+    else
+        m.pvBusy = true
+        tag = "pv_action"
+    end if
+    m.rpSeq = m.rpSeq + 1
+    m.rpTaskReqId = "pv" + Str(m.rpSeq).Trim()
+    m.rpTaskTag = tag
+    m.rpTaskAction = action
+    m.rpTaskBusy = true
+    m.rpTaskStartedAt = CreateObject("roDateTime").AsSeconds()
+    m.rpTaskTimeout = 32
+    m.rpTask.reqId = m.rpTaskReqId
+    m.rpTask.url = m.manager + "/api/privacy"
+    if isStatus then
+        m.rpTask.method = "GET"
+        m.rpTask.body = ""
+    else
+        m.rpTask.method = "POST"
+        m.rpTask.body = "action=" + urlEncode(action)
+    end if
+    m.rpTask.op = "http"
+    m.rpTask.filePath = ""
+    m.rpTask.contentType = ""
+    m.rpTask.timeoutSec = 32
+    print "MIRAGEM: privacy action="; action
+    m.rpTask.control = "RUN"
+end sub
+
+sub handlePrivacyResult(tag as String, action as String, res as Object)
+    outer = invalid
+    if res <> invalid and res.ok then outer = parseJson(res.body)
+    if tag = "pv_status" then
+        m.pvLoading = false
+        if outer <> invalid then
+            m.pvStatus = outer
+            if jsonFlag(outer, "ok") then
+                m.pvError = ""
+                m.pvLoaded = true
+                print "MIRAGEM: privacy status="; getStr(outer, "state"); " limited="; jsonFlag(outer, "limited"); " legacy="; jsonFlag(outer, "legacy")
+            else
+                m.pvLoaded = true
+                m.pvError = firstStr(outer, ["error", "msg"])
+                if m.pvError = "" then m.pvError = T("pv_error")
+                print "MIRAGEM: privacy status fail err="; m.pvError
+            end if
+        else
+            m.pvError = res.error
+            if m.pvError = "" then m.pvError = T("pv_error")
+            if res.body <> "" then m.pvError = clip(res.body, 160)
+            print "MIRAGEM: privacy status fail err="; m.pvError
+        end if
+    else
+        m.pvBusy = false
+        ok = false
+        emsg = ""
+        if outer <> invalid then
+            ok = jsonFlag(outer, "ok")
+            emsg = firstStr(outer, ["error", "msg"])
+            if outer.status <> invalid then m.pvStatus = outer.status
+        else
+            emsg = res.error
+            if emsg = "" then emsg = clip(res.body, 300)
+        end if
+        if ok then
+            if action = "enable" then showToast(T("pv_toast_enabled")) else showToast(T("pv_toast_disabled"))
+            m.pvError = ""
+            m.pvLoaded = true
+            queuePrivacy("status")
+        else
+            if emsg = "" then emsg = T("pv_fail_title")
+            showModal(T("pv_fail_title"), clip(emsg, 2200), T("modal_hint"))
+            queuePrivacy("status")
+        end if
+    end if
+    refreshView()
 end sub
 
 function rpSummaryText() as String
@@ -2914,12 +3153,15 @@ end sub
 
 sub renderSettings()
     if not m.rpLoaded and not m.rpLoading and not m.rpBusy and not m.rpTaskBusy and m.statusOnline then loadRootPersist(false)
+    if not m.pvLoaded and not m.pvLoading and not m.pvBusy and not m.rpTaskBusy and m.statusOnline then loadPrivacy(false)
     setViewHeader(T("eyebrow"), T("settings_title"), T("settings_sub"))
     m.top.findNode("tiles").visible = false
     m.top.findNode("rows").translation = [416, 312]
     m.rows = []
     m.rows.Push(mkRow(T("set_rp"), rpSummaryText(), rpActionLabel(), "settings_rootpersist", invalid, rpStatusColor()))
     m.rows.Push(mkRow(T("rp_refresh"), "POST /api/tweaks/run · data/root_persist_tv.sh status", T("refresh"), "rp_refresh", invalid, "0x4B3A55FF"))
+    m.rows.Push(mkRow(T("set_privacy"), privacySummaryText(), privacyActionLabel(), "settings_privacy", invalid, privacyStatusColor()))
+    m.rows.Push(mkRow(T("pv_refresh"), "GET /api/privacy", T("refresh"), "pv_refresh", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_reapply"), "POST /api/apps/reapply · Doom/Privacy", T("set_reapply_do"), "settings_reapply", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_manager"), m.manager, T("edit"), "settings_edit_manager", invalid, "0x4B3A55FF"))
     m.rows.Push(mkRow(T("set_store"), m.storeUrl, T("edit"), "settings_edit_store", invalid, "0x4B3A55FF"))
@@ -2991,6 +3233,7 @@ sub refreshCurrent()
         loadStore(true)
     else if m.view = "settings" then
         loadRootPersist(true)
+        loadPrivacy(true)
     else
         showToast(T("toast_refresh"))
     end if
@@ -3079,6 +3322,17 @@ sub activateRow(index as Integer)
             refreshView()
         else
             showToast(T("rp_busy"))
+        end if
+    else if tag = "settings_privacy" then
+        privacyRowAction()
+    else if tag = "pv_refresh" then
+        if not m.pvBusy and not m.pvLoading and not m.rpTaskBusy then
+            m.pvError = ""
+            loadPrivacy(true)
+            showToast(T("pv_loading"))
+            refreshView()
+        else
+            showToast(T("pv_busy"))
         end if
     else if tag = "settings_reapply" then
         if not m.reapplyPending then
@@ -5505,6 +5759,10 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
                 queueRootPersist("enable", true)
             else if act = "rp_disable" then
                 queueRootPersist("disable", false)
+            else if act = "pv_enable" then
+                queuePrivacy("enable")
+            else if act = "pv_disable" then
+                queuePrivacy("disable")
             end if
         else if key = "OK" or key = "back" then
             closeModal()

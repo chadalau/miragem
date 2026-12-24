@@ -32,11 +32,11 @@ MOUNTS="${MIRAGEM_RP_MOUNTS:-/proc/mounts}"
 BUILDINFO="${MIRAGEM_RP_BUILDINFO:-/etc/build-info}"
 LOG="${MIRAGEM_RP_LOG:-/tmp/miragem/rootpersist-tv.log}"
 EXPECT_GX="99f5bbc5174afe917fd04425ad389003"
-EXPECT_AFTER="${MIRAGEM_RP_EXPECT_AFTER:-80ec3a4ba933001405fba633a34860b2}"
+EXPECT_AFTER="${MIRAGEM_RP_EXPECT_AFTER:-7d24766bfee848d2edc4abdc440bbd5b}"
 EXPECT_SRPATCH="68fb42c4f8d10097e0bae69b3c221862"
 EXPECT_SROOT="8fe1ddc5b90b1c0375a2f1976ade05f4"
 EXPECT_RA="4b7efae4b2aa8ac555faa2b1f033b0c9"
-REQUIRED_FILES=30
+REQUIRED_FILES=31
 
 mkdir -p /tmp/miragem 2>/dev/null || true
 say() {
@@ -451,7 +451,7 @@ build_stage() {
     chmod 755 "$STAGE/boot.sh" "$STAGE/restore_hook.sh"
     chmod 755 "$STAGE/appx"/* 2>/dev/null || true
     # hashes criticos / conteudo
-    for req in gx_bind_soft rootagent_clean after_root.sh after_root_orig.sh restore_hook.sh target.env target.json kernels.json targets.json srpatch sroot_tool miragemd apps.sh ssh_dropbear ssh_start.sh; do
+    for req in gx_bind_soft rootagent_clean after_root.sh after_root_orig.sh restore_hook.sh target.env target.json kernels.json targets.json srpatch sroot_tool miragemd apps.sh miragem-privacy ssh_dropbear ssh_start.sh; do
         [ -f "$STAGE/appx/$req" ] || { say "bundle sem $req"; rm -rf "$STAGE"; return 1; }
     done
     if [ "$mode" = "validated" ]; then
@@ -466,7 +466,7 @@ build_stage() {
         [ "$(json_id "$STAGE/appx/target.json")" = "h536x-15.0.4.5537" ] || { say "target.json validated nao e do 15.0.4"; rm -rf "$STAGE"; return 1; }
     else
         # experimental: target.env/target.json derivados estritamente validados
-        for b in gx_bind_soft srpatch sroot_tool rootagent_clean; do
+        for b in gx_bind_soft srpatch sroot_tool rootagent_clean miragem-privacy; do
             [ -s "$STAGE/appx/$b" ] || { say "binario runtime vazio: $b"; rm -rf "$STAGE"; return 1; }
         done
         validate_target_env_file "$STAGE/appx/target.env" || { say "target.env experimental invalido/divergente"; rm -rf "$STAGE"; return 1; }

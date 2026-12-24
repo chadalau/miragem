@@ -1436,6 +1436,32 @@ static size_t diag_item(char *out, size_t cap, size_t o, int *first,
     return o;
 }
 
+/* --- Miragem Privacy ELF (config allowlist + endpoint fixo) -------------- */
+#define PRIVACY_BIN "/nvram/miragem/bin/miragem-privacy"
+#define PRIVACY_CONF "/nvram/miragem/autostart.conf"
+#define PRIVACY_EXEC "/tmp/miragem/miragem-privacy"
+#define PRIVACY_LINE "miragemprivacy:/nvram/miragem/bin/miragem-privacy"
+#define PRIVACY_HEADER "# Miragem autostart v1 - root:root 0644\n"
+
+static int privacy_conf_present(void){
+    struct stat st;
+    return lstat(PRIVACY_CONF, &st) == 0;
+}
+static int privacy_conf_enabled_raw(void){
+    char b[1024];
+    if(read_text(PRIVACY_CONF, b, sizeof b) != 0) return 0;
+    char *save = NULL;
+    for(char *ln = strtok_r(b, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)){
+        while(*ln == ' ' || *ln == '\t' || *ln == '\r') ln++;
+        size_t l = strlen(ln);
+        while(l && (ln[l-1]=='\r' || ln[l-1]==' ' || ln[l-1]=='\t')) ln[--l] = 0;
+        if(!ln[0] || ln[0]=='#') continue;
+        if(!strcmp(ln, PRIVACY_LINE)) return 1;
+        return 0;
+    }
+    return 0;
+}
+
 /* --- persistencia de root (capacidade + estado real, read-only) ---------- */
 static int persist_read_file(const char *path, char *buf, size_t n){
     return read_text(path, buf, n);
@@ -1525,6 +1551,7 @@ static void api_persistence(int c){
     char hook_path_used[256] = "", hook_cur[512] = "";
     char base_tid[128] = "", envtext[4096] = "", envpath[128] = "", env_id[128] = "";
     char priv_enabled[64] = "", priv_meta[256] = "", privacy_zip[256] = "";
+    int priv_conf = 0, priv_conf_en = 0, priv_legacy = 0, priv_elf = 0;
     char e_kernel[140], e_build[520], e_init[300], e_hookp[300], e_env[9000], e_priv[140];
     int mech = 0, s20 = 0, s20_hook = 0, s20_alloc = 0, nvw_m = 0, nvw_y = 0, nvw_r = 0;
     int busybox = 0, busybox_setsid = 0, su_ok = 0, startapp = 0, root_ok = 0;
@@ -1646,6 +1673,14 @@ static void api_persistence(int c){
         { size_t l = strlen(priv_enabled); while(l && (priv_enabled[l-1]=='\n'||priv_enabled[l-1]=='\r'||priv_enabled[l-1]==' ')) priv_enabled[--l]=0; }
         snprintf(p, sizeof p, "/nvram/miragem/apps/privacy.meta");
         priv_meta[0] = access(p, R_OK) == 0 ? '1' : 0;
+        {
+            struct stat pst;
+            priv_elf = (lstat(PRIVACY_BIN, &pst) == 0 && S_ISREG(pst.st_mode) &&
+                        pst.st_uid == 0 && (pst.st_mode & 0111) == 0111) ? 1 : 0;
+        }
+        priv_conf = privacy_conf_present();
+        priv_conf_en = priv_conf ? privacy_conf_enabled_raw() : 0;
+        if(!priv_conf && priv_meta[0] && strcmp(priv_enabled, "0") != 0) priv_legacy = 1;
     }
     {
         const char *pstate = "not_installed";
@@ -1673,7 +1708,8 @@ static void api_persistence(int c){
             "\"staged\":%s,\"files\":%d,\"mode\":\"%s\",\"target_env\":\"%s\","
             "\"checks\":{\"s20\":%s,\"s20_hook\":%s,\"s20_alloc\":%s,\"nvram_rw\":%s,\"nvram_yaffs\":%s,"
             "\"busybox\":%s,\"busybox_setsid\":%s,\"su_app\":%s,\"start_app\":%s},"
-            "\"privacy\":{\"installed\":%s,\"enabled\":\"%s\",\"script\":%s,\"package\":%s},"
+            "\"privacy\":{\"installed\":%s,\"enabled\":\"%s\",\"script\":%s,\"package\":%s,"
+            "\"mode\":\"%s\",\"elf\":%s,\"config\":%s,\"config_enabled\":%s,\"legacy\":%s},"
             "\"capability\":{\"mechanism_present\":%s,\"target_validated\":%s,\"payload_available\":%s,"
             "\"state\":\"%s\",\"target_id\":\"%s\",\"kernel\":\"%s\",\"build_info\":\"%s\","
             "\"init_script\":\"%s\",\"hook_path\":\"%s\"}}",
@@ -1692,6 +1728,9 @@ static void api_persistence(int c){
             priv_meta[0] ? "true" : "false", e_priv,
             access("/nvram/miragem/privacy/privacy.sh", R_OK) == 0 ? "true" : "false",
             access(privacy_zip, R_OK) == 0 ? "true" : "false",
+            priv_elf ? "elf" : "legacy",
+            priv_elf ? "true" : "false", priv_conf ? "true" : "false",
+            priv_conf_en ? "true" : "false", priv_legacy ? "true" : "false",
             mech ? "true" : "false", target_validated ? "true" : "false",
             payload_available ? "true" : "false", cstate, env_id[0] ? env_id : base_tid,
             e_kernel, e_build, e_init, e_hookp);
@@ -2156,6 +2195,313 @@ static int exec_capture(char *const argv[], char *out, size_t n, int timeout_ms)
     return rc;
 }
 
+/* --- Miragem Privacy: endpoint fixo /api/privacy ----------------------- */
+static int privacy_mkdir_root(const char *path){
+    struct stat st;
+    if(lstat(path, &st) == 0){
+        if(!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return -1;
+        (void)chown(path, 0, 0);
+        (void)chmod(path, 0755);
+        return 0;
+    }
+    if(mkdir(path, 0755) != 0 && errno != EEXIST) return -1;
+    (void)chown(path, 0, 0);
+    (void)chmod(path, 0755);
+    return 0;
+}
+
+static int privacy_elf_shape(const char *path, int require_root_owner, char *err, size_t errn){
+    struct stat st;
+    if(err && errn) err[0] = 0;
+    if(lstat(path, &st) != 0){ if(err&&errn) snprintf(err,errn,"binario ausente"); return -1; }
+    if(!S_ISREG(st.st_mode) || S_ISLNK(st.st_mode)){ if(err&&errn) snprintf(err,errn,"binario nao e arquivo regular"); return -1; }
+    if(require_root_owner){
+        if(st.st_uid != 0 || st.st_gid != 0){ if(err&&errn) snprintf(err,errn,"binario owner invalido"); return -1; }
+        if((st.st_mode & 07777) != 0755){ if(err&&errn) snprintf(err,errn,"binario modo invalido"); return -1; }
+    }
+    if(st.st_size < 52 || st.st_size > 16 * 1024 * 1024){ if(err&&errn) snprintf(err,errn,"binario tamanho invalido"); return -1; }
+    int fd = open(path, O_RDONLY);
+    if(fd < 0){ if(err&&errn) snprintf(err,errn,"binario ilegivel"); return -1; }
+    unsigned char hdr[52];
+    if(read(fd, hdr, sizeof hdr) != (ssize_t)sizeof hdr || memcmp(hdr, "\x7f""ELF", 4) != 0 || hdr[4] != 1 || hdr[5] != 1){
+        close(fd); if(err&&errn) snprintf(err,errn,"binario nao e ELF32 LE"); return -1;
+    }
+    unsigned e_type = (unsigned)(hdr[16] | (hdr[17] << 8));
+    unsigned e_machine = (unsigned)(hdr[18] | (hdr[19] << 8));
+    unsigned phoff = (unsigned)hdr[28] | ((unsigned)hdr[29] << 8) | ((unsigned)hdr[30] << 16) | ((unsigned)hdr[31] << 24);
+    unsigned phentsize = (unsigned)(hdr[42] | (hdr[43] << 8));
+    unsigned phnum = (unsigned)(hdr[44] | (hdr[45] << 8));
+    if(e_type != 2 || e_machine != 40 || phentsize != 32 || phnum == 0 || phnum > 64){
+        close(fd); if(err&&errn) snprintf(err,errn,"binario nao e ARM ET_EXEC"); return -1;
+    }
+    for(unsigned i = 0; i < phnum; i++){
+        unsigned char ph[32];
+        off_t off = (off_t)phoff + (off_t)i * phentsize;
+        if(pread(fd, ph, sizeof ph, off) != (ssize_t)sizeof ph){
+            close(fd); if(err&&errn) snprintf(err,errn,"program headers invalidos"); return -1;
+        }
+        unsigned p_type = (unsigned)ph[0] | ((unsigned)ph[1] << 8) | ((unsigned)ph[2] << 16) | ((unsigned)ph[3] << 24);
+        if(p_type == 3){ close(fd); if(err&&errn) snprintf(err,errn,"binario ELF dinamico"); return -1; }
+    }
+    close(fd);
+    return 0;
+}
+
+static int privacy_copy_atomic(const char *src, const char *dst, mode_t mode, char *err, size_t errn){
+    char tmp[512];
+    snprintf(tmp, sizeof tmp, "%s.tmp.%ld", dst, (long)getpid());
+    unlink(tmp);
+    int in = open(src, O_RDONLY);
+    if(in < 0){ if(err&&errn) snprintf(err,errn,"falha ao abrir origem"); return -1; }
+    int out = open(tmp, O_WRONLY|O_CREAT|O_EXCL|O_TRUNC, 0600);
+    if(out < 0){ close(in); if(err&&errn) snprintf(err,errn,"falha ao criar tmp"); return -1; }
+    char buf[8192]; ssize_t n; int rc = 0;
+    while((n = read(in, buf, sizeof buf)) > 0){
+        ssize_t w = write(out, buf, (size_t)n);
+        if(w != n){ rc = -1; break; }
+    }
+    if(n < 0) rc = -1;
+    close(in);
+    if(rc == 0 && (chown(tmp, 0, 0) != 0 || chmod(tmp, mode) != 0)) rc = -1;
+    if(rc == 0 && fsync(out) != 0) rc = -1;
+    close(out);
+    if(rc != 0){ unlink(tmp); if(err&&errn) snprintf(err,errn,"falha ao copiar binario"); return -1; }
+    if(rename(tmp, dst) != 0){
+        unlink(tmp); if(err&&errn) snprintf(err,errn,"falha ao instalar binario"); return -1;
+    }
+    sync();
+    return 0;
+}
+
+static int privacy_prepare_exec(char *err, size_t errn){
+    if(privacy_elf_shape(PRIVACY_BIN, 1, err, errn) != 0) return -1;
+    if(privacy_mkdir_root("/tmp/miragem") != 0){
+        if(err&&errn) snprintf(err,errn,"falha ao preparar /tmp/miragem");
+        return -1;
+    }
+    if(privacy_copy_atomic(PRIVACY_BIN, PRIVACY_EXEC, 0755, err, errn) != 0) return -1;
+    return privacy_elf_shape(PRIVACY_EXEC, 1, err, errn);
+}
+
+static int privacy_stage_bin(char *err, size_t errn){
+    if(privacy_elf_shape(PRIVACY_BIN, 1, err, errn) == 0){
+        if(privacy_prepare_exec(err, errn) != 0) return -1;
+        return 0;
+    }
+    if(privacy_mkdir_root("/nvram/miragem") != 0 ||
+       privacy_mkdir_root("/nvram/miragem/bin") != 0){
+        if(err&&errn) snprintf(err,errn,"nao criei /nvram/miragem/bin");
+        return -1;
+    }
+    const char *cands[] = {
+        "/tmp/miragem/miragem-privacy",
+        "/tmp/appx/miragem-privacy",
+        "/nvram/miragem/rootpersist/appx/miragem-privacy",
+        NULL
+    };
+    for(int i = 0; cands[i]; i++){
+        if(privacy_elf_shape(cands[i], 0, NULL, 0) == 0){
+            if(privacy_copy_atomic(cands[i], PRIVACY_BIN, 0755, err, errn) == 0){
+                unlink("/nvram/miragem/bin/miragem-privacy.md5");
+                if(privacy_elf_shape(PRIVACY_BIN, 1, err, errn) != 0) return -1;
+                return privacy_prepare_exec(err, errn);
+            }
+        }
+    }
+    if(err&&errn && !err[0]) snprintf(err,errn,"ELF ausente (re-stage rootpersist/root)");
+    return -1;
+}
+
+static int privacy_atomic_text(const char *path, const char *data, mode_t mode, char *err, size_t errn){
+    char dir[512], tmp[600];
+    snprintf(dir, sizeof dir, "%s", path);
+    char *slash = strrchr(dir, '/');
+    if(!slash){ if(err&&errn) snprintf(err,errn,"path invalido"); return -1; }
+    *slash = 0;
+    if(strcmp(dir, "/nvram/miragem/bin") == 0 || strcmp(dir, "/nvram/miragem/privacy") == 0){
+        if(privacy_mkdir_root("/nvram/miragem") != 0 || privacy_mkdir_root(dir) != 0){
+            if(err&&errn) snprintf(err,errn,"falha ao criar diretorio");
+            return -1;
+        }
+    }
+    if(privacy_mkdir_root(dir) != 0){
+        if(err&&errn) snprintf(err,errn,"diretorio invalido");
+        return -1;
+    }
+    snprintf(tmp, sizeof tmp, "%s.tmp.%ld", path, (long)getpid());
+    unlink(tmp);
+    int fd = open(tmp, O_WRONLY|O_CREAT|O_EXCL|O_TRUNC, 0600);
+    if(fd < 0){ if(err&&errn) snprintf(err,errn,"falha ao criar tmp config"); return -1; }
+    size_t len = strlen(data), o = 0;
+    while(o < len){
+        ssize_t w = write(fd, data + o, len - o);
+        if(w <= 0) break;
+        o += (size_t)w;
+    }
+    int ok = (o == len) && fchown(fd, 0, 0) == 0 && fchmod(fd, mode) == 0 && fsync(fd) == 0;
+    close(fd);
+    if(!ok){ unlink(tmp); if(err&&errn) snprintf(err,errn,"falha ao gravar config"); return -1; }
+    if(rename(tmp, path) != 0){ unlink(tmp); if(err&&errn) snprintf(err,errn,"falha ao renomear config"); return -1; }
+    int dfd = open(dir, O_RDONLY);
+    if(dfd >= 0){ (void)fsync(dfd); close(dfd); }
+    sync();
+    return 0;
+}
+
+static int privacy_write_conf(int enabled, char *err, size_t errn){
+    char data[256];
+    if(enabled) snprintf(data, sizeof data, "%s%s\n", PRIVACY_HEADER, PRIVACY_LINE);
+    else snprintf(data, sizeof data, "%s", PRIVACY_HEADER);
+    return privacy_atomic_text(PRIVACY_CONF, data, 0644, err, errn);
+}
+
+static int privacy_write_mirror(int enabled){
+    char err[128];
+    privacy_mkdir_root("/nvram/miragem/privacy");
+    return privacy_atomic_text("/nvram/miragem/privacy/enabled", enabled ? "1\n" : "0\n", 0644, err, sizeof err);
+}
+
+static void privacy_status_reply(int c){
+    char err[256] = "", *out;
+    if(privacy_stage_bin(err, sizeof err) != 0){
+        char e[300], b[600];
+        jstr(e, sizeof e, err);
+        snprintf(b, sizeof b, "{\"ok\":false,\"installed\":false,\"state\":\"unavailable\",\"error\":\"%s\"}", e);
+        send_json(c, b);
+        return;
+    }
+    out = malloc(65536);
+    if(!out){ send_json(c, "{\"ok\":false,\"error\":\"sem memoria\"}"); return; }
+    {
+        char *argv[] = { (char *)PRIVACY_EXEC, "status", NULL };
+        int rc = exec_capture(argv, out, 65536, 15000);
+        const char *b, *e;
+        char *x = out;
+        while(*x == ' ' || *x == '\t' || *x == '\r' || *x == '\n') x++;
+        size_t l = strlen(x);
+        while(l && (x[l-1] == '\r' || x[l-1] == '\n' || x[l-1] == ' ' || x[l-1] == '\t')) x[--l] = 0;
+        if(rc == 0 && x[0] == '{' && x[l-1] == '}'){
+            send_json(c, x);
+        } else {
+            char eo[1200];
+            jstr(eo, sizeof eo, x[0] ? x : err);
+            char b2[1600];
+            snprintf(b2, sizeof b2, "{\"ok\":false,\"installed\":true,\"rc\":%d,\"error\":\"status falhou\",\"output\":\"%s\"}", rc, eo);
+            send_json(c, b2);
+            (void)b; (void)e;
+        }
+    }
+    free(out);
+}
+
+static void api_privacy(int c, const char *method, const char *body){
+    char action[32] = "";
+    if(!method || !strcmp(method, "GET")){ privacy_status_reply(c); return; }
+    if(body) tw_form_get(body, "action", action, sizeof action);
+    if(!action[0] || !strcmp(action, "status") || !strcmp(action, "refresh")){
+        privacy_status_reply(c);
+        return;
+    }
+    if(getuid() != 0){
+        send_json(c, "{\"ok\":false,\"error\":\"requer root\"}");
+        return;
+    }
+    {
+        char ft[32] = "", lk[32] = "";
+        (void)sr_get("chroot_findtask", ft, sizeof ft);
+        (void)sr_get("grsec_lock", lk, sizeof lk);
+        if(strcmp(ft, "0") || strcmp(lk, "0")){
+            send_json(c, "{\"ok\":false,\"error\":\"requer superroot ativo\"}");
+            return;
+        }
+    }
+    int valid_action = !strcmp(action, "enable") || !strcmp(action, "disable") ||
+                       !strcmp(action, "off") || !strcmp(action, "restore") ||
+                       !strcmp(action, "apply");
+    if(!valid_action){
+        char ea[64];
+        jstr(ea, sizeof ea, action);
+        char b[256];
+        snprintf(b, sizeof b, "{\"ok\":false,\"error\":\"acao invalida\",\"action\":\"%s\"}", ea);
+        send_json(c, b);
+        return;
+    }
+    char err[256] = "";
+    if(privacy_stage_bin(err, sizeof err) != 0){
+        char e[300], b[500];
+        jstr(e, sizeof e, err);
+        snprintf(b, sizeof b, "{\"ok\":false,\"action\":\"%s\",\"error\":\"%s\"}", action, e);
+        send_json(c, b);
+        return;
+    }
+    int wrote_conf = 0;
+    if(!strcmp(action, "enable")){
+        if(privacy_write_conf(1, err, sizeof err) != 0){
+            char e[300], b[400];
+            jstr(e, sizeof e, err);
+            snprintf(b, sizeof b, "{\"ok\":false,\"action\":\"enable\",\"error\":\"%s\"}", e);
+            send_json(c, b); return;
+        }
+        wrote_conf = 1;
+        (void)privacy_write_mirror(1);
+    } else if(!strcmp(action, "disable") || !strcmp(action, "off")){
+        if(privacy_write_conf(0, err, sizeof err) != 0){
+            char e[300], b[400];
+            jstr(e, sizeof e, err);
+            snprintf(b, sizeof b, "{\"ok\":false,\"action\":\"%s\",\"error\":\"%s\"}", action, e);
+            send_json(c, b); return;
+        }
+        wrote_conf = 1;
+        (void)privacy_write_mirror(0);
+    }
+    const char *sub = "status";
+    if(!strcmp(action, "enable") || !strcmp(action, "apply")) sub = "apply";
+    else if(!strcmp(action, "disable") || !strcmp(action, "off") || !strcmp(action, "restore")) sub = "restore";
+    char *out = malloc(65536);
+    if(!out){ send_json(c, "{\"ok\":false,\"error\":\"sem memoria\"}"); return; }
+    char *argv[] = { (char *)PRIVACY_EXEC, (char *)sub, NULL };
+    int rc = exec_capture(argv, out, 65536, 25000);
+    char *x = out;
+    while(*x == ' ' || *x == '\t' || *x == '\r' || *x == '\n') x++;
+    size_t l = strlen(x);
+    while(l && (x[l-1] == '\r' || x[l-1] == '\n' || x[l-1] == ' ' || x[l-1] == '\t')) x[--l] = 0;
+    int has_status = (x[0] == '{' && l > 1 && x[l-1] == '}');
+    char resp[65536 + 1024];
+    char erresc[300] = "";
+    if(rc != 0) {
+        char msg[64];
+        snprintf(msg, sizeof msg, "%s falhou (rc=%d)", sub, rc);
+        jstr(erresc, sizeof erresc, msg);
+    }
+    int n;
+    if(has_status){
+        n = snprintf(resp, sizeof resp,
+            "{\"ok\":%s,\"action\":\"%s\",\"command\":\"%s\",\"rc\":%d,\"config_written\":%s%s%s%s,\"status\":",
+            rc == 0 ? "true" : "false", action, sub, rc, wrote_conf ? "true" : "false",
+            rc ? ",\"error\":\"" : "", rc ? erresc : "", rc ? "\"" : "");
+        if(n > 0 && (size_t)n < sizeof resp){
+            size_t rem = sizeof resp - (size_t)n - 1;
+            if(l < rem){
+                memcpy(resp + n, x, l);
+                resp[n + l] = '}';
+                resp[n + l + 1] = 0;
+            } else {
+                snprintf(resp + n, rem, "null}");
+            }
+        }
+    } else {
+        char eo[1024];
+        jstr(eo, sizeof eo, x);
+        n = snprintf(resp, sizeof resp,
+            "{\"ok\":%s,\"action\":\"%s\",\"command\":\"%s\",\"rc\":%d,\"config_written\":%s,"
+            "\"error\":\"%s\",\"output\":\"%s\"}",
+            rc == 0 ? "true" : "false", action, sub, rc, wrote_conf ? "true" : "false",
+            rc ? erresc : "status sem JSON", eo);
+    }
+    if(n >= 0) send_json(c, resp);
+    free(out);
+}
+
 static void trim_bounds(const char *s, const char **b, const char **e){
     const char *x;
     if(!s) s = "";
@@ -2605,6 +2951,15 @@ static void handle(int c){
             close(c); return;
         }
         if(!strcmp(a, "persistence")) { api_persistence(c); close(c); return; }
+        if(!strcmp(a, "privacy")) {
+            size_t blen = 0;
+            char *body = NULL;
+            if(!strcmp(method, "POST")) body = read_http_body(c, req, n, &blen);
+            api_privacy(c, method, body);
+            free(body);
+            (void)blen;
+            close(c); return;
+        }
         if(!strcmp(a, "sysinfo")) { api_sysinfo(c); close(c); return; }
         if(!strcmp(a, "diag"))    { api_diag(c); close(c); return; }
         if(!strcmp(a, "logs"))    { api_logs(c); close(c); return; }

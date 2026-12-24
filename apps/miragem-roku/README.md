@@ -1,3 +1,5 @@
+> **Novidades 1.2.11 — Miragem Privacy ELF integrado:** linha **Miragem Privacy (ELF nativo)** em Ajustes (status ativo/limitado/desligado/parcial/erro/legado, Ativar/Desativar e restaurar, refresh, confirmação PT/EN) usando `GET/POST /api/privacy`; `/api/persistence` reporta `mode=elf/legacy`, `elf`, `config`, `legacy`. O ZIP inclui `bin/miragem-privacy` (ELF ARM estático), `bin/miragemd` novo e `after_root.sh`/legacy com `privacy_boot_autostart` (config `/nvram/miragem/autostart.conf`, allowlist, migração legada, sem `privacy.sh` no boot novo). Bundle rootpersist V2 passa a 31 arquivos. O app Roku Privacy separado deixa de ser necessário.
+>
 # Miragem — canal Roku unificado (instalador + manager, BrightScript/SceneGraph)
 
 Canal Roku nativo do **Miragem** (não é Ginga) que funciona como **instalador
@@ -189,7 +191,7 @@ atualize outras TVs para 16.x.
 ## Estrutura
 
 ```
-manifest                        título Miragem 1.2.10, ícones/splash, splash_color #E7D2D8
+manifest                        título Miragem 1.2.11, ícones/splash, splash_color #E7D2D8
 source/main.brs                 entrypoint (roSGScreen → MiragemScene; shims SGDEX)
 components/MiragemScene.xml/.brs UI manager + instalador (5 abas: Início, Sistema, Controle, Loja, Ajustes)
 components/MiragemRow.xml/.brs  linha de lista focável
@@ -205,7 +207,7 @@ discovery_fake_libc.json        template full-overwrite fake (janela libc)
 images/                         fundo, logo, ícones FHD/HD/SD, splash (gerados por make_assets.py)
 fonts/Parisienne-Regular.ttf    fonte usada só para gerar os assets (não vai no ZIP)
 make_assets.py                  gera imagens com PIL (Parisienne + paleta do Miragem)
-bin/                            payloads e binários ARM para a TV (ver abaixo)
+bin/                            payloads e binários ARM (inclui `miragem-privacy` ELF estático e `miragemd` com /api/privacy)
 dist/miragem-roku.zip           pacote pronto para o slot dev (portal 80)
 ```
 

@@ -222,7 +222,8 @@ verify_manifest() {
                appx/after_root_orig.sh appx/restore_hook.sh appx/target.env \
                appx/target.json appx/kernels.json appx/targets.json \
                appx/srpatch appx/sroot_tool appx/miragemd appx/apps.sh \
-               appx/ssh_dropbear appx/ssh_start.sh boot.sh restore_hook.sh; do
+               appx/miragem-privacy appx/ssh_dropbear appx/ssh_start.sh \
+               boot.sh restore_hook.sh; do
         [ -f "$BASE/$req" ] || { say "obrigatorio ausente: $req"; return 1; }
     done
     return 0

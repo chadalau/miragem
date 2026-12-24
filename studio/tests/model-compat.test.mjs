@@ -254,7 +254,7 @@ test('app BRS: le modelo especifico (roDeviceInfo+ECP pelo IP), H000X sozinho na
   }
   // zip embutido atualizado (manifest 1.2.10 preservado)
   const files = unzipSync(BASE_ZIP);
-  assert.match(dec.decode(files['manifest']), /build_version=10/);
+  assert.match(dec.decode(files['manifest']), /build_version=11/);
   assert.equal(dec.decode(files['components/MiragemScene.brs']), brs);
   for (const f of ['bin/kernels.json', 'bin/targets.json', 'targets.json', 'bin/target.env', 'data/targets/h536x-15.0.4.5537.env', 'data/targets/h536x-15.3.4.2402.env', 'data/targets/3940x2-16.0.4.853.env', 'data/targets/3940x2-16.0.4.853.json']) {
     assert.ok(files[f], 'zip contem ' + f);

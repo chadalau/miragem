@@ -136,7 +136,7 @@ test('payload: gera miragem-roku.zip em memoria com kernels.json/target.env/targ
   assert.ok(cfg.manager, 'config manager preservado'); assert.ok(cfg.store, 'config store preservado');
   // app base resource contem o app 1.2.10 com runtime-config e default H536X
   const baseManifest = dec.decode(baseFiles['manifest']);
-  assert.match(baseManifest, /major_version=1/); assert.match(baseManifest, /minor_version=2/); assert.match(baseManifest, /build_version=10/);
+  assert.match(baseManifest, /major_version=1/); assert.match(baseManifest, /minor_version=2/); assert.match(baseManifest, /build_version=11/);
   const baseEnv = parseTargetEnv(dec.decode(baseFiles['bin/target.env']));
   assert.equal(baseEnv.id, 'h536x-15.3.4.2402', 'default/latest do ZIP = 15.3.4');
   assert.equal(baseEnv.ghostlock_version, '2');
@@ -226,7 +226,7 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   assert.ok(gxb.includes('[ghost] no stamp'), 'diagnostico de timeout do stamp');
   assert.ok(srt.includes('!tcfg_matches_defaults(&cfg)'), 'H536X usa ordem antiga default_flags');
   const brs = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'components', 'MiragemScene.brs'), 'utf8');
-  assert.ok(brs.includes('m.appVersion = "1.2.10"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
+  assert.ok(brs.includes('m.appVersion = "1.2.11"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
   assert.ok(brs.includes('targetGhostlockOk')); assert.ok(brs.includes('isV2GhostlockTarget')); assert.ok(brs.includes('hasAnyV2Offset'));
   assert.ok(brs.includes('lines.Push("stamp_mode=" + sm)'), 'targetEnvText grava stamp_mode explicito');
   assert.ok(brs.includes('ghostlock_version='));

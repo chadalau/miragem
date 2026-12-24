@@ -20,7 +20,10 @@
 > Por padrão root/superroot/manager/SSH continuam **de sessão** e se perdem no
 > reboot; com o hook ativo eles são restaurados automaticamente no boot. O
 > firewall/hosts do Miragem Privacy continua de sessão, mas o **Privacy agora
-> é reaplicado automaticamente no boot** (`apply`, sem `restore`).
+> é um ELF nativo integrado** (`tools/privacy/`, app 1.2.11): o boot lê
+> `/nvram/miragem/autostart.conf` (allowlist), valida e executa
+> `/tmp/miragem/miragem-privacy apply` após root+superroot (`apply`, sem
+> `restore`); ver [`PRIVACY.md`](PRIVACY.md).
 >
 > **Split GhostLock v1/v2 e alvo default:** o `target.env` tem
 > `ghostlock_version` explícito. **v1 legacy** = `ghostlock_version=1`, somente
@@ -81,23 +84,25 @@ mostram esse diagnóstico, o estado real (`hook`, `ENABLED`, `attempts`,
 > build reais, se houver `TODO` ou se as faixas/relações de grsec estiverem
 > inválidas.
 
-## 2. Bundle V2 portátil (30 arquivos)
+## 2. Bundle V2 portátil (31 arquivos)
 
 O bundle fica em `/nvram/miragem/rootpersist/` e é montado **na TV** pelo app
 1.2.10 (`pkg:/bin` + `pkg:/data` ou `/nvram/incoming/dev.zip`) ou pelo PC
 (`tools/root_persist.sh`, que lê o app `miragem-roku.zip`); os dois caminhos
-geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
+geram o mesmo conjunto de **31 arquivos** em `appx/` (inclui
+`miragem-privacy`) + `boot.sh`,
 `restore_hook.sh`, `MANIFEST.md5`, `SOURCE.txt` e `MODE`:
 
 - `MODE=validated` (alvo H536X 15.0.4.5537 validado, GhostLock v1): usa
   exatamente o caminho **legacy H536X 1.2.0**
   (`bin/legacy_h536x/{gx_bind_soft,srpatch,sroot_tool}` + `after_root_orig.sh`
-  legacy com Privacy auto) e o `target.env` v1 do 15.0.4 (`ghostlock_version=1`,
-  sem campos v2) de `data/targets/h536x-15.0.4.5537.env`/`.json`, com os MD5
-  críticos validados (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`,
-  `sroot_tool 8fe1ddc5...`, `rootagent_clean 4b7efae4...`, `after_root_orig.sh
-  80ec3a4b...` — Privacy auto incluído). O default v2 do ZIP nunca é usado no
-  15.0.4.
+  legacy com `privacy_boot_autostart`/ELF) e o `target.env` v1 do 15.0.4
+  (`ghostlock_version=1`, sem campos v2) de
+  `data/targets/h536x-15.0.4.5537.env`/`.json`, com os MD5 críticos validados
+  (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`,
+  `sroot_tool 8fe1ddc5...`, `rootagent_clean 4b7efae4...`,
+  `after_root_orig.sh` com o hash novo do hook Privacy ELF). O default v2 do
+  ZIP nunca é usado no 15.0.4.
 - `MODE=experimental` (alvo derivado; **H536X 15.3.4.2402 validado assim em
   reboot real**): usa os binários **genéricos runtime-config** de `bin/`
   (`gx_bind_soft`, `srpatch`, `sroot_tool`, `rootagent_clean`, `after_root.sh`
@@ -129,8 +134,13 @@ S20nvram_sharedobject (rcS, uid=501)
   → fecha fds 0..127 como o app e roda gx_bind_soft esc (validated: legacy; experimental: runtime-config)
   → GhostLock → rootagent_clean → after_root.sh ORIGINAL direto (sem wrapper)
   → srpatch/sroot_tool → manager 8090, SSH 22/2222
-  → apps.sh reapply (Doom/Privacy nos slots do registro)
-  → Privacy auto: se privacy.meta existe e enabled != 0, executa privacy.sh apply
+  → apps.sh reapply (apps do registro)
+  → Privacy ELF: privacy_boot_autostart após root+superroot confirmados:
+      stage /nvram/miragem/bin/miragem-privacy (root:root 0755 + md5)
+      normaliza owner de /nvram/miragem/autostart.conf (yaffs volta app:app)
+      valida config allowlist (fail-closed) e binário ELF ARM estático
+      copia /tmp/miragem/miragem-privacy (noexec em /nvram) e executa apply
+      (ou migração legada se config ausente + privacy.meta/enabled ativos)
   → worker monitora /tmp/appx/install.done, zera attempts (=0), restaura o hook
     e fica como watcher uid=501 recriando o hook a cada 15 s enquanto ENABLED
 ```
@@ -160,15 +170,19 @@ S20nvram_sharedobject (rcS, uid=501)
   volta a 0 pelo worker. Logs persistentes em `last-boot.log`,
   `last-boot-gx.log`, `last-boot-rootagent.log`, `last-boot-after.log`,
   `boot-diag.log` e `last-boot-srpatch-pre.log` (quando houver).
-- **Privacy auto no boot:** `tools/roku_after_root.sh` e
-  `tools/legacy_h536x/roku_after_root.sh` (usados pelo app 1.2.10/bundle)
-  checam `/nvram/miragem/apps/privacy.meta` e
-  `/nvram/miragem/privacy/enabled` (≠ `0`); usam o `privacy.sh` persistido em
-  `/nvram/miragem/privacy/privacy.sh` ou extraem `data/privacy.sh` de
-  `/nvram/miragem/apps/packages/privacy.zip` para um temp em `/tmp` e executam
-  `sh ... apply` (firewall/hosts/DNS/LinkDB idempotentes), com log em
-  `/tmp/miragem/privacy-boot.log` (e no `after.log`). Nunca chamam `restore`,
-  não desmontam `/etc/hosts`/overlay e não bloqueiam o `DONE` se falhar.
+- **Privacy ELF no boot:** `tools/roku_after_root.sh` e
+  `tools/legacy_h536x/roku_after_root.sh` chamam `privacy_boot_autostart`
+  somente com root+superroot confirmados (`findtask=0`, `lock=0`, flags),
+  depois de `apps.sh reapply`. Lê `/nvram/miragem/autostart.conf` (linha exata
+  `miragemprivacy:/nvram/miragem/bin/miragem-privacy`, root:root 0644;
+  inválido/symlink/modo errado = fail-closed). Como `/nvram` é `noexec` na
+  H536X, valida o binário armazenado e copia para `/tmp/miragem/miragem-privacy`
+  root:root 0755 antes de executar `apply` com timeout 20 s e log em
+  `/tmp/miragem/privacy-boot.log`/`after.log`. Sem config, se
+  `privacy.meta`+`privacy/enabled` legados estiverem habilitados, roda em modo
+  legado reutilizando o backup; config existente (mesmo desabilitada) vence.
+  O auto apply antigo via `privacy.sh` foi removido; falha do Privacy nunca
+  derruba root/superroot/manager/SSH/`DONE` e o boot nunca chama `restore`.
 
 ## 4. Como usar
 
@@ -181,9 +195,10 @@ S20nvram_sharedobject (rcS, uid=501)
   próprio app, que faz stage a partir de `pkg:/bin`/`pkg:/data` ou do ZIP
   instalado, valida MANIFEST/MD5 e cria/remove o hook de forma idempotente.
 - **Studio:** wizard passo 6 pergunta se quer ativar persistência (com o
-  diagnóstico `validated`/`experimental`/`needs_port`/`unsupported`) e se quer
-  instalar o **Miragem Privacy** (catálogo GitHub); o Manager tem cards/botões
-  para reconfigurar ambos depois. O Studio usa o mesmo caminho
+  diagnóstico `validated`/`experimental`/`needs_port`/`unsupported`); o
+  **Miragem Privacy agora é ELF integrado** e deve ser ativado em
+  **Ajustes do app Miragem** (o fluxo antigo de instalar o app `privacy` do
+  catálogo é legado/deprecado). O Studio usa o mesmo caminho
   (`POST /api/tweaks/run` com `data/root_persist_tv.sh` extraído do ZIP
   embutido; status preferencial via `GET /api/persistence` do `miragemd` novo
   com fallback para o script; `GET /api/persistence` é somente leitura).
@@ -232,7 +247,10 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
   a 20 s (rc=137; `pluglist` antigo não casa com `Application` desta build e
   era encerrado sem travar o `DONE`) → `PRIVACY auto skip` → `STATUS uid=0
   findtask=0 lock=0` → `DONE`/`install.done` → worker `SUCCESS`,
-  `attempts=0`, hook restaurado. Confirmado `mount(tmpfs)` real em `mnt_ns`
+  `attempts=0`, hook restaurado (com o ELF integrado, reboot real em
+  2026-12-24 mostrou `PRIVACY elf rc=0 mode=config` e estado ativo/limitado;
+  boot desabilitado mostrou `PRIVACY skip (desabilitado em autostart.conf)`).
+  Confirmado `mount(tmpfs)` real em `mnt_ns`
   init (`4026531840`), `/proc/1`, `dmesg`, `chmod`/`mknod`/`chroot`; depois
   `disable` removeu hook/ENABLED e deixou `attempts=0`. Offsets v2 em
   `kernels.json` (derivados por `fallback_kernel.py`, `todos=[]`).
@@ -271,9 +289,11 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
   restaurador; próximo boot volta ao comportamento stock. Sem
   flash/MTD/U-Boot/firmware em nenhum passo.
 - **O que não persiste:** firewall/hosts do Miragem Privacy continuam de
-  sessão (agora reaplicados no boot pelo Privacy auto); LinkDB do Privacy já é
-  persistente no NVRAM real; apps do registro são reaplicados em sessão pelo
-  `apps.sh reapply`.
+  sessão (reaplicados no boot pelo ELF via `autostart.conf`); LinkDB do Privacy
+  é persistente no NVRAM real; apps do registro são reaplicados em sessão pelo
+  `apps.sh reapply`. Na H536X o owner dos arquivos em `/nvram` volta para
+  `app:app` após reboot (yaffs); o `after_root` normaliza apenas owner/gid de
+  `autostart.conf` antes da validação e faz staging root:root do binário.
 - **Versões/artefatos:** app Roku **1.2.10** (`build_version=10`), Studio
   **1.1.1** (`versionCode 14`/`versionName 1.1.1`) na release **v1.1.1**
   (`miragem-roku.zip` 3.472.635 B md5 `aeb6d1dac24385f7469560eab2583996`;

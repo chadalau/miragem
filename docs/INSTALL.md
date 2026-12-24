@@ -1,3 +1,5 @@
+> **Miragem Privacy ELF integrado (app 1.2.11):** o Privacy agora é ELF nativo (`tools/privacy/`, `miragem-privacy` 2.0.0) embutido em `bin/miragem-privacy`; ativação em **Ajustes → Miragem Privacy** via `GET/POST /api/privacy`; config `/nvram/miragem/autostart.conf` (allowlist root:root 0644); boot executa após root+superroot pelo `privacy_boot_autostart`; bundle rootpersist com 31 arquivos. O app Roku `miragem-privacy` separado e o script `privacy.sh` ficam legados/congelados. Ver [`PRIVACY.md`](PRIVACY.md).
+>
 # Instalação — Miragem v1.1.1 (ParseJSON UAF + Ginga/DTV Play)
 
 Para o caminho mais curto, com os downloads e o resumo dos dois fluxos, veja
@@ -589,7 +591,7 @@ Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
 - No fluxo padrão, root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
   U-Boot e o payload nativo não executa (PaX MPROTECT / mounts `noexec`).
   Reabra o instalador (Ginga) ou o app `Miragem`/Studio (ParseJSON) depois de
-  ligar a TV. Ver `docs/RE.md`. **Exceção opcional (Miragem v1.1.1 / app 1.2.10 / Studio 1.1.1):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV; **H536X 15.0.4.5537 (legacy) e H536X 15.3.4.2402 (runtime-config/experimental) foram validados em reboot real**; alvos derivados usam `target.env` runtime-config estrito em modo experimental (`needs_port` se faltar payload). Restaura root/superroot/manager/SSH; o Privacy é reaplicado no boot (firewall/hosts de sessão). Veja [`PERSISTENCE.md`](PERSISTENCE.md), riscos e rollback.
+  ligar a TV. Ver `docs/RE.md`. **Exceção opcional (Miragem v1.1.1 / app 1.2.10 / Studio 1.1.1):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV; **H536X 15.0.4.5537 (legacy) e H536X 15.3.4.2402 (runtime-config/experimental) foram validados em reboot real**; alvos derivados usam `target.env` runtime-config estrito em modo experimental (`needs_port` se faltar payload). Restaura root/superroot/manager/SSH; o Privacy ELF é reaplicado no boot via `autostart.conf` (firewall/hosts de sessão). Veja [`PERSISTENCE.md`](PERSISTENCE.md), riscos e rollback.
 - **Ginga** ainda depende do PC na instalação inicial: o loader nativo abre
   TCP direto para o host e o `gx_bind` usa o IP do PC (informado no
   instalador). O site, o instalador, o catálogo, `tools/ssh/*` e os

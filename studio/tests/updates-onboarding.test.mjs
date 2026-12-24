@@ -42,7 +42,7 @@ test('versoes: parse, compare e normalizacao de tag', () => {
   assert.equal(normalizeVersionTag('release-1.2.3'), '1.2.3');
   assert.equal(normalizeVersionTag('x'), '');
   assert.equal(APP_VERSION, '1.1.1');
-  assert.equal(MIRAGEM_APP_VERSION, '1.2.10');
+  assert.equal(MIRAGEM_APP_VERSION, '1.2.11');
 });
 
 test('release do GitHub: seleciona asset por plataforma e detecta versao nova', () => {

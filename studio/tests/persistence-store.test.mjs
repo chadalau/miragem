@@ -284,7 +284,7 @@ test('UI/wiring Studio 1.1.1: aba Loja, wizard passo 6 com persistencia/Privacy,
   const guides = read('studio/www/core/guides.js');
   assert.equal(pkg.version, '1.1.1');
   assert.ok(guides.includes("APP_VERSION = '1.1.1'"));
-  assert.ok(guides.includes("MIRAGEM_APP_VERSION = '1.2.10'"));
+  assert.ok(guides.includes("MIRAGEM_APP_VERSION = '1.2.11'"));
   assert.ok(html.includes('data-view="store"'));
   assert.ok(html.includes('id="view-store"'));
   assert.ok(html.includes('id="store-list"'));
@@ -302,11 +302,12 @@ test('UI/wiring Studio 1.1.1: aba Loja, wizard passo 6 com persistencia/Privacy,
   assert.ok(app.includes('installPrivacyApp'));
   assert.ok(app.includes('enterStep6'));
   assert.ok(app.includes('loadWizardStep6Data'));
-  // after_root dos dois fluxos com Privacy auto
+  // after_root dos dois fluxos com Privacy ELF (config allowlist + legado)
   for (const f of ['tools/roku_after_root.sh', 'tools/legacy_h536x/roku_after_root.sh']) {
     const ar = read(f);
-    assert.ok(ar.includes('privacy_auto_apply'));
-    assert.ok(ar.includes('"$_pscript" apply'));
+    assert.ok(ar.includes('privacy_boot_autostart'));
+    assert.ok(ar.includes('autostart.conf'));
+    assert.ok(ar.includes('/nvram/miragem/bin/miragem-privacy'));
   }
   // versao C/Android bump ja no working tree
   assert.match(read('studio/android/app/build.gradle'), /versionCode 14/);

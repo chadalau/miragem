@@ -133,6 +133,7 @@ def stage_assets():
     tools = os.path.join(ROOT, "tools")
     # payloads e helpers da TV
     copy_bin(os.path.join(tools, "miragemd.arm"), "miragemd", 0o755)
+    copy_bin(os.path.join(tools, "miragem-privacy.arm"), "miragem-privacy", 0o755)
     copy_bin(os.path.join(tools, "mqfd.arm"), "mqfd", 0o755)
     copy_bin(os.path.join(tools, "ecp.arm"), "ecp", 0o755)
     copy_bin(os.path.join(tools, "fbserve.arm"), "fbserve", 0o755)

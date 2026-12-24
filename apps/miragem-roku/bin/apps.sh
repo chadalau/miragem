@@ -289,6 +289,19 @@ if [ "${MIRAGEM_APPS_TV:-0}" = "1" ]; then
     privacy_remove_linkdb() { # $1=app id: restaura LinkDB real+overlay do Miragem Privacy sem tocar hosts/overlay
         _prid="$1"
         [ "$_prid" = "privacy" ] || return 0
+        # Se o Privacy ELF integrado esta habilitado no autostart (config
+        # root:root 0644 + allowlist + binario root:root 0755), o LinkDB e o
+        # backup pertencem ao servico novo: remover o app antigo nao restaura.
+        _pcfg=/nvram/miragem/autostart.conf
+        _pbin=/nvram/miragem/bin/miragem-privacy
+        if [ -f "$_pcfg" ] && [ ! -L "$_pcfg" ] && \
+           [ "$(stat -c '%u:%g:%a' "$_pcfg" 2>/dev/null)" = "0:0:644" ] && \
+           grep -qx 'miragemprivacy:/nvram/miragem/bin/miragem-privacy' "$_pcfg" 2>/dev/null && \
+           [ -f "$_pbin" ] && [ ! -L "$_pbin" ] && \
+           [ "$(stat -c '%u:%g:%a' "$_pbin" 2>/dev/null)" = "0:0:755" ]; then
+            log "remove $_prid: Privacy ELF habilitado; LinkDB/backup preservados (restore ignorado)"
+            return 0
+        fi
         [ -f /nvram/miragem/privacy/backup/linkdb.tsv ] || return 0
         _prsh=/nvram/miragem/privacy/privacy.sh
         _prtmp=""

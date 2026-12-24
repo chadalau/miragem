@@ -37,7 +37,7 @@ SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no
 
 # md5 dos binarios validados no H536X (app 1.2.9; after_root_orig inclui Privacy auto)
 EXPECT_GX="99f5bbc5174afe917fd04425ad389003"
-EXPECT_AFTER="80ec3a4ba933001405fba633a34860b2"
+EXPECT_AFTER="7d24766bfee848d2edc4abdc440bbd5b"
 EXPECT_SRPATCH="68fb42c4f8d10097e0bae69b3c221862"
 EXPECT_SROOT="8fe1ddc5b90b1c0375a2f1976ade05f4"
 EXPECT_RA="4b7efae4b2aa8ac555faa2b1f033b0c9"
@@ -227,7 +227,7 @@ build_bundle() {
         # experimental/derivado: usa binarios genericos runtime-config do app
         [ -f "$out/appx/after_root.sh" ] || die "ZIP sem bin/after_root.sh"
         mv -f "$out/appx/after_root.sh" "$out/appx/after_root_orig.sh"
-        for req in target.json kernels.json targets.json gx_bind_soft rootagent_clean srpatch sroot_tool miragemd apps.sh; do
+        for req in target.json kernels.json targets.json gx_bind_soft rootagent_clean srpatch sroot_tool miragemd apps.sh miragem-privacy; do
             [ -s "$out/appx/$req" ] || die "bundle experimental sem $req"
         done
         grep -qi 'TODO' "$out/appx/target.json" && die "target.json contem TODO"
