@@ -222,11 +222,22 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   assert.ok(gxb.includes('if (use_v2() && !classic_stamp())'), 'stamp v2 respeita stamp_mode (nao quebra CMA)');
   assert.ok(srp.includes('if (use_v2() && !classic_stamp())'), 'srpatch stamp v2 respeita stamp_mode');
   assert.equal(gxb.includes('access("/proc/CMA_threshold"'), false, 'nao decide stamp por access ao proc');
+  const selfmd5 = fs.readFileSync(path.join(STUDIO_DIR, '..', 'exploit', 'parsejson', 'self_md5.h'), 'utf8');
+  assert.ok(selfmd5.includes('self_md5_exe') && selfmd5.includes('smd5_final'));
   for (const src of [gxb, srp]) {
     assert.ok(src.includes('while (!S->g_stamped) { }'), 'classic espera o stamp em spin puro (timeout ~3s do futex)');
     assert.ok(src.includes('while (!S->g_stamped && spins++ < 200000) usleep(50);'), 'caminho CMA/v2 preserva espera original');
     for (const bad of ['SIGKILL', 'stop_roles', '50000000UL', 'polls++']) assert.equal(src.includes(bad), false, 'classic sem polling/kill perigoso: ' + bad);
+    assert.ok(src.includes('#include "self_md5.h"'), 'binario loga md5 proprio');
+    assert.ok(src.includes('MIRAGEM_BUILD_REV'), 'rev de build no log');
+    assert.ok(src.includes('bin_md5=%s'), 'log de startup com md5 do executavel');
+    assert.ok(src.includes('"version"') && src.includes('"--version"'));
+    assert.ok(src.includes('syscall(__NR_clock_gettime, CLOCK_MONOTONIC, &kts)'), 'classic usa timespec 32-bit compativel com futex do kernel 4.9');
+    assert.ok(src.includes('clock_gettime(CLOCK_MONOTONIC,&ts); ts.tv_sec += 3;'), 'caminho CMA/v2 preserva timeout original');
+    assert.ok(src.includes('pin_role_best') && src.includes('pin_checked'), 'pin com fallback/log de erro');
   }
+  assert.ok(srp.includes('pin_checked(0, "main")') && gxb.includes('pin_checked(0, "main")'));
+  assert.ok(srp.includes('logline("start rev=%s bin_md5=%s'), 'srpatch grava rev/md5 no sr_log');
   assert.ok(gxb.includes('[ghost] no stamp'), 'diagnostico de timeout do stamp');
   assert.ok(srt.includes('!tcfg_matches_defaults(&cfg)'), 'H536X usa ordem antiga default_flags');
   const brs = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'components', 'MiragemScene.brs'), 'utf8');
@@ -243,6 +254,14 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   // zip base tem binarios recompilados e config runtime; default/latest = 15.3.4 v2
   const z = unzipSync(BASE_ZIP);
   assert.ok(z['bin/gx_bind_soft'] && z['bin/srpatch'] && z['bin/sroot_tool'] && z['bin/target.env'] && z['bin/target.json']);
+  {
+    const { md5: md5fn } = await import('../www/core/bytes.js');
+    for (const name of ['gx_bind_soft', 'srpatch']) {
+      const onDisk = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'bin', name));
+      assert.equal(md5fn(z['bin/' + name]), md5fn(onDisk), 'ZIP embutido sincronizado com bin/' + name);
+      assert.ok(Buffer.from(z['bin/' + name]).includes(Buffer.from('2026-12-24-classic-spin+diag1')), 'binario novo com rev no ZIP: ' + name);
+    }
+  }
   assert.ok(z['bin/kernels.json'] && z['data/targets/h536x-15.0.4.5537.env'] && z['data/targets/h536x-15.3.4.2402.env'] && z['data/targets/3940x2-16.0.4.853.env'] && z['data/targets/3940x2-16.0.4.853.json']);
   assert.ok(dec.decode(z['bin/kernels.json']).includes('"model_ids"'));
   assert.ok(dec.decode(z['targets.json']).includes('"model_ids"'));

@@ -296,9 +296,25 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
   boot já rodava de `/tmp/rootx/ra6`). A revisão local adicionou `stamp_mode`
   explícito, fallback clássico também no `srpatch` e, após reteste do
   contribuidor no 3940X2, spin clássico puro em userspace (sem polling/`usleep`
-  nem `SIGKILL` em falha), com o caminho CMA/v2 da H536X preservado;
-  reconstrução dos binários/ZIPs e reteste final do bundle padrão no hardware
-  3940X2 seguem pendentes do contribuidor.
+  nem `SIGKILL` em falha), com o caminho CMA/v2 da H536X preservado.
+  **Diagnóstico do reteste `srpatch` clássico:** o `srpatch` antigo
+  (`115de2efb022a5d09f85c57c137889db`, polling/`usleep` na janela do stamp)
+  podia falhar calado no modo clássico (`chain trigger=0 e=0` mas alvo não
+  muda), enquanto o `gx_bind_soft` novo (`1068bae3...`) funcionava; o binário
+  novo atual é `srpatch 70db2c12f387e0426c36624ae8be3888` /
+  `gx_bind_soft 97f24d72e1a3b050cc46ef97ac4c666b` (ZIP `74ea3720...`). Os
+  binários agora têm `version`/`--version` e logam no startup
+  `rev=2026-12-24-classic-spin+diag1 bin_md5=<md5 do proprio executavel>`
+  (além de uid/euid/cpus/classic e falhas de `pin` com fallback de CPU), e o
+  timeout clássico do futex usa `timespec` de 32 bits via
+  `syscall(__NR_clock_gettime, ...)` (kernel 4.9) em vez do layout time64 da
+  glibc; o caminho CMA/v2 da H536X mantém o timeout original. Para retestar,
+  confirmar `md5sum` de **todos** os caminhos que possam ser executados
+  (`pkg:/bin/srpatch`, `/tmp/appx/srpatch`, `/tmp/miragem/srpatch`,
+  `/nvram/miragem/srpatch`) e conferir a linha `[srpatch] rev=... bin_md5=...`
+  no `after.log`/stderr antes de rodar `srpatch step ... --no-prim` em boot
+  limpo; reteste final do bundle padrão no hardware 3940X2 segue pendente do
+  contribuidor.
 - **H536X 15.3.4.2402 (build `DDG.34E02402A`):** validado em root,
   superroot, escape de chroot e root persistente V2 runtime-config em reboot
   real (manager 8090/SSH 22/2222, `attempts=0`, hook restaurado/desativado);
