@@ -222,7 +222,11 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   assert.ok(gxb.includes('if (use_v2() && !classic_stamp())'), 'stamp v2 respeita stamp_mode (nao quebra CMA)');
   assert.ok(srp.includes('if (use_v2() && !classic_stamp())'), 'srpatch stamp v2 respeita stamp_mode');
   assert.equal(gxb.includes('access("/proc/CMA_threshold"'), false, 'nao decide stamp por access ao proc');
-  assert.ok(gxb.includes('stop_roles') && srp.includes('stop_roles'), 'cleanup de filhos em erro');
+  for (const src of [gxb, srp]) {
+    assert.ok(src.includes('while (!S->g_stamped) { }'), 'classic espera o stamp em spin puro (timeout ~3s do futex)');
+    assert.ok(src.includes('while (!S->g_stamped && spins++ < 200000) usleep(50);'), 'caminho CMA/v2 preserva espera original');
+    for (const bad of ['SIGKILL', 'stop_roles', '50000000UL', 'polls++']) assert.equal(src.includes(bad), false, 'classic sem polling/kill perigoso: ' + bad);
+  }
   assert.ok(gxb.includes('[ghost] no stamp'), 'diagnostico de timeout do stamp');
   assert.ok(srt.includes('!tcfg_matches_defaults(&cfg)'), 'H536X usa ordem antiga default_flags');
   const brs = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'components', 'MiragemScene.brs'), 'utf8');

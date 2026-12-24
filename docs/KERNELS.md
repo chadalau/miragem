@@ -172,12 +172,14 @@ do espaço do kernel (`0x80000000`+); os demais são offsets de campo.
   `access("/proc/CMA_threshold")`. `ghost_buf` continua obrigatório no schema
   como placeholder válido no modo clássico (não é escrito).
   No modo clássico o victim pode cair para CPU1 com <3 CPUs online (CPU2/CPU3
-  em hot-unplug no Roku OS 16) ou se `pin(2)` falhar; a main fica na CPU0 e o
-  spin curto de `g_stamped` é limitado (com fallback de polling e cleanup dos
-  filhos em erro). No modo CMA da H536X o timing/ordem validados são
-  preservados (`setup_fakelock` após o stamp, espera original com `usleep`,
-  victim em CPU2, sem `pin(0)` global da main). `srpatch_soft.c` usa a mesma
-  regra para o superroot (`grsec_lock` via GhostLock clássico no 3940X2).
+  em hot-unplug no Roku OS 16) ou se `pin(2)` falhar; a main fica na CPU0 e a
+  espera do `g_stamped` é spin puro em userspace até o stamp (o victim só
+  retorna perto do timeout de ~3 s do `FUTEX_WAIT_REQUEUE_PI`), sem
+  `usleep`/polling/`SIGKILL` na janela nem em falha. No modo CMA da H536X o
+  timing/ordem validados são preservados (`setup_fakelock` após o stamp,
+  espera original com `usleep`, victim em CPU2, sem `pin(0)` global da main).
+  `srpatch_soft.c` usa a mesma regra para o superroot (`grsec_lock` via
+  GhostLock clássico no 3940X2).
 - **Seleção/default:** o app casa kernel/arch/OS/build e grava/instala o
   `target.env`/`target.json` **do alvo escolhido** antes do GhostLock (inclusive
   no 15.0.4 legacy); `bin/target.env`/`bin/target.json` do ZIP e o
@@ -292,9 +294,11 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
   stack do H536X (o stamp de 16 B casa); no teste do `esc` genérico original o
   `rootagent_clean` parou em `copy_local_file` (`ETXTBSY`, pois o rootagent do
   boot já rodava de `/tmp/rootx/ra6`). A revisão local adicionou `stamp_mode`
-  explícito, fallback clássico também no `srpatch`, timeout/cleanup no spin e
-  reconstrução dos binários/ZIPs; o hardware 3940X2 do bundle padrão ainda
-  precisa de reteste dedicado (não há unidade local nesta rodada).
+  explícito, fallback clássico também no `srpatch` e, após reteste do
+  contribuidor no 3940X2, spin clássico puro em userspace (sem polling/`usleep`
+  nem `SIGKILL` em falha), com o caminho CMA/v2 da H536X preservado;
+  reconstrução dos binários/ZIPs e reteste final do bundle padrão no hardware
+  3940X2 seguem pendentes do contribuidor.
 - **H536X 15.3.4.2402 (build `DDG.34E02402A`):** validado em root,
   superroot, escape de chroot e root persistente V2 runtime-config em reboot
   real (manager 8090/SSH 22/2222, `attempts=0`, hook restaurado/desativado);
