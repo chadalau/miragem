@@ -219,10 +219,16 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   assert.ok(gxb.includes('CFG.use_v2 && CFG.ghostlock_version == 2'));
   assert.ok(srp.includes('CFG.use_v2 && CFG.ghostlock_version == 2'));
   assert.ok(gxb.includes('CFG.rq_idle == CFG.rq_curr + 4'), 'H536X le curr+idle em 1 corrida');
+  assert.ok(gxb.includes('if (use_v2() && !classic_stamp())'), 'stamp v2 respeita stamp_mode (nao quebra CMA)');
+  assert.ok(srp.includes('if (use_v2() && !classic_stamp())'), 'srpatch stamp v2 respeita stamp_mode');
+  assert.equal(gxb.includes('access("/proc/CMA_threshold"'), false, 'nao decide stamp por access ao proc');
+  assert.ok(gxb.includes('stop_roles') && srp.includes('stop_roles'), 'cleanup de filhos em erro');
+  assert.ok(gxb.includes('[ghost] no stamp'), 'diagnostico de timeout do stamp');
   assert.ok(srt.includes('!tcfg_matches_defaults(&cfg)'), 'H536X usa ordem antiga default_flags');
   const brs = fs.readFileSync(path.join(STUDIO_DIR, '..', 'apps', 'miragem-roku', 'components', 'MiragemScene.brs'), 'utf8');
   assert.ok(brs.includes('m.appVersion = "1.2.10"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
   assert.ok(brs.includes('targetGhostlockOk')); assert.ok(brs.includes('isV2GhostlockTarget')); assert.ok(brs.includes('hasAnyV2Offset'));
+  assert.ok(brs.includes('lines.Push("stamp_mode=" + sm)'), 'targetEnvText grava stamp_mode explicito');
   assert.ok(brs.includes('ghostlock_version='));
   assert.ok(brs.includes('function targetEnvText(kt as Object) as String'));
   assert.ok(brs.includes('if ver = 2 then keys.Push("ghost_buf")'), 'targetEnvText so inclui os 5 campos v2 no alvo v2');
@@ -233,20 +239,24 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   // zip base tem binarios recompilados e config runtime; default/latest = 15.3.4 v2
   const z = unzipSync(BASE_ZIP);
   assert.ok(z['bin/gx_bind_soft'] && z['bin/srpatch'] && z['bin/sroot_tool'] && z['bin/target.env'] && z['bin/target.json']);
-  assert.ok(z['bin/kernels.json'] && z['data/targets/h536x-15.0.4.5537.env'] && z['data/targets/h536x-15.3.4.2402.env']);
+  assert.ok(z['bin/kernels.json'] && z['data/targets/h536x-15.0.4.5537.env'] && z['data/targets/h536x-15.3.4.2402.env'] && z['data/targets/3940x2-16.0.4.853.env'] && z['data/targets/3940x2-16.0.4.853.json']);
   assert.ok(dec.decode(z['bin/kernels.json']).includes('"model_ids"'));
   assert.ok(dec.decode(z['targets.json']).includes('"model_ids"'));
   const envTxt = dec.decode(z['bin/target.env']);
-  assert.ok(envTxt.includes('id=h536x-15.3.4.2402')); assert.ok(envTxt.includes('ghostlock_version=2'));
+  assert.ok(envTxt.includes('id=h536x-15.3.4.2402')); assert.ok(envTxt.includes('ghostlock_version=2')); assert.ok(envTxt.includes('stamp_mode=v2'));
   assert.ok(envTxt.includes('grsec_block=0x8081d50c')); assert.ok(envTxt.includes('task_cred=0x500')); assert.ok(envTxt.includes('flag.grsec_lock=0x5c'));
   assert.ok(envTxt.includes('ghost_buf=0x8088aa2c'));
   const legTxt = dec.decode(z['data/targets/h536x-15.0.4.5537.env']);
   assert.ok(legTxt.includes('id=h536x-15.0.4.5537')); assert.ok(legTxt.includes('ghostlock_version=1'));
   assert.ok(legTxt.includes('grsec_block=0x8091e518')); assert.ok(legTxt.includes('task_cred=0x510'));
   assert.equal(/^ghost_buf=/m.test(legTxt), false);
+  assert.equal(/^stamp_mode=/m.test(legTxt), false);
+  const t3940Txt = dec.decode(z['data/targets/3940x2-16.0.4.853.env']);
+  assert.ok(t3940Txt.includes('id=3940x2-16.0.4.853') && t3940Txt.includes('stamp_mode=classic'));
   const binAfter = dec.decode(z['bin/after_root.sh']);
   assert.ok(binAfter.includes('step grsec_lock --no-prim --allow-lock'));
   assert.equal(/step grsec_lock --allow-lock/.test(binAfter), false);
+  assert.ok(binAfter.includes('SUPERROOT FAIL') && binAfter.includes('superroot=$srword'), 'after_root exige superroot ok para DONE/install.done');
   // H536X legacy validado (1.2.0): arquivos embutidos e selecao no app
   for (const [name, md5] of [['gx_bind_soft','99f5bbc5174afe917fd04425ad389003'],['srpatch','68fb42c4f8d10097e0bae69b3c221862'],['sroot_tool','8fe1ddc5b90b1c0375a2f1976ade05f4']]) {
     assert.ok(z['bin/legacy_h536x/' + name], 'legacy ' + name);

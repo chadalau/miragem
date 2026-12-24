@@ -213,15 +213,19 @@ alvo (não usa os binários legacy 15.0.4).
 
 ## 5. Relato de campo — Roku OS 16.0.4 build 853 (issue #3)
 
-> **Status:** relato de campo **não validado** como suporte e **não corrigido em
-> hardware** nesta rodada. O Roku OS **16.0.4 build 853** (sem entrada em
+> **Status histórico (issue #3):** naquele relato o Roku OS **16.0.4 build 853**
+> (sem entrada em
 > `brightscript_targets.json`, descoberta dinâmica pura) **não completa** a
 > cadeia no relato: o leak e o reader funcionam, mas a descoberta de classes
 > falhava e a execução terminava em app kill antes de qualquer GOT/kernel write.
-> A main agora tem uma **correção candidata** (reconstrução de headers
-> truncados por `0x00`, limites de página/região e diagnóstico de
-> layout/reader) que **não foi testada em hardware 16.0.4**; **não atualize
-> uma TV para 16.0 para testar** e **não trate 16.0.4 como alvo suportado**.
+> A main tem a correção de headers truncados por `0x00` (limites de
+> página/região e diagnóstico de layout/reader); ela **não foi testada em hardware
+> 16.0.4 nesta rodada histórica**, mas depois foi **validada no
+> Roku Express 4K 3940X2/3940BR2 (OS 16.0.4 build 853, issue #3)** com
+> descoberta dinâmica + `u501sh` → GhostLock v2 `stamp_mode=classic` →
+> read/root/chroot-escape/superroot e persistência em 3 reboots (worker
+> dedicado). **Outras builds/modelos 16.x seguem não validados**; não
+> atualize outras TVs para 16.x para testar.
 
 Dados observados no relato (RJohnsonPGH, [#3](https://github.com/teogabrielofc/miragem/issues/3)):
 
@@ -355,10 +359,11 @@ nessa condição falha de forma segura e diagnosticada (commit `b44dcd9`, com
 teste de regressão). O mesmo `0x...9B48` e o mesmo padrão de header truncado
 em 4 B em dois aparelhos 16.0.4 independentes reforçam que o problema é de
 leitura NUL do trial `[+4]=next`/`[+8]=name`, não de um endereço aleatório.
-A correção candidata acima reconstrói esse header; o próximo teste passivo
-nesses dois aparelhos deve mostrar em `MIRAGEM: dyn diag` se `hdrRec` recupera
-12 B e se o walk chega a `roByteArray`/ELF sem matar o app (ainda **não
-validado em hardware 16.0.4**).
+A correção candidata acima reconstrói esse header; o teste posterior no
+**3940X2/3940BR2 (16.0.4 build 853)** completou a descoberta dinâmica e a
+cadeia até uid 501/GhostLock (validado também em superroot e persistência com
+worker dedicado). Outras builds 16.0.4 continuam **não validadas** em
+hardware.
 
 ## 7. Limitações e escopo honesto
 
@@ -381,12 +386,14 @@ validado em hardware 16.0.4**).
   app instalável não há entrypoint autônomo de rede/arquivo.
 - **O UAF sozinho dá uid 501, não root.** Root/superroot vêm do GhostLock com
   offsets específicos da build; offset errado pode causar panic/corrupção.
-- **Roku OS 16.0 não foi validado** (o 16.0 também remove a cadeia de
-  certificados usada no fluxo Ginga). O relato de campo do **16.0.4 build 853
-  (issue #3)** mostra leak/reader funcionando mas falha na localização de
-  classes (reader NUL-terminado/endereço-relativo, header contíguo truncado
-  por NUL, walk `[+4]=next`/`[+8]=name`) e app kill antes de GOT/kernel no
-  relato da TV. A main tem uma correção candidata que reconstrói headers ao
+- **Roku OS 16.0:** o relato de campo inicial do **16.0.4 build 853 (issue
+  #3)** mostrava leak/reader funcionando mas falha na localização de classes
+  (reader NUL-terminado/endereço-relativo, header contíguo truncado por NUL,
+  walk `[+4]=next`/`[+8]=name`) e app kill antes de GOT/kernel no relato da
+  TV. A correção de headers em torno de NUL (limites de página/região e
+  diagnóstico) foi **validada no 3940X2/3940BR2 16.0.4.853** (PR #4, GhostLock
+  v2 `stamp_mode=classic`); **outras builds/modelos 16.x seguem não validados**
+  e o 16.0 remove a cadeia de certificados do Ginga. A correção reconstrói headers ao
   redor de NUL com limites de página/região e diagnóstico de layout/reader,
   mas isso **não é suportado nem validado/corrigido em hardware** — veja §5.
   Não há promessa para firmware futuro.

@@ -5,11 +5,13 @@
 # 1. staging do gerenciador/SSH a partir de /tmp/appx (copia do pkg do app);
 # 2. superroot: srpatch step grsec_lock --no-prim --allow-lock (1 corrida GhostLock; sysctl+primitiva) + sroot_tool;
 # 3. sobe miragemd (8090) e Dropbear SSH (22); rootagent ja sobe o bindsh 2222;
-# 4. grava /tmp/appx/after.log e /tmp/appx/install.done para o app acompanhar.
+# 4. grava /tmp/appx/after.log e /tmp/appx/install.done para o app acompanhar
+#    somente se o superroot confirmar findtask=0 E grsec_lock=0 (e flags base 0).
 APPX=/tmp/appx
 LOG=$APPX/after.log
 DONE=$APPX/install.done
 BIN=/bin/busybox
+SR_OK=0
 
 : > "$LOG" 2>/dev/null || true
 chmod 644 "$LOG" 2>/dev/null || true
@@ -21,11 +23,20 @@ log() {
 
 finish() {
     rc=$?
-    log "END rc=$rc"
-    printf 'DONE\n' >> "$LOG" 2>/dev/null || true
-    chmod 644 "$LOG" 2>/dev/null || true
-    : > "$DONE" 2>/dev/null || true
-    chmod 644 "$DONE" 2>/dev/null || true
+    if [ "$SR_OK" = "1" ] && [ "$rc" = "0" ]; then
+        log "END rc=0"
+        printf 'DONE\n' >> "$LOG" 2>/dev/null || true
+        chmod 644 "$LOG" 2>/dev/null || true
+        : > "$DONE" 2>/dev/null || true
+        chmod 644 "$DONE" 2>/dev/null || true
+    else
+        [ "$rc" = "0" ] && rc=1
+        log "END rc=$rc superroot_fail=1"
+        printf 'FAIL\n' >> "$LOG" 2>/dev/null || true
+        chmod 644 "$LOG" 2>/dev/null || true
+        rm -f "$DONE" 2>/dev/null || true
+    fi
+    exit "$rc"
 }
 trap finish EXIT
 
@@ -126,6 +137,13 @@ cm=$(cat /proc/sys/kernel/grsecurity/chroot_deny_mount 2>/dev/null)
 cc=$(cat /proc/sys/kernel/grsecurity/chroot_caps 2>/dev/null)
 cs=$(cat /proc/sys/kernel/grsecurity/chroot_deny_sysctl 2>/dev/null)
 log "SUPERROOT status findtask=${ft:-?} lock=${lk:-?} deny_mount=${cm:-?} caps=${cc:-?} deny_sysctl=${cs:-?}"
+if [ "$ft" = "0" ] && [ "$lk" = "0" ] && [ "$cm" = "0" ] && [ "$cc" = "0" ] && [ "$cs" = "0" ]; then
+    SR_OK=1
+    log "SUPERROOT ok"
+else
+    SR_OK=0
+    log "SUPERROOT FAIL findtask=${ft:-?} lock=${lk:-?} deny_mount=${cm:-?} caps=${cc:-?} deny_sysctl=${cs:-?}"
+fi
 
 # --- gerenciador 8090 --------------------------------------------------------
 if ! $BIN pidof miragemd >/dev/null 2>&1; then
@@ -231,5 +249,6 @@ for p in /proc/[0-9]*; do
             ;;
     esac
 done
-log "STATUS uid=$(id -u 2>/dev/null) findtask=${ft:-?} lock=${lk:-?} manager=${mpid:-none} ssh=${spid:-none}"
+if [ "$SR_OK" = "1" ]; then srword=ok; else srword=FAIL; fi
+log "STATUS uid=$(id -u 2>/dev/null) findtask=${ft:-?} lock=${lk:-?} superroot=$srword manager=${mpid:-none} ssh=${spid:-none}"
 exit 0

@@ -119,14 +119,14 @@ editar `kernels.json`/scripts à mão. Funciona em TV com **dev mode** e app dev
   validação em hardware automática para kernels novos.
 - O ParseJSON UAF/descoberta dinâmica depende do layout `libBrightScript`/libc
   da build; se a descoberta falhar, o app mostra fallback/bloqueio sem escrever.
-  O relato de campo do **Roku OS 16.0.4 build 853 (issue #3)** não completa a
+  O relato de campo do **Roku OS 16.0.4 build 853 (issue #3)** não completava a
   descoberta (reader NUL-terminado/header contíguo truncado em 4 B, leitura
-  endereço-relativa; app kill antes de GOT/kernel no relato da TV) —
-  **não validado/não corrigido em hardware**; a main tem uma correção
-  candidata que reconstrói headers em torno de NUL com limites de página/região
-  e registra o diagnóstico (`MIRAGEM: dyn diag`: `hdrRaw12`/`hdrRec`/
-  `hdrPage`, layout/leitura/walk), bloqueando sem escrever. Não atualize para
-  16.0 para testar; veja [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.
+  endereço-relativa; app kill antes de GOT/kernel no relato da TV). A correção
+  de headers em torno de NUL (limites de página/região e diagnóstico
+  `MIRAGEM: dyn diag`) foi **parcialmente validada no 3940X2/3940BR2 16.0.4
+  build 853** (GhostLock v2 `stamp_mode=classic`); **outras builds/modelos 16.x
+  seguem não validados**. Não atualize outras TVs para 16.x para testar; veja
+  [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.
 - Não há flash/MTD write/update/reboot pelo Studio; no fluxo padrão
   root/superroot somem no reboot. O root persistente V2 opcional (`tools/root_persist.sh`,
   H536X 15.0.4.5537, Miragem v1.1.1/Studio 1.1.1; app Roku 1.2.10) restaura root/superroot/manager/SSH no boot — veja

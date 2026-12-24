@@ -156,6 +156,9 @@ export function ghostlockMetadataErrors(target) {
     errors.push('alvo H536X exige model_numbers=H536X + model_names=PTV24G5YR2CP e model_ids H536X/PTV (H000X sozinho nao valida)');
   }
   if (target && target.id === 'h536x-15.0.4.5537' && !legacy) errors.push('id legacy 15.0.4 com kernel/build divergente');
+  const stampMode = String(target?.stamp_mode ?? '').trim().toLowerCase();
+  if (stampMode && stampMode !== 'classic' && stampMode !== 'v2') errors.push('stamp_mode invalido (use classic ou v2)');
+  if (legacy && stampMode === 'v2') errors.push('stamp_mode=v2 proibido no alvo legacy 15.0.4.5537');
   if (legacy) {
     if (ver && ver !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
     for (const k of V2_OFFSET_KEYS) {

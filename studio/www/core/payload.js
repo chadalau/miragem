@@ -82,6 +82,9 @@ export function validateDerivedTarget(target) {
   if (glv && legacy && glv !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
   if (glv === 1 && !legacy) errors.push('GhostLock v1 e somente o legacy H536X 15.0.4.5537');
   if (glv === 2 && legacy) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
+  const stampMode = String(target.stamp_mode ?? '').trim().toLowerCase();
+  if (stampMode && stampMode !== 'classic' && stampMode !== 'v2') errors.push('stamp_mode invalido (use classic ou v2)');
+  if (legacy && stampMode === 'v2') errors.push('stamp_mode=v2 proibido no alvo legacy 15.0.4.5537');
   if (legacy && glv === 1) {
     for (const k of PAYLOAD_V2_OFFSET_KEYS) {
       if (offsets[k] !== undefined && offsets[k] !== null && String(offsets[k]) !== 'TODO') errors.push(`campo v2 proibido no legacy 15.0.4: ${k}`);
@@ -152,6 +155,9 @@ export function targetEnvFromTarget(target) {
     'format=1',
     `id=${envClean(target.id)}`,
     `ghostlock_version=${glv}`,
+  ];
+  if (glv === 2) lines.push(`stamp_mode=${String(target.stamp_mode || 'v2').trim().toLowerCase()}`);
+  lines.push(
     `model=${envClean(target.model)}`,
     `model_ids=${targetModelIdList(target).map(envClean).join(',')}`,
     `model_numbers=${targetModelList(target, 'model_numbers', 'modelNumbers').map(envClean).join(',')}`,
@@ -167,7 +173,7 @@ export function targetEnvFromTarget(target) {
     `lock=${envClean(sr.grsec_lock)}`,
     `grsec_block=${envClean(sr.grsec_block)}`,
     `grsec_lock=${envClean(sr.grsec_lock)}`,
-  ];
+  );
   const offsetKeys = glv === 1 ? PAYLOAD_OFFSET_KEYS : PAYLOAD_ALL_OFFSET_KEYS;
   for (const k of offsetKeys) lines.push(`${k}=${envClean(offs[k])}`);
   lines.push(`apply=${(sr.apply || []).map(envClean).join(',')}`);

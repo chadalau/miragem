@@ -144,9 +144,8 @@ continua específico (`kernels.json`/GhostLock) com fallback uid501. Se a
 descoberta validada falhar, o app bloqueia sem escrever (ou usa a tabela se
 presente). Detalhes/evidências: `brightscript-re/MIRAGEM-PORT-CONT.md` §8.
 
-**Relato de campo 16.0.4 build 853 (issue #3) — NÃO validado/não corrigido
-em hardware:** em Roku OS 16.0.4 build 853 (sem entrada na tabela, descoberta
-pura), o relato de campo mostra `dynLeak` estável (`classHigh3=0x455D9B`,
+**Relato de campo 16.0.4 build 853 (issue #3) — histórico e validação posterior no Express 4K:** em Roku OS 16.0.4 build 853 (sem entrada na tabela, descoberta
+pura), o relato de campo inicial mostra `dynLeak` estável (`classHigh3=0x455D9B`,
 bucket `0x455D9B00` **256B-alinhado e não 4K-alinhado**, `roString` em
 `0x455D9BD4`) e reader funcionando, porém com leituras curtas/NUL
 (**NUL-terminado**: trunca no primeiro `0x00`; header contíguo de 12 B pode
@@ -159,8 +158,11 @@ kill antes de GOT/kernel write (causa do kill é hipótese). No Express 4K
 ficou vivo e nada de kernel foi tocado, e numa segunda tentativa na mesma
 sessão o leak virou P-spray `0x5050505A` (rejeitado explicitamente). As
 leituras deslocadas `+1/+2` são sufixos exatos de `+0`:
-**endereço-relativas confirmadas**. Não há suporte nem entrada de tabela para 16.0.4; **não
-atualize para 16.0 para testar**. A main tem uma **correção candidata** que
+**endereço-relativas confirmadas**. A correção de header abaixo foi **validada
+no 3940X2/3940BR2 (16.0.4.853, issue #3)** com descoberta dinâmica, GhostLock
+v2 `stamp_mode=classic`, root/escape/superroot e persistência em 3 reboots
+(worker dedicado; alvo em `kernels.json`); **outras builds/modelos 16.x seguem
+não validados** — **não atualize outras TVs para 16.x para testar**. A main tem a correção que
 reconstrói o header de 12 B relendo no endereço seguinte a cada leitura curta
 (tratando leitura vazia como `0x00`, sem cruzar a página 4K; se a leitura
 original já vier completa é no-op no caminho 15.0.4/15.3.4), restringe
@@ -168,10 +170,13 @@ ponteiros à mesma região de 1 MB, valida o nome antes do `next` (aceita
 `next=0` com `namep` válido), rejeita o P-spray e registra `hdrRaw12/hdrRec`/
 `hdrPage`, layout (`w0/w1/w2`, `prev-4`, `name` em `+8`, big-endian só na
 mesma página 4K) e `reader raw0/+1/+4` (`MIRAGEM: dyn diag`), sem escrita.
-Isso **não valida** a cadeia em 16.0.4 (correção candidata, não testada em
-hardware); próximos experimentos passivos no aparelho (sessão nova): conferir
-`hdrRec`/layout e se o walk alcança `roByteArray`/ELF, confirmar `previous` e
-endianness, e só depois reavaliar GOT/libc. Detalhes:
+Isso foi validado no **3940X2/3940BR2 16.0.4.853** pelo PR #4 (descoberta
+dinâmica até `u501sh` e cadeia GhostLock/superroot); o caminho `fallback_kernel.py`
+continua sem derivar automaticamente o kallsyms `0xc0...` dessa imagem. O
+relato original também pedia confirmar `previous` e endianness nos
+experimentos passivos; a validação posterior no 3940X2 preserva essa nota
+histórica.
+Detalhes:
 [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.
 
 ### Fallback uid 501 (kernel/build desconhecido), autoport e coleta do kernel

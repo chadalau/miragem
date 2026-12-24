@@ -6,7 +6,12 @@
 > **Roku OS 15.0.4 build 5537** (`G1G.04E05537A`, `MODE=validated`/legacy
 > 1.2.0) e **15.3.4 build 2402** (`DDG.34E02402A`, GhostLock v2,
 > `MODE=experimental` runtime-config com `target.env`/`target.json` e os 5
-> campos v2). Outras TV/builds onde o mecanismo exista entram como
+> campos v2). No **Roku Express 4K 3940X2/3940BR2, OS 16.0.4 build 853,
+> kernel 4.9.185-grsec**, root+superroot persistentes foram validados em 3
+> reboots reais com worker dedicado do port (GhostLock v2 `stamp_mode=classic`
+> sem `/proc/CMA_threshold`); o bundle padrão foi revisado na mesma linha
+> (`stamp_mode` explícito, fallback clássico em `gx_bind_soft`/`srpatch` e
+> `after_root` só declara sucesso com `findtask=0`+`lock=0`). Outras TV/builds onde o mecanismo exista entram como
 > **experimental/derivado** (`experimental`), somente com
 > `target.env`/`target.json` derivados e validados (sem `TODO`), com aviso de
 > risco e confirmação explícita; se não houver payload coerente o estado é
@@ -27,7 +32,9 @@
 > grava/instala o env do **alvo selecionado** (15.0.4 sempre recebe v1) e o ZIP
 > traz `data/targets/<id>.env|json` de cada alvo; PC/TV escolhem pelo
 > kernel/build real e **recusam** mistura (v2 no 15.0.4, v1 fora do 15.0.4,
-> v2 sem os 5 campos, ou env de outra build). Na H536X 15.3.4.2402 o gate
+> v2 sem os 5 campos, ou env de outra build). Alvos v2 trazem `stamp_mode`
+> (`v2`/CMA no H536X 15.3.4.2402; `classic` no 3940X2 16.0.4.853); ausente em
+> env v2 antigo assume `v2`. Na H536X 15.3.4.2402 o gate
 > continua conservador: `state=experimental` (confirmar risco), embora o reboot
 > real já tenha sido validado nessa build. O `target.env` também carrega
 > `model_ids`/`model_numbers`/`model_names`/`hw_models` e os validadores
@@ -251,7 +258,9 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
   freeze; o caminho sem wrapper + settle foi validado 2/2 no primeiro boot.
 - **Outras builds/TVs:** **não validadas**. O código suporta detecção de
   mecanismo + bundle experimental runtime-config e a H536X 15.3.4.2402 foi
-  validada assim, mas **não** prometemos que qualquer Roku 15.x funcione: sem
+  validada assim, assim como o 3940X2 16.0.4.853 com worker dedicado e
+  `stamp_mode=classic`; **não** prometemos que qualquer Roku 15.x/16.x
+  funcione: sem
   `target.env`/offsets derivados o estado é `needs_port` e o hook não é
   ativado. O primeiro teste em kernel novo pode causar panic/freeze (use
   apenas na sua TV).

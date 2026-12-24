@@ -240,6 +240,9 @@ test('kernels.json: split explicito GhostLock v1 legacy 15.0.4 x v2 15.3.4 x v2 
   assert.equal(leg.ghostlock_version, 1);
   assert.equal(v2.ghostlock_version, 2);
   assert.equal(t3940.ghostlock_version, 2);
+  assert.equal(t3940.stamp_mode, 'classic');
+  assert.equal(v2.stamp_mode, 'v2');
+  assert.equal(leg.stamp_mode, undefined);
   const v2keys = ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
   for (const k of v2keys) {
     assert.equal(leg.offsets[k], undefined, 'legacy 15.0.4 sem ' + k);

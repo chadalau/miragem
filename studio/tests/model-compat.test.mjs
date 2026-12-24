@@ -81,6 +81,12 @@ test('modelo especifico: H536X + PTV24G5YR2CP casa; H000X sozinho, TCL e G000X/E
   const badG = JSON.parse(JSON.stringify(KERNELS.targets[0]));
   badG.model_numbers = ['G000X'];
   assert.equal(validateDerivedTarget(badG).ok, false);
+  const badStamp = JSON.parse(JSON.stringify(KERNELS.targets[1]));
+  badStamp.stamp_mode = 'foo';
+  assert.equal(validateDerivedTarget(badStamp).ok, false);
+  const legacyStampV2 = JSON.parse(JSON.stringify(KERNELS.targets[0]));
+  legacyStampV2.stamp_mode = 'v2';
+  assert.equal(validateDerivedTarget(legacyStampV2).ok, false);
   // 3940X2 / 3940BR2 (Roku Express 4K, OS 16.0.4.853): tambem exige par/ids especificos
   const hwN = { model: '3940X2', modelNumber: '3940BR2', modelName: 'Roku Express 4K' };
   const nMeta = dev({ kernel: '4.9.185-grsec', os: '16.0.4', softwareBuild: '853', buildInfo: 'E4H.04E00853A_@20261028_02:10', ...hwN });
@@ -96,6 +102,7 @@ test('modelo especifico: H536X + PTV24G5YR2CP casa; H000X sozinho, TCL e G000X/E
   const nEnv = targetEnvFromTarget(mN.best.target);
   assert.match(nEnv, /^id=3940x2-16\.0\.4\.853$/m);
   assert.match(nEnv, /^ghostlock_version=2$/m);
+  assert.match(nEnv, /^stamp_mode=classic$/m);
   assert.match(nEnv, /^model_ids=3940X2,3940BR2$/m);
   assert.match(nEnv, /^model_numbers=3940BR2$/m);
   assert.match(nEnv, /^model_names=ROKU EXPRESS 4K$/m);
@@ -120,7 +127,9 @@ test('Studio/discovery/persistencia: G000X/TCL/H000X nao recebem GhostLock; H536
     assert.match(env, /^hw_models=H000X$/m);
     assert.equal(/^model_ids=.*H000X/m.test(env), false);
     assert.equal(legEnv.includes('\nghost_buf='), false);
+    assert.equal(legEnv.includes('\nstamp_mode='), false);
     assert.match(v2Env, /^ghostlock_version=2$/m);
+    assert.match(v2Env, /^stamp_mode=v2$/m);
   }
   assert.equal(validateTargetEnvForDevice(legEnv, { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007', ...hwH }).ok, true);
   for (const badDev of [hwG, hwTcl, { model: 'H000X' }, { model: 'H000X', modelNumber: 'H536X' }, { model: 'H000X', modelName: 'PTV24G5YR2CP' }]) {
@@ -130,6 +139,8 @@ test('Studio/discovery/persistencia: G000X/TCL/H000X nao recebem GhostLock; H536
   assert.equal(validateTargetEnvForDevice(legEnv.replace(/^model_numbers=.*$/m, ''), { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007', ...hwH }).ok, false);
   assert.equal(validateTargetEnvForDevice(legEnv.replace(/^model_names=.*$/m, ''), { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007', ...hwH }).ok, false);
   assert.equal(validateTargetEnvForDevice(legEnv.replace(/^hw_models=.*$/m, ''), { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007', ...hwH }).ok, true);
+  assert.equal(validateTargetEnvForDevice(v2Env.replace(/^stamp_mode=.*$/m, 'stamp_mode=foo'), { kernel: '4.9.118', buildInfo: 'DDG.34E02402A_@20260822', ...hwH }).ok, false);
+  assert.equal(validateTargetEnvForDevice(legEnv + 'stamp_mode=v2\n', { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007', ...hwH }).ok, false);
 
   const base = { checks: { s20: true, s20_hook: true, s20_alloc: true, nvram_rw: true, nvram_yaffs: true, busybox: true, busybox_setsid: true, su_app: true }, root: true };
   // raw validated (legacy) com modelo divergente nao pode continuar validated
@@ -245,7 +256,7 @@ test('app BRS: le modelo especifico (roDeviceInfo+ECP pelo IP), H000X sozinho na
   const files = unzipSync(BASE_ZIP);
   assert.match(dec.decode(files['manifest']), /build_version=10/);
   assert.equal(dec.decode(files['components/MiragemScene.brs']), brs);
-  for (const f of ['bin/kernels.json', 'bin/targets.json', 'targets.json', 'bin/target.env', 'data/targets/h536x-15.0.4.5537.env', 'data/targets/h536x-15.3.4.2402.env']) {
+  for (const f of ['bin/kernels.json', 'bin/targets.json', 'targets.json', 'bin/target.env', 'data/targets/h536x-15.0.4.5537.env', 'data/targets/h536x-15.3.4.2402.env', 'data/targets/3940x2-16.0.4.853.env', 'data/targets/3940x2-16.0.4.853.json']) {
     assert.ok(files[f], 'zip contem ' + f);
   }
   const zt = JSON.parse(dec.decode(files['targets.json']));
@@ -254,6 +265,7 @@ test('app BRS: le modelo especifico (roDeviceInfo+ECP pelo IP), H000X sozinho na
   assert.deepEqual(zt.targets[0].model_names, ['PTV24G5YR2CP']);
   const legEnv = dec.decode(files['data/targets/h536x-15.0.4.5537.env']);
   assert.match(legEnv, /^model_ids=H536X,PTV24G5YR2CP$/m);
+  assert.match(dec.decode(files['data/targets/3940x2-16.0.4.853.env']), /^stamp_mode=classic$/m);
   assert.match(legEnv, /^model_numbers=H536X$/m);
   assert.match(legEnv, /^model_names=PTV24G5YR2CP$/m);
   assert.equal(legEnv.includes('\nghost_buf='), false);

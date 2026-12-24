@@ -185,12 +185,11 @@ test('descoberta ParseJSON (issue #3): diagnostico de alinhamento/leitura curta,
   assert.ok(groom.includes('fake groom recusado: ponteiro com byte zero'));
 });
 
-test('docs issue #3: relato 16.0.4 build 853 honesto (nao validado, sem corrigir, proximos experimentos)', () => {
+test('docs issue #3: relato 16.0.4 build 853 honesto (historico + validacao parcial 3940X2)', () => {
   const uaf = read('docs/PARSEJSON-UAF.md');
   assert.match(uaf, /16\.0\.4 build 853/);
   assert.match(uaf, /issue #3/i);
   assert.match(uaf, /não validado/i);
-  assert.match(uaf, /não corrigido/i);
   assert.match(uaf, /0x455D9B/i);
   assert.match(uaf, /0x455D9BD4/i);
   assert.match(uaf, /não 4K-alinhado|não.*4K/i);
@@ -205,6 +204,7 @@ test('docs issue #3: relato 16.0.4 build 853 honesto (nao validado, sem corrigir
   assert.match(uaf, /raw0\/\+1\/\+4/);
   assert.match(uaf, /correção candidata/i);
   assert.match(uaf, /não foi testada em hardware/i);
+  assert.match(uaf, /3940X2\/3940BR2/);
   assert.match(uaf, /hdrRaw12/);
   assert.match(uaf, /hdrRec/);
   assert.match(uaf, /hdrPage/);
@@ -226,7 +226,7 @@ test('docs issue #3: relato 16.0.4 build 853 honesto (nao validado, sem corrigir
     const txt = read(file);
     assert.match(txt, /16\.0\.4 build 853/, label + ' deve citar 16.0.4 build 853');
     assert.match(txt, /issue #3/i, label + ' deve citar issue #3');
-    assert.match(txt, /não\s+(é\s+)?(validado|suportado)/i, label + ' deve dizer nao validado/suportado');
+    assert.match(txt, /não\s+(é\s+)?(validado|validada|validados|suportado)|seguem não validados|seguem não validadas/i, label + ' deve manter o limite de validacao');
   }
   const porting = read('docs/PORTING.md');
   assert.match(porting, /leituras curtas\/NUL|leituras.*NUL/i);

@@ -113,9 +113,12 @@ validate_target_env() {
         }
         split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
         gv = val["ghostlock_version"]
+        sm = tolower(val["stamp_mode"])
+        if (sm != "" && sm != "classic" && sm != "v2") { print "stamp_mode invalido (use classic ou v2)"; exit 1 }
         if (is_old) {
             if (val["id"] != "h536x-15.0.4.5537") { print "id legacy inesperado: " val["id"]; exit 1 }
             if (gv != "" && gv != "1") { print "legacy 15.0.4 exige ghostlock_version=1"; exit 1 }
+            if (sm == "v2") { print "stamp_mode=v2 proibido no legacy 15.0.4"; exit 1 }
             for (i=1; i<=5; i++) if (val[req2[i]] != "") { print "campo v2 proibido no legacy 15.0.4: " req2[i]; exit 1 }
         } else {
             if (gv != "2") { print "alvo nao-legacy exige ghostlock_version=2"; exit 1 }

@@ -20,12 +20,13 @@ build): `kernels.json` guarda os offsets do GhostLock e o bloco obrigatório
 o app **não executa o GhostLock**: sobe o shell **uid 501** (`u501sh`, porta
 **2223**) para o PC coletar/portar com `tools/fallback_kernel.py` (veja
 `docs/PORTING.md`, `docs/KERNELS.md` e `docs/SUPERROOT.md`). Requisitos comuns:
-Roku OS **15.0.4/15.3.4**; **não atualize para 16.0** (remove a cadeia de
-certificados usada pelo MITM/Ginga; o ParseJSON UAF não foi validado no 16.0);
-root/superroot são **por boot** e não há flash/MTD/U-Boot/update. A H536X
-15.3.4.2402 (`DDG.34E02402A`) foi validada com GhostLock v2
-(`ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`) e
-root persistente V2 runtime-config/experimental em reboot real.
+Roku OS **15.0.4/15.3.4** e **16.0.4 build 853 no 3940X2/3940BR2**
+(`stamp_mode=classic`); **não atualize outras TVs para 16.x** (remove a cadeia
+de certificados usada pelo MITM/Ginga; outras builds 16.0.4 não foram
+validadas); root/superroot são **por boot** e não há flash/MTD/U-Boot/update.
+A H536X 15.3.4.2402 (`DDG.34E02402A`) foi validada com GhostLock v2
+(`stamp_mode=v2`, `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`)
+e root persistente V2 runtime-config/experimental em reboot real.
 
 > **Duas senhas diferentes:** a **senha do portal dev** (Digest, porta 80) é
 > definida por você no modo desenvolvedor da TV e **não tem valor padrão** no
@@ -605,11 +606,11 @@ Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
   `kernels.json`.
 - **Semp S42R** (`update.roku.tcl.roku`) segue como alvo derivado
   estaticamente e **não validado em TV** (`TODO` de `os`/modelo/KASLR).
-- Roku OS 16.0 quebra a cadeia de certificados do Ginga; o ParseJSON UAF não
-  foi validado no 16.0. O relato de campo do **16.0.4 build 853 (issue #3)**
-  mostra falha na descoberta de classes (reader NUL-terminado, header contíguo
-  truncado por `0x00`, walk `+4/+8`) e app kill antes de GOT/kernel no relato
-  da TV — **não suportado/não validado/corrigido em hardware**; a main tem uma
-  correção candidata que reconstrói headers em torno de NUL com limites de
-  página/região, só registra diagnóstico (`MIRAGEM: dyn diag`) e bloqueia sem
-  escrever. Detalhes: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.
+- Roku OS 16.0 quebra a cadeia de certificados do Ginga; o relato de campo do
+  **16.0.4 build 853 (issue #3)** mostrava falha na descoberta de classes
+  (reader NUL-terminado, header contíguo truncado por `0x00`, walk `+4/+8`) e
+  app kill antes de GOT/kernel no relato da TV. A correção de headers em torno
+  de NUL (limites de página/região, diagnóstico `MIRAGEM: dyn diag`) foi
+  **parcialmente validada no 3940X2/3940BR2 16.0.4 build 853** (GhostLock v2
+  `stamp_mode=classic`); **outras builds 16.0.4 seguem não validadas**. Detalhes:
+  [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.

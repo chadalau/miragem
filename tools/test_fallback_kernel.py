@@ -241,6 +241,9 @@ def test_ghostlock_split_contract():
     t3940 = next(t for t in kj["targets"] if t["id"] == "3940x2-16.0.4.853")
     assert leg["ghostlock_version"] == 1 and v2["ghostlock_version"] == 2
     assert t3940["ghostlock_version"] == 2
+    assert t3940.get("stamp_mode") == "classic", t3940.get("stamp_mode")
+    assert v2.get("stamp_mode") == "v2", v2.get("stamp_mode")
+    assert "stamp_mode" not in leg
     assert t3940.get("model_ids") == ["3940X2", "3940BR2"], t3940.get("model_ids")
     assert t3940.get("model_numbers") == ["3940BR2"], t3940.get("model_numbers")
     assert t3940.get("model_names") == ["ROKU EXPRESS 4K"], t3940.get("model_names")
@@ -322,18 +325,20 @@ def test_ghostlock_split_contract():
     assert "\nmodel_numbers=H536X\n" in env_default and "\nmodel_names=PTV24G5YR2CP\n" in env_default
     assert "\nhw_models=H000X\n" in env_default
     assert "G000X" not in env_default and "E450AC58R" not in env_default
-    assert "\nghostlock_version=2\n" in env_default and "\nghost_buf=0x8088aa2c\n" in env_default
+    assert "\nghostlock_version=2\n" in env_default and "\nstamp_mode=v2\n" in env_default and "\nghost_buf=0x8088aa2c\n" in env_default
     env_leg = open(os.path.join(app, "data", "targets", "h536x-15.0.4.5537.env"), encoding="utf-8").read()
     assert "\nid=h536x-15.0.4.5537\n" in env_leg and "\nghostlock_version=1\n" in env_leg
+    assert "\nstamp_mode=" not in env_leg
     assert "\nmodel_ids=H536X,PTV24G5YR2CP\n" in env_leg
     assert "\ninit_cred=0x8092f2bc\n" in env_leg
     assert not any(("\n%s=" % k) in env_leg for k in v2keys)
     env_v2 = open(os.path.join(app, "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()
-    assert "\nghostlock_version=2\n" in env_v2
+    assert "\nghostlock_version=2\n" in env_v2 and "\nstamp_mode=v2\n" in env_v2
     for k in v2keys:
         assert ("\n%s=" % k) in env_v2
     env_3940 = open(os.path.join(app, "data", "targets", "3940x2-16.0.4.853.env"), encoding="utf-8").read()
     assert "\nid=3940x2-16.0.4.853\n" in env_3940 and "\nghostlock_version=2\n" in env_3940
+    assert "\nstamp_mode=classic\n" in env_3940
     assert "\nmodel_ids=3940X2,3940BR2\n" in env_3940
     assert "\nmodel_numbers=3940BR2\n" in env_3940 and "\nmodel_names=ROKU EXPRESS 4K\n" in env_3940
     assert "\nlock_optional=1\n" in env_3940 and "\nghost_buf=0xc0a1b84c\n" in env_3940
@@ -366,8 +371,8 @@ int main(int argc, char **argv){
     tcfg_defaults(&c);
     if(argc < 2) return 2;
     int ok = tcfg_load_file(&c, argv[1]);
-    printf("valid=%d ver=%d use_v2=%d legacy=%d err=%s\n",
-           c.valid, c.ghostlock_version, c.use_v2, c.legacy, c.error);
+    printf("valid=%d ver=%d use_v2=%d legacy=%d stamp_classic=%d err=%s\n",
+           c.valid, c.ghostlock_version, c.use_v2, c.legacy, c.stamp_classic, c.error);
     return (ok && c.valid) ? 0 : 1;
 }
 """
@@ -380,7 +385,7 @@ int main(int argc, char **argv){
         v2 = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()
         t3940 = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "3940x2-16.0.4.853.env"), encoding="utf-8").read()
 
-        def run(name, text, want_ok, want_ver=None, want_v2=None):
+        def run(name, text, want_ok, want_ver=None, want_v2=None, want_stamp=None):
             f = os.path.join(td, name)
             open(f, "w", encoding="utf-8").write(text)
             r = subprocess.run([exe, f], capture_output=True, text=True)
@@ -390,10 +395,16 @@ int main(int argc, char **argv){
                 assert ("ver=%d" % want_ver) in r.stdout, (name, r.stdout)
             if want_v2 is not None:
                 assert ("use_v2=%d" % want_v2) in r.stdout, (name, r.stdout)
+            if want_stamp is not None:
+                assert ("stamp_classic=%d" % want_stamp) in r.stdout, (name, r.stdout)
 
-        run("legacy.env", leg, True, 1, 0)
-        run("v2.env", v2, True, 2, 1)
-        run("3940x2.env", t3940, True, 2, 1)
+        run("legacy.env", leg, True, 1, 0, 1)
+        run("v2.env", v2, True, 2, 1, 0)
+        run("3940x2.env", t3940, True, 2, 1, 1)
+        run("v2_no_stamp.env", "\n".join(l for l in v2.splitlines() if not l.startswith("stamp_mode=")) + "\n", True, 2, 1, 0)
+        run("v2_bad_stamp.env", v2.replace("stamp_mode=v2", "stamp_mode=foo"), False)
+        run("legacy_stamp_v2.env", leg + "stamp_mode=v2\n", False)
+        run("legacy_stamp_classic.env", leg + "stamp_mode=classic\n", True, 1, 0, 1)
         run("legacy_v2_ver.env", leg.replace("ghostlock_version=1", "ghostlock_version=2"), False)
         run("legacy_v2_field.env", leg + "ghost_buf=0x8088aa2c\n", False)
         run("legacy_v2_zero.env", leg + "ghost_buf=0x0\n", False)

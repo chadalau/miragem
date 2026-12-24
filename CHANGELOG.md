@@ -4,6 +4,13 @@ Formato inspirado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 O projeto usa versionamento semântico; cada tag `vX.Y.Z` deste repositório
 corresponde a um estado testado no H536X (Roku OS 15.0.4.5537).
 
+## Não lançado — revisão local do port 3940X2 (stamp_mode explícito + superroot clássico + artefatos)
+
+- `stamp_mode` explícito no `kernels.json`/`target.env` (`v2`/CMA no H536X 15.3.4.2402; `classic` no 3940X2 16.0.4.853; ausente em env v2 antigo assume `v2`); removida a detecção por `access("/proc/CMA_threshold")`.
+- `gx_bind_local.c`/`srpatch_soft.c`: caminho CMA/v2 da H536X preservado (ordem/timing/pin originais); modo clássico com spin curto limitado + fallback de polling, timeout com log e cleanup dos filhos; `pin(0)`/fallback CPU1 restritos ao modo clássico; `srpatch` ganhou fallback clássico para aplicar `grsec_lock=0` no 3940X2.
+- `after_root.sh` só grava `DONE`/`install.done` com `findtask=0` e `lock=0` (e flags base 0); worker de persistência exige `findtask=0 lock=0 superroot=ok` e aborta em `SUPERROOT FAIL`.
+- Binários ARM e ZIPs do app/Studio reconstruídos localmente; testes de contrato e docs sincronizados. Hardware 3940X2 não retestado nesta rodada (sem unidade local); H536X 15.3.4 testada em modo controlado sem reboot.
+
 ## Não lançado — Roku Express 4K 3940X2 / OS 16.0.4.853 (GhostLock v2 fallback clássico + fast-path) (2026-12-24)
 
 - **Alvo novo `3940x2-16.0.4.853`** (Roku Express 4K 3940X2 / 3940BR2, Roku OS 16.0.4 build 853, `E4H.04E00853A`, kernel `4.9.185-grsec` ARMv7 sem KASLR, base `0xc0208000`/`_stext=0xc0300000`): adicionado a `kernels.json` (e cópias do app/Studio) com 23 offsets + bloco `superroot` (`grsec_block=0xc0a104d4`, `grsec_lock=0xc0a10530`, `lock_optional: true`, 12 flags por sysctl), `ghostlock_version: 2` e metadata específica (`model_ids: ["3940X2","3940BR2"]`, `model_numbers: ["3940BR2"]`, `model_names: ["ROKU EXPRESS 4K"]`). Offsets derivados de `/proc/kallsyms` + disassembly (o `fallback_kernel.py` não extrai o kallsyms embutido dessa imagem) e validados na TV; `ghost_buf=0xc0a1b84c` é placeholder válido (não escrito no fallback clássico).

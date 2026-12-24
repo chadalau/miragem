@@ -119,6 +119,11 @@ if glv not in (1, 2):
 print("format=1")
 print("id=%s" % t.get("id", ""))
 print("ghostlock_version=%d" % glv)
+if glv == 2:
+    sm = str(t.get("stamp_mode") or "v2").strip().lower()
+    if sm not in ("classic", "v2"):
+        raise SystemExit("stamp_mode invalido: %r" % sm)
+    print("stamp_mode=%s" % sm)
 print("model=%s" % t.get("model", ""))
 print("model_ids=%s" % ",".join(str(x).strip().upper() for x in (t.get("model_ids") or [])))
 print("model_numbers=%s" % ",".join(str(x).strip().upper() for x in (t.get("model_numbers") or [])))

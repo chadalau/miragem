@@ -1,6 +1,7 @@
 #!/bin/sh
 # root_persist_boot.sh - hook de boot (uid=501/app) para o H536X (15.0.4.5537
-# legacy validado e 15.3.4.2402 runtime-config/experimental validado em reboot).
+# legacy validado e 15.3.4.2402 runtime-config/experimental validado em reboot)
+# e alvos runtime-config v2 (ex.: 3940X2 16.0.4.853 com stamp_mode=classic).
 #
 # Instalado em /nvram/miragem/rootpersist/boot.sh. E' chamado pelo comando
 # injetado em /nvram/SharedObjectNumPages lido por /etc/init.d/S20nvram_sharedobject:
@@ -124,9 +125,12 @@ target_env_ok() {
         if (val["id"] == "") { print "id ausente"; exit 1 }
         split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
         gv = val["ghostlock_version"]
+        sm = tolower(val["stamp_mode"])
+        if (sm != "" && sm != "classic" && sm != "v2") { print "stamp_mode invalido (use classic ou v2)"; exit 1 }
         if (is_old) {
             if (val["id"] != "h536x-15.0.4.5537") { print "id legacy inesperado: " val["id"]; exit 1 }
             if (gv != "" && gv != "1") { print "legacy 15.0.4 exige ghostlock_version=1"; exit 1 }
+            if (sm == "v2") { print "stamp_mode=v2 proibido no legacy 15.0.4"; exit 1 }
             for (i=1; i<=5; i++) if (val[req2[i]] != "") { print "campo v2 proibido no legacy 15.0.4: " req2[i]; exit 1 }
         } else {
             if (gv != "2") { print "alvo nao-legacy exige ghostlock_version=2"; exit 1 }
@@ -271,10 +275,9 @@ already_active() {
     [ "$(id -u 2>/dev/null)" = "0" ] && return 0
     lk=$(cat /proc/sys/kernel/grsecurity/grsec_lock 2>/dev/null || true)
     [ "$lk" = "0" ] && return 0
-    if [ -f "$APPX/install.done" ]; then
-        return 0
-    fi
-    if [ -f "$APPX/after.log" ] && grep -q 'STATUS uid=0' "$APPX/after.log" 2>/dev/null; then
+    if [ -f "$APPX/install.done" ] && [ -f "$APPX/after.log" ] && \
+       grep -q 'STATUS uid=0 ' "$APPX/after.log" 2>/dev/null && \
+       grep -q 'findtask=0 lock=0 superroot=ok' "$APPX/after.log" 2>/dev/null; then
         return 0
     fi
     if [ -n "$(/bin/busybox pidof miragemd 2>/dev/null)" ]; then
@@ -437,16 +440,22 @@ do_worker() {
     waited=25
     beats=0
     while [ "$waited" -lt 600 ]; do
+        if [ -f "$APPX/after.log" ] && grep -q 'SUPERROOT FAIL' "$APPX/after.log" 2>/dev/null; then
+            preserve_logs
+            say "worker: FALHA superroot (after.log SUPERROOT FAIL); NAO declara root+superroot ativos; attempts=$new/$MAX_ATTEMPTS uptime=$(uptime_s)"
+            diag "worker: SUPERROOT FAIL attempts=$new uptime=$(uptime_s)"
+            exit 0
+        fi
         if [ -f "$APPX/install.done" ]; then
-            if grep -q 'STATUS uid=0' "$APPX/after.log" 2>/dev/null || \
-               [ -n "$(/bin/busybox pidof miragemd 2>/dev/null)" ]; then
+            if grep -q 'STATUS uid=0 ' "$APPX/after.log" 2>/dev/null && \
+               grep -q 'findtask=0 lock=0 superroot=ok' "$APPX/after.log" 2>/dev/null; then
                 preserve_logs
                 if [ -x "$BASE/restore_hook.sh" ]; then
                     /bin/sh "$BASE/restore_hook.sh" >> "$BASE/last-boot.log" 2>&1 || true
                 fi
                 write_attempts 0 || true
-                say "worker: SUCCESS root+superroot+manager ativos (install.done+STATUS uid=0); attempts=0 uptime=$(uptime_s)"
-                diag "worker: SUCCESS install_done=yes attempts=0 uptime=$(uptime_s)"
+                say "worker: SUCCESS root+superroot+manager ativos (install.done+findtask=0+lock=0+superroot=ok); attempts=0 uptime=$(uptime_s)"
+                diag "worker: SUCCESS install_done=yes findtask=0 lock=0 superroot=ok attempts=0 uptime=$(uptime_s)"
                 # Watcher uid=501 (pode escrever o hook): mantem o hook recriado
                 # enquanto ENABLED existir, sem wrapper root no caminho do boot.
                 wi=0

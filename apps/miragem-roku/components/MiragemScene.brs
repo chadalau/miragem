@@ -4900,6 +4900,11 @@ function targetEnvText(kt as Object) as String
     lines.Push("format=1")
     lines.Push("id=" + getStr(kt, "id"))
     lines.Push("ghostlock_version=" + Str(ver).Trim())
+    if ver = 2 then
+        sm = getStr(kt, "stamp_mode")
+        if sm = "" then sm = "v2"
+        lines.Push("stamp_mode=" + sm)
+    end if
     lines.Push("model=" + getStr(kt, "model"))
     lines.Push("model_ids=" + targetModelIdsCsv(kt))
     lines.Push("model_numbers=" + modelListCsv(targetModelNumbers(kt)))
@@ -5015,6 +5020,8 @@ function isV2GhostlockTarget(kt as Object) as Boolean
     if getInt(kt, "ghostlock_version") <> 2 then return false
     if targetModelTokens(kt).Count() = 0 then return false
     if not v2OffsetsPresent(kt) then return false
+    sm = getStr(kt, "stamp_mode")
+    if sm <> "" and sm <> "classic" and sm <> "v2" then return false
     return true
 end function
 
@@ -5352,6 +5359,17 @@ sub installerWaitTick()
     m.installer.logText = tailText(txt, 2500)
     lb = m.top.findNode("instLog")
     if lb <> invalid then lb.text = m.installer.logText
+    if Instr(1, txt, "SUPERROOT FAIL") > 0 then
+        print "MIRAGEM: after_root FAIL (superroot nao confirmado); GOT restaurada"
+        restoreGot(false)
+        m.installer.stage = "error"
+        m.installer.logText = tailText(txt, 2500)
+        lb = m.top.findNode("instLog")
+        if lb <> invalid then lb.text = m.installer.logText
+        renderInstallerView()
+        updateFocusVisual()
+        return
+    end if
     if Instr(1, txt, "DONE") > 0 then
         print "MIRAGEM: after_root DONE; GOT restaurada; abrindo manager"
         restoreGot(false)

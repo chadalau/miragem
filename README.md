@@ -38,7 +38,10 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 > (`DDG.34E02402A`, validado em root/superroot/reboot real, binários genéricos
 > runtime-config com `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/
 > `panic_on_oops`). Também é v2 o alvo **3940X2 16.0.4.853** (`4.9.185-grsec`,
-> fallback clássico de 16 B sem `/proc/CMA_threshold`; `ghost_buf` é placeholder).
+> `stamp_mode=classic`/fallback clássico de 16 B sem `/proc/CMA_threshold`;
+> `ghost_buf` é placeholder). O H536X 15.3.4.2402 declara `stamp_mode=v2` e
+> preserva o caminho CMA já validado; `stamp_mode` ausente em target.env v2
+> antigo assume `v2` por compatibilidade.
 > O `default_target`/default/latest do ZIP e do Studio é a
 > **15.3.4.2402**; o app sempre grava/instala o `target.env`/`target.json` do
 > alvo casado por OS/build (15.0.4 recebe sempre v1; 15.3.4 e 16.0.4 recebem v2), o ZIP
@@ -193,8 +196,8 @@ Saídas: [`brightscript-re/fallback/h536x-mtd-u501/`](https://github.com/teogabr
 | Kernel | **Linux 4.9.118 ARMv7** (H536X) e **4.9.185-grsec ARMv7** (3940X2), sem KASLR; outros kernels via autoport/port manual |
 | Região | Brasil (Ginga/ISDB-Tb) **ou** fora do Brasil via ParseJSON UAF + dev mode/sideload |
 | Root / superroot | Sessão (por boot); superroot obrigatório para apps NDK/multi-plugin/manager |
-| Roku OS 16.0 | **Parcialmente validado no 16.0.4.853 (3940X2/3940BR2):** ParseJSON UAF com descoberta dinâmica em runtime → uid 501 → GhostLock v2 (fallback clássico de 16 B; o kernel não tem `/proc/CMA_threshold`) → root/superroot/escape → root+superroot persistentes no boot (3 reboots reais, worker dedicado do port). O 16.x remove a cadeia de certificados do MITM do fluxo Ginga (Ginga/DTV não se aplica) e **outras builds/modelos 16.x seguem não validados** — não atualize para 16.0 sem alvo em `kernels.json`; detalhes em [`docs/KERNELS.md`](docs/KERNELS.md) e [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) §5 |
-| Persistência de root | Não persistente (por sessão/boot); root e superroot são reaplicados no startup enquanto houver sessão. Opcional V2 validada em reboot real no H536X 15.0.4.5537 (legacy), 15.3.4.2402 (runtime-config/experimental) e 3940X2 16.0.4.853 (worker de boot dedicado; runtime-config/experimental no bundle padrão) |
+| Roku OS 16.0 | **Parcialmente validado no 16.0.4 build 853 (issue #3) no 3940X2/3940BR2:** ParseJSON UAF com descoberta dinâmica em runtime → uid 501 → GhostLock v2 (`stamp_mode=classic`, fallback clássico de 16 B; o kernel não tem `/proc/CMA_threshold`) → root/superroot/escape → root+superroot persistentes no boot (3 reboots reais, worker dedicado do port). O 16.x remove a cadeia de certificados do MITM do fluxo Ginga (Ginga/DTV não se aplica) e **outras builds/modelos 16.x seguem não validados** — não atualize para 16.0 sem alvo em `kernels.json`; detalhes em [`docs/KERNELS.md`](docs/KERNELS.md) e [`docs/PARSEJSON-UAF.md`](docs/PARSEJSON-UAF.md) §5 |
+| Persistência de root | Não persistente (por sessão/boot); root e superroot são reaplicados no startup enquanto houver sessão. Opcional V2 validada em reboot real no H536X 15.0.4.5537 (legacy), 15.3.4.2402 (runtime-config/experimental) e 3940X2 16.0.4.853 (worker de boot dedicado do port; `gx_bind_soft`/`srpatch` com `stamp_mode=classic` e `after_root` exigindo `lock=0`+`findtask=0` no bundle padrão) |
 
 ---
 

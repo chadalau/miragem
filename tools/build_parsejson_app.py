@@ -210,6 +210,11 @@ def stage_assets():
             raise SystemExit("target legacy 15.0.4 exige ghostlock_version=1")
         if not legacy and ver != 2:
             raise SystemExit("target nao-legacy exige ghostlock_version=2")
+        stamp_mode = None
+        if ver == 2:
+            stamp_mode = str(t.get("stamp_mode") or "v2").strip().lower()
+            if stamp_mode not in ("classic", "v2"):
+                raise SystemExit("target %s com stamp_mode invalido (use classic ou v2)" % t.get("id"))
         model_ids = t.get("model_ids")
         if not isinstance(model_ids, list) or not model_ids:
             raise SystemExit("target %s sem model_ids explicitos (modelo obrigatorio; OS/build nao bastam)" % t.get("id"))
@@ -234,6 +239,10 @@ def stage_assets():
             "format=1",
             "id=%s" % t.get("id", ""),
             "ghostlock_version=%d" % ver,
+        ]
+        if ver == 2:
+            lines.append("stamp_mode=%s" % stamp_mode)
+        lines += [
             "model=%s" % t.get("model", ""),
             "model_ids=%s" % ",".join(ids_clean),
             "model_numbers=%s" % ",".join(nums_clean),

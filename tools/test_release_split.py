@@ -60,8 +60,10 @@ def check_mode(out, tid, ver, mode, gx_md5):
     assert "G000X" not in env.get("model_ids", "") and "E450AC58R" not in env.get("model_ids", "")
     if ver == 1:
         assert not any(k in env for k in V2_KEYS)
+        assert "stamp_mode" not in env
     else:
         assert all(k in env for k in V2_KEYS)
+        assert env.get("stamp_mode") == "v2", env.get("stamp_mode")
     assert open(os.path.join(out, "MODE"), encoding="utf-8").read().strip() == mode
     assert json.load(open(os.path.join(out, "appx", "target.json"), encoding="utf-8"))["id"] == tid
     import hashlib
@@ -86,7 +88,19 @@ def test_pc_selector(td):
     out3 = run_pc_bundle(td, "default", "", "")
     check_mode(out3, "h536x-15.3.4.2402", 2, "experimental", v2_gx)
     env = env_lines(os.path.join(ROOT, "apps", "miragem-roku", "bin", "target.env"))
-    assert env["id"] == "h536x-15.3.4.2402" and env["ghostlock_version"] == "2"
+    assert env["id"] == "h536x-15.3.4.2402" and env["ghostlock_version"] == "2" and env["stamp_mode"] == "v2"
+    # 3940X2/16.0.4 (sem CMA): seleciona data/targets proprio pelo kernel/build e stamp_mode=classic
+    out4 = run_pc_bundle(td, "3940", "4.9.185-grsec", "E4H.04E00853A_@20261028_02:10",
+                         {"MIRAGEM_TARGET_ENV_OVERRIDE": wrong_v1})
+    env4 = env_lines(os.path.join(out4, "appx", "target.env"))
+    assert env4["id"] == "3940x2-16.0.4.853" and env4["ghostlock_version"] == "2"
+    assert env4["stamp_mode"] == "classic", env4.get("stamp_mode")
+    assert env4["model_ids"] == "3940X2,3940BR2"
+    assert env4["model_numbers"] == "3940BR2" and env4["model_names"] == "ROKU EXPRESS 4K"
+    assert all(k in env4 for k in V2_KEYS)
+    assert open(os.path.join(out4, "MODE"), encoding="utf-8").read().strip() == "experimental"
+    assert json.load(open(os.path.join(out4, "appx", "target.json"), encoding="utf-8"))["id"] == "3940x2-16.0.4.853"
+    assert hashlib_md5(os.path.join(out4, "appx", "gx_bind_soft")) == v2_gx
 
 
 def hashlib_md5(path):
