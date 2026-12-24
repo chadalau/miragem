@@ -9,7 +9,7 @@ legado na **2222**):
 
 | Método | Entrypoint | Pré-requisitos | Quando usar |
 |---|---|---|---|
-| **ParseJSON UAF — app Roku `miragem-roku.zip` (`Miragem 1.2.10`)** | app Roku unificado no slot **`dev`** (dev mode/sideload pelo portal 80) — instalado pelo **Miragem Studio** (PC/Android) ou manualmente | Roku OS **15.0.4**, dev mode/portal `:80` (Digest, **senha definida pelo usuário — sem padrão**), **`Control by mobile apps` = Enabled** (ECP; separado do dev mode/portal) e PC/Android na LAN (o Studio) | TVs com dev mode/sideload, **inclusive fora do Brasil ou sem Ginga**; depois do sideload o root é self-contained (não depende dos servidores 471xx) |
+| **ParseJSON UAF — app Roku `miragem-roku.zip` (`Miragem 1.2.10`)** | app Roku unificado no slot **`dev`** (dev mode/sideload pelo portal 80) — instalado pelo **Miragem Studio** (PC/Android) ou manualmente | Roku OS **15.0.4/15.3.4** (alvos H536X validados; outras builds precisam port/validação), dev mode/portal `:80` (Digest, **senha definida pelo usuário — sem padrão**), **`Control by mobile apps` = Enabled** (ECP; separado do dev mode/portal) e PC/Android na LAN (o Studio) | TVs com dev mode/sideload, **inclusive fora do Brasil ou sem Ginga**; depois do sideload o root é self-contained (não depende dos servidores 471xx) |
 | **Ginga/DTV Play (preservado)** | app Ginga/DTV Play (USB em `ginga/installed/` / Antena TV) **ou** `/installer` no navegador + PC com `tools/start_servers.sh` (`auto_root.py`, `gx_bind.rld`, `rootagent7`) | TV com **Ginga/ISDB-Tb** (Brasil), PC Linux com Python 3 na mesma LAN; **não** precisa de dev mode | TVs com Ginga sem dev mode/sideload, ou escolha do usuário; o fluxo original continua igual |
 
 O **objetivo do Miragem** é o mesmo nos dois caminhos (exceto o kernel, que é por
@@ -20,9 +20,12 @@ build): `kernels.json` guarda os offsets do GhostLock e o bloco obrigatório
 o app **não executa o GhostLock**: sobe o shell **uid 501** (`u501sh`, porta
 **2223**) para o PC coletar/portar com `tools/fallback_kernel.py` (veja
 `docs/PORTING.md`, `docs/KERNELS.md` e `docs/SUPERROOT.md`). Requisitos comuns:
-Roku OS **15.0.4**; **não atualize para 16.0** (remove a cadeia de
+Roku OS **15.0.4/15.3.4**; **não atualize para 16.0** (remove a cadeia de
 certificados usada pelo MITM/Ginga; o ParseJSON UAF não foi validado no 16.0);
-root/superroot são **por boot** e não há flash/MTD/U-Boot/update.
+root/superroot são **por boot** e não há flash/MTD/U-Boot/update. A H536X
+15.3.4.2402 (`DDG.34E02402A`) foi validada com GhostLock v2
+(`ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`) e
+root persistente V2 runtime-config/experimental em reboot real.
 
 > **Duas senhas diferentes:** a **senha do portal dev** (Digest, porta 80) é
 > definida por você no modo desenvolvedor da TV e **não tem valor padrão** no
@@ -221,12 +224,15 @@ python3 tools/fallback_kernel.py --host <tv> --port 2223 --dump-mtd Firmware --a
 python3 tools/test_fallback_kernel.py
 ```
 
-O autoport deriva os 18 offsets e o bloco `superroot` a partir do kernel
-(AImage/uImage/ELF/kallsyms/`ctl_table` + Capstone) e grava
-`kernels.generated.json`/`port-report.json`; campos não seguros ficam `TODO`
-explícito e **não grava `kernels.json`**. No H536X 15.0.4.5537 o kernel está em
-`Firmware` (AImage → uImage gzip em `0x4598140`, 4,36 MB/~7,2 s via uid 501) e
-os 18 offsets + superroot batem exato com `kernels.json`. A **Semp S42R**
+O autoport deriva os offsets do GhostLock (18 no legado 15.0.4; 23 no alvo
+v2, incluindo `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`)
+e o bloco `superroot` a partir do kernel (AImage/uImage/ELF/kallsyms/`ctl_table`
++ Capstone) e grava `kernels.generated.json`/`port-report.json`; campos não
+seguros ficam `TODO` explícito e **não grava `kernels.json`**. No H536X
+15.0.4.5537 o kernel está em `Firmware` (AImage → uImage gzip em `0x4598140`,
+4,36 MB/~7,2 s via uid 501) e os 18 offsets + superroot batem exato com
+`kernels.json`; na H536X 15.3.4.2402 o kernel exato (`DDG.34E02402A`) deriva os
+23 offsets + superroot, validados na TV em root/superroot/reboot real. A **Semp S42R**
 (`update.roku.tcl.roku`) foi analisada offline (AES/TAR → kernels 4.9.118) com
 offsets estáticos derivados, mas **não validada em TV** (`os`/modelo/KASLR em
 `TODO`). Detalhes em `docs/PORTING.md`, `docs/KERNELS.md`,
@@ -557,7 +563,7 @@ Mais detalhes do Studio: `docs/STUDIO.md`; do autoport/port:
 - No fluxo padrão, root **não sobrevive** a um reboot: o bootloader reescreve o ambiente
   U-Boot e o payload nativo não executa (PaX MPROTECT / mounts `noexec`).
   Reabra o instalador (Ginga) ou o app `Miragem`/Studio (ParseJSON) depois de
-  ligar a TV. Ver `docs/RE.md`. **Exceção opcional (Miragem v1.1.1 / app 1.2.10 / Studio 1.1.1):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV; **H536X 15.0.4.5537 é o único alvo validado**, alvos derivados usam `target.env` runtime-config estrito em modo experimental (`needs_port` se faltar payload). Restaura root/superroot/manager/SSH; o Privacy é reaplicado no boot (firewall/hosts de sessão). Veja [`PERSISTENCE.md`](PERSISTENCE.md), riscos e rollback.
+  ligar a TV. Ver `docs/RE.md`. **Exceção opcional (Miragem v1.1.1 / app 1.2.10 / Studio 1.1.1):** o root persistente pós-boot V2 detecta o mecanismo de hook na TV; **H536X 15.0.4.5537 (legacy) e H536X 15.3.4.2402 (runtime-config/experimental) foram validados em reboot real**; alvos derivados usam `target.env` runtime-config estrito em modo experimental (`needs_port` se faltar payload). Restaura root/superroot/manager/SSH; o Privacy é reaplicado no boot (firewall/hosts de sessão). Veja [`PERSISTENCE.md`](PERSISTENCE.md), riscos e rollback.
 - **Ginga** ainda depende do PC na instalação inicial: o loader nativo abre
   TCP direto para o host e o `gx_bind` usa o IP do PC (informado no
   instalador). O site, o instalador, o catálogo, `tools/ssh/*` e os

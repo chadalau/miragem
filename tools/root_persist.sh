@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # root_persist.sh - persistencia de root no boot (V2, H536X validado + alvos
-# derivados experimentais). H536X 15.0.4.5537 / 4.9.118 / 04E05537A e' o unico
-# alvo validado (legacy 1.2.0); outros alvos usam bin/target.env derivado
-# (runtime-config) com validacao estrita e modo experimental.
+# derivados experimentais). H536X 15.0.4.5537 / 4.9.118 / 04E05537A usa o
+# caminho legacy 1.2.0 (MODE=validated); H536X 15.3.4.2402 / DDG.34E02402A foi
+# validada em reboot real no caminho runtime-config v2 (MODE=experimental).
+# Outros alvos usam target.env derivado (runtime-config) com validacao estrita
+# e modo experimental (exigem confirmacao explicita de risco).
 #
 # NAO faz reboot, flash, escrita em MTD/U-Boot, update de firmware, nem altera
 # /nvram/plugins, /nvram/system.conf.db, apps ou dados. O unico arquivo fora
@@ -98,6 +100,17 @@ validate_target_env() {
         if (((block + hexval(fl)) % 4294967296) != lock) { print "grsec_lock != grsec_block + flag.grsec_lock" > "/dev/stderr"; exit 1 }
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
+        is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
+        if (!is_old) {
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+            for (i in req2) {
+                k2 = req2[i]
+                if (val[k2] == "" || !hx(val[k2])) { print "campo v2 ausente/invalido: " k2 > "/dev/stderr"; exit 1 }
+            }
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", addr2, " ")
+            for (i in addr2) { v = hexval(val[addr2[i]]); if (!(v >= po && v < 4293918720)) { print "endereco v2 fora da faixa: " addr2[i] > "/dev/stderr"; exit 1 } }
+            if ((hexval(val["ghost_buf"]) % 4) != 0) { print "ghost_buf desalinhado" > "/dev/stderr"; exit 1 }
+        }
         if (ek != "" && val["kernel"] != ek) { print "kernel divergente: " val["kernel"] " != " ek > "/dev/stderr"; exit 1 }
         if (eb != "" && suf != "" && index(eb, suf) == 0 && (bld == "" || index(eb, bld) == 0)) { print "build divergente: " suf " vs " eb > "/dev/stderr"; exit 1 }
         exit 0
@@ -127,6 +140,13 @@ build_bundle() {
         unzip -p "$ZIP" "$e" > "$tmp" || die "falha extraindo $e"
         mv -f "$tmp" "$out/appx/$b"
     done < <(unzip -Z1 "$ZIP" 'bin/*')
+    # alvo runtime da TV (quando gerado pelo app para build nova) sobrepoe o bin/target.env do ZIP
+    if [ -n "${MIRAGEM_TARGET_ENV_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_ENV_OVERRIDE" ]; then
+        cp -f "$MIRAGEM_TARGET_ENV_OVERRIDE" "$out/appx/target.env" || die "falha copiando target.env override"
+    fi
+    if [ -n "${MIRAGEM_TARGET_JSON_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_JSON_OVERRIDE" ]; then
+        cp -f "$MIRAGEM_TARGET_JSON_OVERRIDE" "$out/appx/target.json" || die "falha copiando target.json override"
+    fi
     [ -f "$out/appx/target.env" ] || die "ZIP sem bin/target.env (bundle portatil exige alvo runtime)"
     validate_target_env "$out/appx/target.env" "${MIRAGEM_TV_KERNEL:-}" "${MIRAGEM_TV_BUILDINFO:-}"
     tid="$(sed -n 's/^id=//p' "$out/appx/target.env" | head -n 1 | tr -d ' \r\n')"
@@ -279,6 +299,18 @@ cmd_stage() {
     trap 'rm -rf "$tmp"' RETURN
     tv_kr="$(rssh 'uname -r' 2>/dev/null | tr -d '\r\n')" || die "falha ao consultar kernel da TV (SSH/root)"
     tv_bi="$(rssh 'cat /etc/build-info 2>/dev/null' 2>/dev/null | tr -d '\r\n')" || tv_bi=""
+    if [ -z "${MIRAGEM_TARGET_ENV_OVERRIDE:-}" ]; then
+        if rssh "cat /tmp/appx/target.env 2>/dev/null" > "$tmp/tv-target.env" 2>/dev/null && [ -s "$tmp/tv-target.env" ] && ! grep -qi 'TODO' "$tmp/tv-target.env"; then
+            MIRAGEM_TARGET_ENV_OVERRIDE="$tmp/tv-target.env"
+            export MIRAGEM_TARGET_ENV_OVERRIDE
+        fi
+    fi
+    if [ -z "${MIRAGEM_TARGET_JSON_OVERRIDE:-}" ]; then
+        if rssh "cat /tmp/appx/target.json 2>/dev/null" > "$tmp/tv-target.json" 2>/dev/null && [ -s "$tmp/tv-target.json" ] && ! grep -qi 'TODO' "$tmp/tv-target.json"; then
+            MIRAGEM_TARGET_JSON_OVERRIDE="$tmp/tv-target.json"
+            export MIRAGEM_TARGET_JSON_OVERRIDE
+        fi
+    fi
     MIRAGEM_TV_KERNEL="$tv_kr" MIRAGEM_TV_BUILDINFO="$tv_bi" build_bundle "$tmp/bundle"
     push_bundle "$tmp/bundle"
     info "stage concluido em $BASE (hook NAO foi ativado; kernel=$tv_kr build=$tv_bi)"

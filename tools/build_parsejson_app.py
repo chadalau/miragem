@@ -208,7 +208,8 @@ def stage_assets():
         for k in ("_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
                   "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred",
                   "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted",
-                  "page_offset", "task_size", "thread_size"):
+                  "page_offset", "task_size", "thread_size",
+                  "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"):
             if k in offs:
                 lines.append("%s=%s" % (k, offs[k]))
         lines.append("apply=%s" % ",".join(sr.get("apply") or []))

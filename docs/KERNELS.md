@@ -3,27 +3,31 @@
 Registro das builds de kernel em que o **GhostLock** tem offsets confirmados.
 O arquivo de dados é **`kernels.json`** (raiz do repositório).
 
-O Miragem roda no **Roku OS 15.0.4** por dois caminhos: em **TVs Roku com
+O Miragem roda no **Roku OS 15.0.4/15.3.4** por dois caminhos: em **TVs Roku com
 Ginga/DTV Play** (fluxo original) e, **sem Ginga**, pelo app Roku **ParseJSON
-UAF** (`miragem-roku.zip`, `Miragem 1.2.8`, dev mode/sideload). O registro
-começa com uma única entrada verificada: **15.0.4.5537** no **H536X / Philco
-PTV24G5YR2CP**, kernel **4.9.118 ARMv7** sem KASLR. Outras TVs no 15.0.4 entram
-como novas entradas em `kernels.json` (basta portar o GhostLock —
-`docs/PORTING.md`, com autoport via uid 501); até lá, o app/instalador deve
-recusar o GhostLock em kernel desconhecido (e o app ParseJSON abre o fallback
-uid 501 `u501sh` 2223 para coleta/port).
+UAF** (`miragem-roku.zip`, `Miragem 1.2.10`, dev mode/sideload). O registro tem
+duas entradas verificadas na TV no **H536X / Philco PTV24G5YR2CP**, kernel
+**4.9.118 ARMv7** sem KASLR: **15.0.4.5537** (build `G1G.04E05537A`, caminho
+legacy 1.2.0) e **15.3.4.2402** (build `DDG.34E02402A`, GhostLock v2 —
+`ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops` — validado em
+root, superroot e reboot real com persistência V2 runtime-config/experimental).
+Outras builds entram como novas entradas em `kernels.json` (basta portar o
+GhostLock — `docs/PORTING.md`, com autoport via uid 501); até lá, o
+app/instalador deve recusar o GhostLock em kernel desconhecido (e o app
+ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 
 > O root persistente pós-boot V2 (**Miragem v1.1.1 / Studio 1.1.1 — em
-> app Roku 1.2.10) foi validado **somente** nesta
-> entrada H536X 15.0.4.5537 / kernel 4.9.118 / build `04E05537A`; `boot.sh`
-> valida kernel/build/MD5 e aborta em alvo diferente. Ver
+> app Roku 1.2.10) foi validado em reboot real na H536X 15.0.4.5537
+> (`4.9.118`/`04E05537A`, `MODE=validated` legacy) e na **H536X 15.3.4.2402**
+> (`4.9.118`/`34E02402A`, `MODE=experimental` runtime-config com `target.env`
+> v2); `boot.sh` valida kernel/build/MD5 e aborta em alvo diferente. Ver
 > [`PERSISTENCE.md`](PERSISTENCE.md).
 
 > **EN (short):** `kernels.json` is the supported-kernel registry. Miragem runs
-> on Roku OS 15.0.4 via Ginga/DTV Play or, without Ginga, via the ParseJSON UAF
-> app (dev mode/sideload); it starts with one verified entry,
-> `h536x-15.0.4.5537` (Roku OS 15.0.4.5537, Linux 4.9.118, armv7, no KASLR).
-> Other 15.0.4 models only need the GhostLock ported (uid-501 autoport). The
+> on Roku OS 15.0.4/15.3.4 via Ginga/DTV Play or, without Ginga, via the
+> ParseJSON UAF app (dev mode/sideload); verified entries cover the H536X
+> (Roku OS 15.0.4.5537 and 15.3.4.2402, Linux 4.9.118, armv7, no KASLR).
+> Other builds only need the GhostLock ported (uid-501 autoport). The
 > installer/exploit must select the entry that matches the device's reported
 > OS/build (and, when available, the extracted kernel) and **refuse to run
 > GhostLock on an unknown kernel**.
@@ -87,6 +91,26 @@ do espaço do kernel (`0x80000000`+); os demais são offsets de campo.
 | `page_offset` | `PAGE_OFFSET` | validação de ponteiros |
 | `task_size` | `TASK_SIZE` | validação de ponteiros |
 | `thread_size` | `THREAD_SIZE` | validação de stack |
+| `ghost_buf` | buffer estático de 20 B (`write_CMA_threshold_proc`) | GhostLock v2: fake `rt_mutex`/lock via `/proc/CMA_threshold` |
+| `init_task` | `init_task` | GhostLock v2: `task->fs`/`nsproxy` do init (`rq->idle`) |
+| `init_fs` | `init_task.fs` | escape do chroot (`task->fs = init_fs`) + `chrooted` |
+| `init_nsproxy` | `init_task.nsproxy` | alinhar `task->nsproxy` ao `mnt_ns` init (mount real) |
+| `panic_on_oops` | `panic_on_oops` | GhostLock v2: zerar via stamp para não panicar em oops |
+
+### 1.1.1 GhostLock v2 (campos adicionais para alvos não-legacy)
+
+Alvos que não sejam o H536X 15.0.4.5537 (`04E05537A`) devem trazer, além dos
+offsets clássicos, os cinco campos `ghost_buf`, `init_task`, `init_fs`,
+`init_nsproxy` e `panic_on_oops` (endereços hex32 na faixa do kernel, com
+`ghost_buf` alinhado a 4). O `target_config.h`, os scripts de persistência e o
+`fallback_kernel.py` **recusam** alvos não-legacy sem esses campos; o app Roku
+gera `target.env`/`target.json` em runtime a partir da entrada escolhida em
+`kernels.json` (incluindo os 5 campos). Eles são necessários para o fake
+`rt_mutex` via `/proc/CMA_threshold`, escritas de credenciais/namespace e
+`panic_on_oops=0` sem panicar a TV. Evidência da H536X 15.3.4.2402:
+`ghost_buf=0x8088aa2c`, `init_task=0x80823400`, `init_fs=0x80831014`,
+`init_nsproxy=0x8082a948`, `panic_on_oops=0x8087d32c` (derivados pelo
+`fallback_kernel.py`, `todos=[]`, e validados em root+superroot+reboot real).
 
 ### 1.2 `superroot`
 
@@ -175,9 +199,18 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
 
 ## 2. Estado atual (honesto)
 
+- **H536X 15.3.4.2402 (build `DDG.34E02402A`):** validado em root,
+  superroot, escape de chroot e root persistente V2 runtime-config em reboot
+  real (manager 8090/SSH 22/2222, `attempts=0`, hook restaurado/desativado);
+  `kernels.json` traz os 23 offsets e o bloco `superroot` derivados pelo
+  `fallback_kernel.py`.
 - `kernels.json` é a **fonte de verdade** para novas builds; o bloco
   `superroot` (base do grsec + `grsec_lock` + flags + `lock_optional`) é
   **obrigatório** junto com os offsets do root.
+- O app Roku seleciona o alvo por kernel/build e, quando não é o H536X legacy
+  15.0.4.5537, gera `target.env`/`target.json` runtime-config com os offsets v2
+  e usa os binários genéricos (`bin/gx_bind_soft`, `bin/srpatch`,
+  `bin/sroot_tool`, `bin/after_root.sh`).
 - `exploit/gx.c` e `exploit/gx_bind.c` ainda compilam os offsets como `#define`
   (`K_INIT_CRED`, `K_TCPWMEM_DATA`, ...). Trocar a tabela exige recompilar o
   RLD; ainda **não** existe um passo de build que leia `kernels.json`

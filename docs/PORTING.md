@@ -5,11 +5,12 @@ para outro modelo/build de Roku. Ele foi escrito para ser entregue a um agente
 de IA junto com o `update.roku` da **sua** TV: copie o bloco
 [PROMPT](#3-prompt-para-o-agente-copie-o-bloco) e preencha os `<...>`.
 
-> **EN (short):** Miragem targets **Roku TVs on OS 15.0.4** via **Ginga/DTV
-> Play** or, without Ginga, via the **ParseJSON UAF** app
-> (`miragem-roku.zip`, dev mode/sideload); the verified reference build is the
-> **H536X / Philco PTV24G5YR2CP** (15.0.4.5537, Linux **4.9.118** ARMv7, **no
-> KASLR**). Only the GhostLock kernel offsets are model/build-specific. To
+> **EN (short):** Miragem targets **Roku TVs on OS 15.0.4/15.3.4** via
+> **Ginga/DTV Play** or, without Ginga, via the **ParseJSON UAF** app
+> (`miragem-roku.zip`, dev mode/sideload); verified reference builds are the
+> **H536X / Philco PTV24G5YR2CP** on **15.0.4.5537** (legacy path) and
+> **15.3.4.2402** (GhostLock v2 runtime-config path), Linux **4.9.118** ARMv7,
+> **no KASLR**. Only the GhostLock kernel offsets are model/build-specific. To
 > port to another kernel: get that TV's own `update.roku` (or read
 > `Firmware` read-only via uid 501 with `tools/fallback_kernel.py
 > --scan-mtd Firmware`), extract the kernel, find the offsets listed in
@@ -69,7 +70,8 @@ desta build (H536X, 15.0.4.5537):
   com `kernels.json`; mismatch = **não** roda o GhostLock, sobe fallback uid501
   (`2223`). Para outro kernel, porte o GhostLock/`superroot` em
   `kernels.json` + `gx_bind_soft` (o ParseJSON UAF em si não depende mais da
-  tabela nesta build).
+  tabela nesta build). Exemplos de sufixo: `04E05537A` (15.0.4) e `34E02402A`
+  (15.3.4).
 
 ### Descoberta dinâmica em runtime (2026-12-21)
 
@@ -216,7 +218,7 @@ formato Unixtract (`2A54A530E009A3DC03FBC35E23A2C10D`), decripta para TAR com
 main é AImage com seção uImage gzip em `0x4771000`/payload `0x4771100` →
 vmlinux 4.9.118 de 2026-08-05 (raw SHA-256 `f2c43d566bbeb581...`), build-info
 `DDG.14E38300A` (`20260805 21:14`); o rescue é uImage LZMA em `0xd4b000`.
-`fallback_kernel.py` derivou todos os 18 offsets e o superroot do main e do
+`fallback_kernel.py` derivou os offsets do GhostLock e o superroot do main e do
 rescue; para a Semp `os` semântico/modelo exato/KASLR ficam `TODO` e **nada
 foi testado em hardware** — ver `brightscript-re/KERNEL-AUTOPORT-CONT.md` e
 `brightscript-re/fallback/semp-s42r-update/`. Para o kernel completo na
@@ -255,6 +257,17 @@ referência (o único verificado até agora):
 | KASLR | **não** (imagem carregada em endereço fixo) |
 | `_stext` | `0x80100000` |
 | vmlinux | privado, **não** versionado (o build do update é a fonte) |
+
+**H536X / 15.3.4.2402 (build `DDG.34E02402A`, validado em 2026-12-24):** mesma
+família H536X, kernel 4.9.118 ARMv7 sem KASLR, `_stext=0x80100000`; GhostLock
+v2 em `kernels.json` com os 5 campos adicionais (`ghost_buf=0x8088aa2c`,
+`init_task=0x80823400`, `init_fs=0x80831014`, `init_nsproxy=0x8082a948`,
+`panic_on_oops=0x8087d32c`), `grsec_block=0x8081d50c`,
+`grsec_lock=0x8081d568`. Foram validados root, escape de chroot, superroot
+(`findtask=0`/`lock=0`, `mount(tmpfs)` real) e root persistente V2
+runtime-config (`MODE=experimental`) em reboot real. `fallback_kernel.py`
+deriva os 23 offsets + superroot do ELF/update exato; **não** reutilize os
+offsets da 15.0.4 nesta build.
 
 O GhostLock usa endereços absolutos (`init_cred`, `tcp_wmem`, `runqueues`) e
 offsets de `task_struct`/`fs_struct` (`task->cred`, `task->fs`, ...). Mudou o
@@ -387,7 +400,10 @@ TAREFAS
 5. Porte o gatilho. Ajuste syscalls/ABI ARM, offsets de task_struct, endereços
    estáticos e validações em exploit/gx.c (e gx_bind.c). Mantenha o fluxo:
    leitura 4+4 -> root -> escape do chroot -> fork -> agente. Deixe os offsets
-   numa tabela (C ou JSON), não espalhados no meio do código.
+   numa tabela (C ou JSON), não espalhados no meio do código. Em alvo
+   não-legacy, inclua os 5 campos GhostLock v2 (`ghost_buf`, `init_task`,
+   `init_fs`, `init_nsproxy`, `panic_on_oops`) e valide `mount` real com
+   `task->nsproxy = init_nsproxy` (`docs/KERNELS.md` §1.1.1).
 6. Valide na TV, nesta ordem:
    a) leitura: `run /tmp/gx_new.rld read <addr>` e confira o 4+4;
    b) root: `run /tmp/gx_new.rld root`, confira uid=0 e o shell em 2222
@@ -492,9 +508,10 @@ Regras do teste:
 
 - **Não reinicie a TV.** No fluxo padrão o root não é persistente (veja `docs/RE.md`) e o reboot
   apaga o root e o estado da sessão. Teste tudo numa sessão só. (O root
-  persistente V2 opcional — Miragem v1.1.1/Studio 1.1.1, H536X 15.0.4.5537 —
-  é uma exceção validada; veja [`PERSISTENCE.md`](PERSISTENCE.md), e não o use
-  em kernel/build novo sem revalidar.)
+  persistente V2 opcional — Miragem v1.1.1/Studio 1.1.1, H536X 15.0.4.5537
+  legacy validado e H536X 15.3.4.2402 runtime-config/experimental validado em
+  reboot real — é uma exceção; veja [`PERSISTENCE.md`](PERSISTENCE.md), e não
+  o use em kernel/build novo sem revalidar.)
 - Se o `read` falhar ou vier lixo, **pare** antes de tentar `root`/`esc`.
 - Se o `root` funcionar mas o escape não, o problema é `task->fs`/`init_fs`
   (releia `rq->idle` e o offset `task_fs`).
@@ -517,9 +534,10 @@ Regras do teste:
 - **Não** desligue nem contorne a ativação automática de root+superroot no
   startup do Miragem (reaplicada a cada boot; `/nvram/miragem/srpatch` é só o
   binário persistido, o estado do grsec não persiste entre reboots). O root
-  persistente V2 opcional (`tools/root_persist.sh`, H536X 15.0.4.5537,
-  Miragem v1.1.1/Studio 1.1.1, app Roku 1.2.10) apenas automatiza o boot dessa
-  cadeia — veja [`PERSISTENCE.md`](PERSISTENCE.md).
+  persistente V2 opcional (`tools/root_persist.sh`, H536X 15.0.4.5537 legacy
+  ou 15.3.4.2402 runtime-config experimental, Miragem v1.1.1/Studio 1.1.1,
+  app Roku 1.2.10) apenas automatiza o boot dessa cadeia — veja
+  [`PERSISTENCE.md`](PERSISTENCE.md).
 - **Não** commite firmware, `.pkg`/`.jwt`, chaves, certificados, dumps ou
   credenciais. O `.gitignore` cobre os binários, mas revise o `git status`.
 

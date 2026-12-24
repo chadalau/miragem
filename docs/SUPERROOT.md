@@ -19,7 +19,8 @@ funcionar: `mount`, `dmesg`, `chmod +s`, `mknod`, `chroot`, `/proc` completo
 
 1. Root ativo (uid=0) pelo GhostLock — veja `docs/INSTALL.md` / `docs/QUICKSTART.md`.
 2. O kernel da TV **portado** (offsets do GhostLock **e** do bloco grsec).
-   Para o H536X / 15.0.4.5537 já está em [`kernels.json`](../kernels.json).
+   Para o H536X / 15.0.4.5537 e 15.3.4.2402 já está em
+   [`kernels.json`](../kernels.json).
 
 ## 1.1 Gate por alvo (v0.4.1) — bloqueia alvo sem superroot
 
@@ -85,13 +86,20 @@ multi-app/NDK depende do superroot e, quando o Miragem inicia, reaplica
 somente apps já instalados no registro (não instala NDK automaticamente). O uso manual abaixo (§3) continua disponível para diagnóstico e
 validação passo a passo.
 
-> **Root persistente opcional (Miragem v1.1.1 / Studio 1.1.1, app Roku 1.2.10):** na H536X 15.0.4.5537, `tools/root_persist.sh`
-> instala um hook de boot V2 validado que sobe root/superroot/manager/SSH e
+> **Root persistente opcional (Miragem v1.1.1 / Studio 1.1.1, app Roku 1.2.10):** na H536X 15.0.4.5537 (legacy) e 15.3.4.2402
+> (runtime-config/experimental), `tools/root_persist.sh` instala um hook de
+> boot V2 validado em reboot real que sobe root/superroot/manager/SSH e
 > reaplica os apps do registro automaticamente após reboot; o estado do grsec
 > continua sendo reaplicado a cada boot (não fica gravado no firmware). Ver
 > [`PERSISTENCE.md`](PERSISTENCE.md).
 
 ## 2. O que é desligado (H536X / 15.0.4.5537)
+
+> A **H536X 15.3.4.2402 (`DDG.34E02402A`)** tem bloco de flags do grsec em
+> `grsec_block=0x8081d50c` / `grsec_lock=0x8081d568` (25 flags na tabela,
+> mesmas `apply`/`left_enabled`), validado em root+superroot (`findtask=0`,
+> `lock=0`, `mount(tmpfs)` e `/proc` reais) e reboot persistente V2; offsets
+> completos em `kernels.json` (`h536x-15.3.4.2402`).
 
 Bloco de flags do grsec: base **`0x8091e518`** (tabela `ctl_table` em
 `0x80946264`, 27 entradas de `0x24`, handler `proc_dointvec_secure`).
@@ -357,5 +365,5 @@ O `tools/install_manager.sh` instala também `mqfd`, `ecp` e os dois helpers em
 Desligar o grsecurity reduz a proteção do aparelho — use só na **sua** TV,
 para pesquisa. Nada disso persiste no boot (o root persistente V2 opcional é
 uma automação separada que reaplica o superroot a cada boot na H536X
-15.0.4.5537 — Miragem v1.1.1/Studio 1.1.1, app Roku 1.2.10; ver
+15.0.4.5537 e 15.3.4.2402 — Miragem v1.1.1/Studio 1.1.1, app Roku 1.2.10; ver
 [`PERSISTENCE.md`](PERSISTENCE.md)) e nada é redistribuído.

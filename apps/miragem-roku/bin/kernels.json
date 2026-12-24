@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-15",
+  "updated": "2026-12-23",
   "targets": [
     {
       "id": "h536x-15.0.4.5537",
@@ -93,6 +93,109 @@
         ],
         "note": "escrever 0 (u32) em grsec_block+offset, uma variavel por corrida; grsec_lock (0x8091e574) e opcional: desliga-lo libera o resto por sysctl (1 corrida); ver docs/SUPERROOT.md",
         "lock_optional": true
+      }
+    },
+    {
+      "id": "h536x-15.3.4.2402",
+      "model": "H536X / PTV24G5YR2CP",
+      "os": "15.3.4.2402",
+      "build": "DDG.34E02402A",
+      "build_suffix": "34E02402A",
+      "kernel": "4.9.118",
+      "arch": "armv7",
+      "kimage": "no KASLR",
+      "verified": [
+        "read",
+        "root",
+        "chroot-escape"
+      ],
+      "offsets": {
+        "_stext": "0x80100000",
+        "init_cred": "0x8082a9fc",
+        "tcp_wmem_data": "0x80876538",
+        "__per_cpu_offset": "0x8081d2e0",
+        "runqueues": "0x807b4040",
+        "rq_curr": "0x4a0",
+        "rq_idle": "0x4a4",
+        "task_fs": "0x44c",
+        "task_nsproxy": "0x454",
+        "task_real_cred": "0x4cc",
+        "task_cred": "0x500",
+        "fs_root": "0x14",
+        "mnt_namespace_root": "0x10",
+        "rb_erase": "0x802ad50c",
+        "current_chrooted": "0x801e5b08",
+        "page_offset": "0x80000000",
+        "task_size": "0x7ea00000",
+        "thread_size": "0x2000",
+        "ghost_buf": "0x8088aa2c",
+        "init_task": "0x80823400",
+        "init_fs": "0x80831014",
+        "init_nsproxy": "0x8082a948",
+        "panic_on_oops": "0x8087d32c"
+      },
+      "superroot": {
+        "method": "ghostlock-u32-write",
+        "grsec_block": "0x8081d50c",
+        "grsec_lock": "0x8081d568",
+        "apply": [
+          "chroot_caps",
+          "chroot_deny_mount",
+          "chroot_deny_sysctl",
+          "chroot_deny_chmod",
+          "chroot_deny_chroot",
+          "chroot_deny_mknod",
+          "chroot_deny_unix",
+          "chroot_deny_shmat",
+          "chroot_enforce_chdir",
+          "chroot_restrict_nice",
+          "chroot_deny_bad_rename",
+          "chroot_findtask"
+        ],
+        "flags": {
+          "linking_restrictions": "0x4",
+          "deter_bruteforce": "0x8",
+          "fifo_restrictions": "0x10",
+          "rwxmap_logging": "0x0",
+          "chroot_deny_shmat": "0x28",
+          "chroot_deny_unix": "0x1c",
+          "chroot_deny_mount": "0x20",
+          "chroot_deny_fchdir": "0x24",
+          "chroot_deny_chroot": "0x2c",
+          "chroot_deny_pivot": "0x30",
+          "chroot_enforce_chdir": "0x34",
+          "chroot_deny_chmod": "0x38",
+          "chroot_deny_mknod": "0x3c",
+          "chroot_restrict_nice": "0x40",
+          "chroot_caps": "0x44",
+          "chroot_deny_bad_rename": "0x48",
+          "chroot_deny_sysctl": "0x4c",
+          "tpe": "0x50",
+          "tpe_gid": "0x54",
+          "tpe_restrict_all": "0x58",
+          "dmesg": "0xc",
+          "chroot_findtask": "0x18",
+          "resource_logging": "0x14",
+          "grsec_lock": "0x5c",
+          "romount_protect": "0x94"
+        },
+        "left_enabled": [
+          "chroot_deny_fchdir",
+          "chroot_deny_pivot",
+          "tpe",
+          "tpe_restrict_all",
+          "grsec_lock"
+        ],
+        "verified": [
+          "mount",
+          "proc",
+          "dmesg",
+          "chmod",
+          "mknod",
+          "chroot"
+        ],
+        "lock_optional": false,
+        "note": "validado na TV H536X em 2026-12-24: read/root/chroot-escape, superroot (findtask=0, lock=0, mount(tmpfs)/proc/dmesg/chmod/mknod/chroot reais) e root persistente V2 em reboot real (runtime-config experimental, attempts=0, hook restaurado); offsets derivados de 4.9.118 build 34E02402A por tools/fallback_kernel.py; escrever 0 (u32) em grsec_block+offset, grsec_lock validado via srpatch --allow-lock"
       }
     }
   ]

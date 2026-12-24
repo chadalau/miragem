@@ -149,8 +149,16 @@ log "SSH pid=${spid:-none}"
 # --- reaplica apps do registro (retag/overlay em sessao) ----------------------
 if [ -x /tmp/miragem/apps.sh ]; then
     log "APPS reapply start"
-    sh /tmp/miragem/apps.sh reapply > /tmp/miragem/apps-reapply.out 2>&1
+    # Em builds/OS novos o helper pluglist pode nao casar com o Application e
+    # entrar em varredura longa; limita a janela para nao atrasar o DONE/hook.
+    ( cd /tmp/miragem && exec /bin/busybox setsid sh /tmp/miragem/apps.sh reapply ) > /tmp/miragem/apps-reapply.out 2>&1 &
+    _rp=$!
+    ( sleep 20; kill -9 -$_rp 2>/dev/null || true ) >/dev/null 2>&1 &
+    _rwd=$!
+    wait $_rp
     arc=$?
+    kill $_rwd 2>/dev/null || true
+    [ "$arc" = "0" ] || /bin/busybox killall -9 pluglist 2>/dev/null || true
     log "APPS reapply rc=$arc $(tail -c 220 /tmp/miragem/apps-reapply.out 2>/dev/null | tr '\n' ' ')"
 fi
 

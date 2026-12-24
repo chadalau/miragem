@@ -126,7 +126,7 @@ print("lock=%s" % sr.get("grsec_lock", ""))
 if sr:
     print("grsec_block=%s" % sr.get("grsec_block", ""))
     print("grsec_lock=%s" % sr.get("grsec_lock", ""))
-    for k in ("_stext","init_cred","tcp_wmem_data","__per_cpu_offset","runqueues","rq_curr","rq_idle","task_fs","task_nsproxy","task_real_cred","task_cred","fs_root","mnt_namespace_root","rb_erase","current_chrooted","page_offset","task_size","thread_size"):
+    for k in ("_stext","init_cred","tcp_wmem_data","__per_cpu_offset","runqueues","rq_curr","rq_idle","task_fs","task_nsproxy","task_real_cred","task_cred","fs_root","mnt_namespace_root","rb_erase","current_chrooted","page_offset","task_size","thread_size","ghost_buf","init_task","init_fs","init_nsproxy","panic_on_oops"):
         if k in (t.get("offsets") or {}): print("%s=%s" % (k, t["offsets"][k]))
     print("apply=%s" % ",".join(sr.get("apply") or []))
     print("left_enabled=%s" % ",".join(sr.get("left_enabled") or []))

@@ -5,6 +5,7 @@ Rode: python3 tools/test_fallback_kernel.py
 Requer apenas stdlib; o teste de AES usa cryptography/openssl se existir.
 """
 import gzip
+import json
 import io
 import os
 import struct
@@ -136,10 +137,103 @@ def test_manifest_and_tar_update():
             pass
 
 
+def _load_known():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return json.load(open(os.path.join(root, "kernels.json"), encoding="utf-8"))
+
+
+def test_v2_target_contract():
+    kj = _load_known()
+    t = next(x for x in kj["targets"] if x["id"] == "h536x-15.3.4.2402")
+    offs = t["offsets"]
+    v2 = ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops")
+    po = int(offs["page_offset"], 16)
+    for k in v2:
+        v = int(offs[k], 16)
+        assert po <= v < 0xFFF00000, (k, hex(v))
+    assert int(offs["ghost_buf"], 16) % 4 == 0
+    assert t["verified"] and t["superroot"]["verified"]
+    fl = t["superroot"]["flags"]
+    gb = int(t["superroot"]["grsec_block"], 16)
+    gl = int(t["superroot"]["grsec_lock"], 16)
+    assert gb + int(fl["grsec_lock"], 16) == gl
+    # derivacao de versoes antigas (sem v2) continua aceita
+    old = next(x for x in kj["targets"] if x["id"] == "h536x-15.0.4.5537")
+    assert not any(k in old["offsets"] for k in v2)
+
+
+def _cand_from_target(t):
+    offs = {k: int(v, 16) if isinstance(v, str) and v.startswith("0x") else v
+            for k, v in t["offsets"].items()}
+    sr = t["superroot"]
+    flags = {k: int(v, 16) if isinstance(v, str) and v.startswith("0x") else v
+             for k, v in sr["flags"].items()}
+    return {"analysis": {"offsets": offs, "superroot": {
+        "method": sr.get("method"), "grsec_block": int(sr["grsec_block"], 16),
+        "grsec_lock": int(sr["grsec_lock"], 16), "flags": flags}}}
+
+
+def test_compare_and_entry_v2():
+    kj = _load_known()
+    t = next(x for x in kj["targets"] if x["id"] == "h536x-15.3.4.2402")
+    cand = _cand_from_target(t)
+    cmps = fk.compare_with_known(cand, kj)
+    c = next(x for x in cmps if x["known_target"] == t["id"])
+    assert c["exact_match"], c
+    for k in ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"):
+        assert k in c["offsets_matches"]
+    # campo v2 ausente/TODO e detectado contra alvo conhecido
+    c2 = json.loads(json.dumps(cand))
+    c2["analysis"]["offsets"]["ghost_buf"] = "TODO"
+    c2["analysis"]["superroot"]["grsec_lock"] = 0
+    cmp2 = fk.compare_with_known(c2, kj)[1]
+    assert "ghost_buf" in cmp2["offsets_missing"]
+    assert cmp2["superroot_mismatches"]
+    # make_target_entry normaliza os 5 campos v2
+    entry = fk.make_target_entry(
+        {"base": 0x80008000, "kernel_info": {"version": "4.9.118", "build_ids": ["DDG.34E02402A"]},
+         "analysis": cand["analysis"]},
+        {"target_id": "h536x-15.3.4.2402", "model": "H536X / PTV24G5YR2CP",
+         "os_version": "15.3.4.2402", "build": "DDG.34E02402A",
+         "verified": ["read", "root"], "superroot_verified": ["mount"]})
+    assert entry["offsets"]["ghost_buf"] == "0x8088aa2c"
+    assert entry["offsets"]["init_nsproxy"] == "0x8082a948"
+    assert entry["build_suffix"] == "34E02402A"
+    assert not entry.get("_draft")
+    # rascunho uid501 inclui os campos v2 como TODO
+    draft = fk.build_draft({"kallsyms_symbols": {"targets": {}}})
+    for k in ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"):
+        assert draft["targets"][0]["offsets"][k] == "TODO"
+
+
+def test_real_kernel_v2_if_available():
+    elf = os.environ.get("MIRAGEM_TEST_KERNEL_ELF",
+                         "/tmp/opencode/kernel1534/kernel34.elf")
+    if not os.path.isfile(elf):
+        print("SKIP: kernel ELF de teste ausente (%s)" % elf)
+        return
+    try:
+        import capstone  # noqa: F401
+    except Exception:
+        print("SKIP: capstone ausente para teste de derivacao v2")
+        return
+    data = open(elf, "rb").read()
+    raw, base, syms, sym_types, funcs = fk.load_elf32(data)
+    an = fk.KernelAnalyzer(raw, base, syms, sym_types, funcs, log=lambda *a: None)
+    res = an.analyze()
+    assert res["todos"] == [], res["todos"]
+    t = next(x for x in _load_known()["targets"] if x["id"] == "h536x-15.3.4.2402")
+    for k in ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"):
+        assert res["offsets"][k] == int(t["offsets"][k], 16), (k, hex(res["offsets"][k]))
+
+
 def main():
     test_uimage_crc()
     test_aimage_and_scan()
     test_manifest_and_tar_update()
+    test_v2_target_contract()
+    test_compare_and_entry_v2()
+    test_real_kernel_v2_if_available()
     print("OK: testes leves de fallback_kernel.py passaram")
 
 

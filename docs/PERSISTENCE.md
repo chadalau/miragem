@@ -1,13 +1,16 @@
 # Root persistente pós-boot (V2) — Miragem 1.1.1 / Studio 1.1.1 / app 1.2.10
 
 > **Disponível na Miragem v1.1.1, app Roku 1.2.10 e Studio 1.1.1.** Recurso
-> **opcional** com **detecção por capacidade** (não por modelo fixo). **H536X /
-> Philco PTV24G5YR2CP, Roku OS 15.0.4 build 5537 (`G1G.04E05537A`), kernel
-> 4.9.118** é o **único alvo validado em reboot real** até hoje. Outras
-> TV/builds onde o mecanismo exista entram como **experimental/derivado**
-> (`experimental`), somente com `target.env`/`target.json` derivados e
-> validados (sem `TODO`), com aviso de risco e confirmação explícita; se não
-> houver payload coerente o estado é **`needs_port`** e o botão não ativa.
+> **opcional** com **detecção por capacidade** (não por modelo fixo).
+> Validados em reboot real na TV **H536X / Philco PTV24G5YR2CP, kernel 4.9.118**:
+> **Roku OS 15.0.4 build 5537** (`G1G.04E05537A`, `MODE=validated`/legacy
+> 1.2.0) e **15.3.4 build 2402** (`DDG.34E02402A`, GhostLock v2,
+> `MODE=experimental` runtime-config com `target.env`/`target.json` e os 5
+> campos v2). Outras TV/builds onde o mecanismo exista entram como
+> **experimental/derivado** (`experimental`), somente com
+> `target.env`/`target.json` derivados e validados (sem `TODO`), com aviso de
+> risco e confirmação explícita; se não houver payload coerente o estado é
+> **`needs_port`** e o botão não ativa.
 >
 > Por padrão root/superroot/manager/SSH continuam **de sessão** e se perdem no
 > reboot; com o hook ativo eles são restaurados automaticamente no boot. O
@@ -34,7 +37,7 @@ O diagnóstico combina isso com o alvo do dispositivo (kernel `uname -r`,
 | Estado | Significado | Pode ativar? |
 |---|---|---|
 | `validated` | Mecanismo presente + alvo validado **H536X 15.0.4.5537** (`4.9.118`/`04E05537A`); bundle usa legacy 1.2.0 validado | Sim (confirmação normal) |
-| `experimental` | Mecanismo presente + `target.env`/`target.json` derivados, coerentes com kernel/build reais, sem `TODO`/campos inválidos | Só com confirmação explícita de risco (freeze/bootloop; limite 3 tentativas) |
+| `experimental` | Mecanismo presente + `target.env`/`target.json` derivados, coerentes com kernel/build reais, sem `TODO`/campos inválidos; inclui a H536X 15.3.4.2402 (GhostLock v2, validada em reboot real como runtime-config) | Só com confirmação explícita de risco (freeze/bootloop; limite 3 tentativas) |
 | `needs_port` | Mecanismo presente, mas sem payload/offsets válidos para este kernel/build | Não — derive o port no Studio/autoport (`docs/PORTING.md`) |
 | `unsupported` | Mecanismo ausente nesta TV/build (ou alvo sem semântica de hook) | Não |
 
@@ -66,10 +69,12 @@ geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
   (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`, `sroot_tool
   8fe1ddc5...`, `rootagent_clean 4b7efae4...`, `after_root_orig.sh
   80ec3a4b...` — Privacy auto incluído).
-- `MODE=experimental` (alvo derivado): usa os binários **genéricos
-  runtime-config** de `bin/` (`gx_bind_soft`, `srpatch`, `sroot_tool`,
-  `rootagent_clean`, `after_root.sh` runtime-config) + `target.env`,
-  `target.json`, `kernels.json`, `targets.json`; `after_root.sh` vira
+- `MODE=experimental` (alvo derivado; **H536X 15.3.4.2402 validado assim em
+  reboot real**): usa os binários **genéricos runtime-config** de `bin/`
+  (`gx_bind_soft`, `srpatch`, `sroot_tool`, `rootagent_clean`, `after_root.sh`
+  runtime-config) + `target.env`, `target.json`, `kernels.json`, `targets.json`
+  (o `target.env` v2 inclui `ghost_buf`, `init_task`, `init_fs`,
+  `init_nsproxy`, `panic_on_oops`); `after_root.sh` vira
   `after_root_orig.sh` e é copiado de volta para `after_root.sh` (executado
   direto pelo rootagent, sem wrapper). O
   `target.env` é validado de forma rígida (mesmas regras de
@@ -186,6 +191,25 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
 
 ## 5. Validação real e limites
 
+- **H536X 15.3.4.2402 (`DDG.34E02402A`, GhostLock v2, runtime-config/experimental, validado em reboot real 2026-12-24):**
+  `stage` + `enable --confirm-enable` + reboot controlado (`sync; echo b >
+  /proc/sysrq-trigger`): worker uid=501 aguardou settle (~45 s), copiou o
+  bundle v2 para `/tmp/appx`, restaurou o hook e rodou `gx_bind_soft esc`
+  rc=0; `after_root.sh` original direto → `SUPERROOT before lock=1` →
+  `srpatch step grsec_lock --no-prim --allow-lock` (`1 -> 0`) → `sroot_tool`
+  (12 flags `apply`, `bad=0`) → manager 8090/SSH 22 → `APPS reapply` limitado
+  a 20 s (rc=137; `pluglist` antigo não casa com `Application` desta build e
+  era encerrado sem travar o `DONE`) → `PRIVACY auto skip` → `STATUS uid=0
+  findtask=0 lock=0` → `DONE`/`install.done` → worker `SUCCESS`,
+  `attempts=0`, hook restaurado. Confirmado `mount(tmpfs)` real em `mnt_ns`
+  init (`4026531840`), `/proc/1`, `dmesg`, `chmod`/`mknod`/`chroot`; depois
+  `disable` removeu hook/ENABLED e deixou `attempts=0`. Offsets v2 em
+  `kernels.json` (derivados por `fallback_kernel.py`, `todos=[]`).
+- **Gate do `miragemd` (`/api/persistence`):** o campo `target_validated` continua
+  `true` apenas para o H536X 15.0.4.5537 legacy (`4.9.118`/`04E05537A`); na
+  H536X 15.3.4.2402 ele retorna `experimental`/`payload_available:true`
+  (`can_enable:true`) porque o bundle é runtime-config (confirmação explícita
+  de risco), mesmo já validado em reboot real.
 - **H536X 15.0.4.5537 (validado em reboot real, V2):** **2 reboots
   controlados consecutivos OK no primeiro boot** (`sync; echo b >
   /proc/sysrq-trigger`, 2026-12-23): worker uid=501 com settle em uptime ~45 s,
@@ -202,10 +226,11 @@ depois da confirmação); usa overrides `MIRAGEM_RP_*` para testes isolados em
   depois das 6 danças do `gx` (wrapper antigo) aumentava muito a taxa de
   freeze; o caminho sem wrapper + settle foi validado 2/2 no primeiro boot.
 - **Outras builds/TVs:** **não validadas**. O código suporta detecção de
-  mecanismo + bundle experimental runtime-config, mas **não** prometemos que
-  qualquer Roku 15.0.4 funcione: sem `target.env`/offsets derivados o estado é
-  `needs_port` e o hook não é ativado. O primeiro teste em kernel novo pode
-  causar panic/freeze (use apenas na sua TV).
+  mecanismo + bundle experimental runtime-config e a H536X 15.3.4.2402 foi
+  validada assim, mas **não** prometemos que qualquer Roku 15.x funcione: sem
+  `target.env`/offsets derivados o estado é `needs_port` e o hook não é
+  ativado. O primeiro teste em kernel novo pode causar panic/freeze (use
+  apenas na sua TV).
 - **SSH root automático:** com o hook ativo, SSH 22/bindsh 2222 sobem em todo
   boot; rede confiável. Nenhum segredo novo é embutido (a chave/senha
   persistida em `/nvram/miragem/ssh` é a já existente).

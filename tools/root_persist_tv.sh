@@ -1,7 +1,7 @@
 #!/bin/sh
 # root_persist_tv.sh - root persistente pos-boot V2 executado NA TV (uid=0).
 #
-# Chamado pelo app Roku 1.2.9 / Studio 1.1.0 via POST /api/tweaks/run do
+# Chamado pelo app Roku 1.2.10 / Studio 1.1.1 via POST /api/tweaks/run do
 # miragemd (script base64) ou manualmente como root. Faz o stage do bundle a
 # partir dos arquivos do proprio app (pkg:/bin + pkg:/data) ou do ZIP instalado
 # (/nvram/incoming/dev.zip), valida MANIFEST.md5 e os hashes/boot.sh, e
@@ -209,6 +209,17 @@ validate_target_env_file() {
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
         if (suf != "" && index(bi, suf) == 0 && (bld == "" || index(bi, bld) == 0)) exit 1
+        is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
+        if (!is_old) {
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+            for (i in req2) {
+                k2 = req2[i]
+                if (val[k2] == "" || !hx(val[k2])) { print "campo v2 ausente/invalido: " k2; exit 1 }
+            }
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", addr2, " ")
+            for (i in addr2) { v = hexval(val[addr2[i]]); if (!(v >= po && v < 4293918720)) { print "endereco v2 fora da faixa: " addr2[i]; exit 1 } }
+            if ((hexval(val["ghost_buf"]) % 4) != 0) { print "ghost_buf desalinhado"; exit 1 }
+        }
         if (val["apply"] == "") exit 1
         if (nflags < 1) exit 1
         po = hexval(val["page_offset"]); ts = hexval(val["task_size"]); th = hexval(val["thread_size"])
@@ -230,24 +241,30 @@ validate_target_env_file() {
 }
 
 TARGET_ENV_TMP=""
+TARGET_ENV_RT=""
 target_env_file() {
-    TARGET_ENV_TMP=""
+    TARGET_ENV_TMP=""; TARGET_ENV_RT=""
+    # alvo runtime gerado/casado pelo app na sessao (ex.: build nova) tem prioridade
+    for p in /tmp/miragem/target.env /tmp/appx/target.env; do
+        if [ -f "$p" ] && validate_target_env_file "$p"; then
+            TARGET_ENV_TMP="$p"; TARGET_ENV_RT="$p"; return 0
+        fi
+    done
     if src_has bin/target.env; then
         TARGET_ENV_TMP="/tmp/miragem/rp-target-$$.env"
         src_cat bin/target.env > "$TARGET_ENV_TMP" 2>/dev/null || { rm -f "$TARGET_ENV_TMP"; TARGET_ENV_TMP=""; return 1; }
         return 0
     fi
-    for p in /tmp/miragem/target.env /tmp/appx/target.env "$BASE/appx/target.env"; do
-        if [ -f "$p" ]; then
-            TARGET_ENV_TMP="$p"
-            return 0
-        fi
-    done
+    if [ -f "$BASE/appx/target.env" ]; then
+        TARGET_ENV_TMP="$BASE/appx/target.env"
+        return 0
+    fi
     return 1
 }
 PAYLOAD_RUNTIME=0
 TARGET_ID=""
 TARGET_JSON_OK=0
+TARGET_JSON_RT=""
 if target_env_file; then
     if validate_target_env_file "$TARGET_ENV_TMP"; then
         PAYLOAD_RUNTIME=1
@@ -256,12 +273,17 @@ if target_env_file; then
 fi
 [ -n "$TARGET_ENV_TMP" ] && case "$TARGET_ENV_TMP" in /tmp/miragem/rp-target-$$.env) rm -f "$TARGET_ENV_TMP" ;; esac
 TARGET_ENV_TMP=""
-if src_has bin/target.json; then
+for p in /tmp/miragem/target.json /tmp/appx/target.json "$BASE/appx/target.json"; do
+    if [ -f "$p" ] && [ -s "$p" ] && ! grep -qi 'TODO' "$p"; then
+        TARGET_JSON_OK=1
+        case "$p" in /tmp/miragem/target.json|/tmp/appx/target.json) TARGET_JSON_RT="$p" ;; esac
+        break
+    fi
+done
+if [ "$TARGET_JSON_OK" = "0" ] && src_has bin/target.json; then
     src_cat bin/target.json > /tmp/miragem/rp-target-$$.json 2>/dev/null || true
     if [ -s /tmp/miragem/rp-target-$$.json ] && ! grep -qi 'TODO' /tmp/miragem/rp-target-$$.json; then TARGET_JSON_OK=1; fi
     rm -f /tmp/miragem/rp-target-$$.json
-elif [ -f /tmp/miragem/target.json ] && ! grep -qi 'TODO' /tmp/miragem/target.json; then
-    TARGET_JSON_OK=1
 fi
 if [ "$MECH" != 1 ]; then
     PAYLOAD=0; TARGET_SOURCE="none"
@@ -362,7 +384,14 @@ build_stage() {
         done
     elif [ "$mode" = "experimental" ]; then
         if [ -f "$STAGE/appx/after_root.sh" ]; then mv -f "$STAGE/appx/after_root.sh" "$STAGE/appx/after_root_orig.sh"; fi
-        if src_has bin/target.env; then src_cat bin/target.env > "$STAGE/appx/target.env" || true; fi
+        if [ -n "$TARGET_ENV_RT" ] && [ -f "$TARGET_ENV_RT" ]; then
+            cp -f "$TARGET_ENV_RT" "$STAGE/appx/target.env" || { say "falha copiando target.env runtime"; rm -rf "$STAGE"; return 1; }
+        elif src_has bin/target.env; then
+            src_cat bin/target.env > "$STAGE/appx/target.env" || true
+        fi
+        if [ -n "$TARGET_JSON_RT" ] && [ -f "$TARGET_JSON_RT" ]; then
+            cp -f "$TARGET_JSON_RT" "$STAGE/appx/target.json" || { say "falha copiando target.json runtime"; rm -rf "$STAGE"; return 1; }
+        fi
     else
         say "modo invalido: $mode"; rm -rf "$STAGE"; return 1
     fi

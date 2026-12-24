@@ -1,5 +1,6 @@
 #!/bin/sh
-# root_persist_boot.sh - hook de boot (uid=501/app) para o H536X 15.0.4.5537.
+# root_persist_boot.sh - hook de boot (uid=501/app) para o H536X (15.0.4.5537
+# legacy validado e 15.3.4.2402 runtime-config/experimental validado em reboot).
 #
 # Instalado em /nvram/miragem/rootpersist/boot.sh. E' chamado pelo comando
 # injetado em /nvram/SharedObjectNumPages lido por /etc/init.d/S20nvram_sharedobject:
@@ -118,6 +119,17 @@ target_env_ok() {
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
         if (suf != "" && index(bi, suf) == 0 && (bld == "" || index(bi, bld) == 0)) { print "build divergente"; exit 1 }
+        is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
+        if (!is_old) {
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+            for (i in req2) {
+                k2 = req2[i]
+                if (val[k2] == "" || !hx(val[k2])) { print "campo v2 ausente/invalido: " k2; exit 1 }
+            }
+            split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", addr2, " ")
+            for (i in addr2) { v = hexval(val[addr2[i]]); if (!(v >= po && v < 4293918720)) { print "endereco v2 fora da faixa: " addr2[i]; exit 1 } }
+            if ((hexval(val["ghost_buf"]) % 4) != 0) { print "ghost_buf desalinhado"; exit 1 }
+        }
         if (val["apply"] == "") { print "apply vazio"; exit 1 }
         if (nflags < 1) { print "sem flags"; exit 1 }
         po = hexval(val["page_offset"]); ts = hexval(val["task_size"]); th = hexval(val["thread_size"])

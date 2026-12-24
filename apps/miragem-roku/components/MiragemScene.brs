@@ -4397,7 +4397,84 @@ function bridgePrefix() as String
 end function
 
 function copyPayloadCmd() as String
-    return bridgePrefix() + "p=${d%/tmp:}; mkdir -p /tmp/appx; cp -f $p/pkg:/bin/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/rootagent_clean /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/u501sh /tmp/appx/after_root.sh 2>/dev/null; echo COPY_OK > $d/copy.log"
+    return bridgePrefix() + "p=${d%/tmp:}; mkdir -p /tmp/appx; chmod 755 /tmp/appx; cp -f $p/pkg:/bin/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/rootagent_clean /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/u501sh /tmp/appx/after_root.sh 2>/dev/null; echo COPY_OK > $d/copy.log"
+end function
+
+function targetEnvText(kt as Object) as String
+    if kt = invalid then return ""
+    sr = kt["superroot"]
+    offs = kt["offsets"]
+    if sr = invalid or offs = invalid then return ""
+    bs = getStr(kt, "build_suffix")
+    if bs = "" then
+        b = getStr(kt, "build")
+        p = Instr(1, b, ".")
+        if p > 0 then bs = Mid(b, p + 1) else bs = b
+    end if
+    lines = []
+    lines.Push("format=1")
+    lines.Push("id=" + getStr(kt, "id"))
+    lines.Push("model=" + getStr(kt, "model"))
+    lines.Push("os=" + getStr(kt, "os"))
+    lines.Push("build=" + getStr(kt, "build"))
+    lines.Push("build_suffix=" + bs)
+    lines.Push("kernel=" + getStr(kt, "kernel"))
+    lines.Push("arch=" + getStr(kt, "arch"))
+    lines.Push("supported=1")
+    lo = 0
+    if sr["lock_optional"] = true then lo = 1
+    lines.Push("lock_optional=" + Str(lo).Trim())
+    lines.Push("lock=" + fieldStr(sr, "grsec_lock"))
+    lines.Push("grsec_block=" + fieldStr(sr, "grsec_block"))
+    lines.Push("grsec_lock=" + fieldStr(sr, "grsec_lock"))
+    keys = ["_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues", "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred", "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted", "page_offset", "task_size", "thread_size", "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"]
+    for each k in keys
+        v = fieldStr(offs, k)
+        if v <> "" then lines.Push(k + "=" + v)
+    end for
+    ap = sr["apply"]
+    if ap <> invalid and ap.Count() > 0 then
+        txt = ""
+        for each x in ap
+            if txt <> "" then txt = txt + ","
+            txt = txt + "" + x
+        end for
+        lines.Push("apply=" + txt)
+    end if
+    le = sr["left_enabled"]
+    if le <> invalid and le.Count() > 0 then
+        txt = ""
+        for each x in le
+            if txt <> "" then txt = txt + ","
+            txt = txt + "" + x
+        end for
+        lines.Push("left_enabled=" + txt)
+    end if
+    fl = sr["flags"]
+    if fl <> invalid then
+        for each name in fl
+            lines.Push("flag." + name + "=" + fieldStr(fl, name))
+        end for
+    end if
+    out = ""
+    for each ln in lines
+        out = out + ln + Chr(10)
+    end for
+    return out
+end function
+
+function writeSelectedTargetFiles(kt as Object) as Boolean
+    env = targetEnvText(kt)
+    if env = "" then return false
+    ok1 = WriteAsciiFile("tmp:/target.env", env)
+    jk = FormatJson(kt)
+    if jk = invalid then jk = "{}"
+    ok2 = WriteAsciiFile("tmp:/target.json", jk + Chr(10))
+    return ok1 and ok2
+end function
+
+function installTargetFilesCmd() as String
+    return bridgePrefix() + "mkdir -p /tmp/appx; chmod 755 /tmp/appx; cp -f $d/target.env /tmp/appx/target.env; cp -f $d/target.json /tmp/appx/target.json 2>/dev/null; chmod 644 /tmp/appx/target.env /tmp/appx/target.json 2>/dev/null; echo TARGET_ENV_OK > $d/targetenv.log"
 end function
 
 function isLegacyH536xTarget(kt as Object) as Boolean
@@ -4410,7 +4487,7 @@ end function
 
 function legacyPayloadCmd() as String
     ' H536X default: usa os binarios/after_root 1.2.0 validados (sem runtime-config)
-    return bridgePrefix() + "p=${d%/tmp:}; cp -f $p/pkg:/bin/legacy_h536x/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/after_root.sh 2>/dev/null; echo LEGACY_OK > $d/legacy.log"
+    return bridgePrefix() + "p=${d%/tmp:}; chmod 755 /tmp/appx; cp -f $p/pkg:/bin/legacy_h536x/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/after_root.sh 2>/dev/null; echo LEGACY_OK > $d/legacy.log"
 end function
 
 function verifyKernelCmd() as String
@@ -4430,7 +4507,7 @@ function pollAfterRootCmd() as String
 end function
 
 function startU501Cmd() as String
-    return bridgePrefix() + "/bin/busybox killall u501sh 2>/dev/null; sleep 0.2; ( /bin/busybox setsid /tmp/appx/u501sh 2223 >/dev/null 2>&1 </dev/null & ); echo U501SH_STARTED > $d/u501.log"
+    return bridgePrefix() + "chmod 755 /tmp/appx 2>/dev/null; /bin/busybox killall u501sh 2>/dev/null; sleep 1; ( /bin/busybox setsid /tmp/appx/u501sh 2223 >/dev/null 2>&1 </dev/null & ); echo U501SH_STARTED > $d/u501.log"
 end function
 
 function runValCmd(cmd as String) as Integer
@@ -4632,6 +4709,20 @@ sub startParseJsonInstall()
         startFallback("kernel/build desconhecido em kernels.json; GhostLock NAO executado.")
         return
     end if
+    m.installer.kernelTarget = kt
+    if not isLegacyH536xTarget(kt) then
+        if writeSelectedTargetFiles(kt) then
+            tcmd = installTargetFilesCmd()
+            applySysGot()
+            runValCmd(tcmd)
+            restoreGot(true)
+            print "MIRAGEM: target.env selecionado para "; getStr(kt, "id")
+        else
+            instLogLine("Falha ao gerar target.env do alvo " + getStr(kt, "id"))
+            startFallback("target.env nao gerado; GhostLock NAO executado.")
+            return
+        end if
+    end if
     if m.debugSkipGhostlock then
         ucmd = startU501Cmd()
         applySysGot()
@@ -4640,7 +4731,6 @@ sub startParseJsonInstall()
         startFallback("debugSkipGhostlock ativo: GhostLock NAO executado (teste uid501).")
         return
     end if
-    m.installer.kernelTarget = kt
     if isLegacyH536xTarget(kt) then
         lcmd = legacyPayloadCmd()
         applySysGot()

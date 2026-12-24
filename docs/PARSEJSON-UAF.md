@@ -7,10 +7,13 @@ app), **sem Ginga e sem canal de TV**. Depois, o **GhostLock** (exploit de
 kernel) leva a **root + superroot** na build validada.
 
 > **Escopo:** o caminho completo foi validado na **H536X / Philco
-> PTV24G5YR2CP** (Roku OS **15.0.4.5537**, build `G1G.04E05537A`, Linux
-> **4.9.118** ARMv7 sem KASLR). Endereços citados abaixo são **referência da
-> build testada**, não valores hardcoded no app. Outras builds/TVs exigem
-> validação. Pesquisa feita na própria TV; sem flash/MTD/U-Boot/update.
+> PTV24G5YR2CP** em duas builds: Roku OS **15.0.4.5537** (`G1G.04E05537A`,
+> legacy path) e **15.3.4.2402** (`DDG.34E02402A`, GhostLock v2
+> runtime-config/experimental, validado em root+superroot+reboot real com
+> persistência V2); Linux **4.9.118** ARMv7 sem KASLR em ambas. Endereços
+> citados abaixo são **referência das builds testadas**, não valores hardcoded
+> no app. Outras builds/TVs exigem validação. Pesquisa feita na própria TV;
+> sem flash/MTD/U-Boot/update.
 
 ## 1. Resumo
 
@@ -161,6 +164,17 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 `init_fs=0x80937014`, `grsec_block=0x8091e518`,
 `grsec_lock=0x8091e574` (18 offsets no total).
 
+Na **H536X 15.3.4.2402** (`DDG.34E02402A`), o GhostLock v2 usa **23 offsets**
+(os 18 clássicos + `ghost_buf=0x8088aa2c`, `init_task=0x80823400`,
+`init_fs=0x80831014`, `init_nsproxy=0x8082a948`, `panic_on_oops=0x8087d32c`),
+com `_stext=0x80100000`, `init_cred=0x8082a9fc`, `tcp_wmem_data=0x80876538`,
+`__per_cpu_offset=0x8081d2e0`, `runqueues=0x807b4040`,
+`rb_erase=0x802ad50c`, `current_chrooted=0x801e5b08`,
+`task_fs=0x44c`, `task_nsproxy=0x454`, `task_real_cred=0x4cc`,
+`task_cred=0x500`, `grsec_block=0x8081d50c`, `grsec_lock=0x8081d568`. O app
+gera `target.env`/`target.json` runtime a partir de `kernels.json` para esse
+alvo (não usa os binários legacy 15.0.4).
+
 ### 4.2 Root, escape do chroot e superroot
 
 - `task->cred`/`task->real_cred = init_cred` dão root;
@@ -178,15 +192,21 @@ H536X 15.0.4.5537 (referência): `init_cred=0x8092f2bc`,
 
 ### 4.3 Caminho validado vs. runtime-config
 
-- **H536X validado:** o app **1.2.8** seleciona automaticamente os binários
-  **legacy 1.2.0** em
+- **H536X 15.0.4.5537 validado (legacy):** o app **1.2.10** seleciona
+  automaticamente os binários **legacy 1.2.0** em
   [`apps/miragem-roku/bin/legacy_h536x/`](../apps/miragem-roku/bin/legacy_h536x/)
   (`gx_bind_soft`, `srpatch`, `sroot_tool`, `after_root.sh` com
   `--no-prim --allow-lock`). É o caminho do boot frio validado.
+- **H536X 15.3.4.2402 validado (runtime-config/experimental):** o app escolhe
+  a entrada em `kernels.json`, gera `target.env`/`target.json` (com os 5
+  campos v2) e usa os binários genéricos `bin/gx_bind_soft`, `bin/srpatch`,
+  `bin/sroot_tool` e `bin/after_root.sh`; validado em root+superroot+reboot
+  real (root persistente V2 `MODE=experimental`).
 - **Outros kernels/testadores:** o payload **runtime-config**
-  (`bin/target.env` + `target_config.h`) usa os offsets/superroot derivados e
-  é **experimental**: offset errado pode causar **panic/reboot**. Arquivo
-  incompleto/inválido bloqueia a escrita (rc 9/10).
+  (`target.env` + `target_config.h`) usa offsets/superroot derivados e é
+  **experimental**: offset errado pode causar **panic/reboot**. Arquivo
+  incompleto/inválido (ou alvo não-legacy sem os 5 campos v2) bloqueia a
+  escrita (rc 9/10).
 - **Kernel não reconhecido:** o app **não executa GhostLock**; sobe o
   `u501sh` na porta **2223** (uid 501, somente leitura) para coleta/autoport
   com [`tools/fallback_kernel.py`](../tools/fallback_kernel.py).
@@ -260,7 +280,10 @@ GhostLock/escritas enquanto classes/ELF/GOT não forem validados):**
   KASLR.
 - **Boot frio validado:** root + superroot (`F/L/M=0`), `miragemd` **8090**,
   SSH root **22** e shell **2222** ativos; GOT restaurada após os comandos;
-  Home/relançamento sem travar.
+  Home/relançamento sem travar. Na H536X 15.3.4.2402, GhostLock v2
+  (`target.env` runtime com `init_nsproxy`) validou root+superroot, `mount`
+  real em `mnt_ns` init, `dmesg`/`/proc/1`/`chmod`/`mknod`/`chroot` e reboot
+  persistente V2 (`attempts=0`, hook restaurado/desativado).
 - **App Roku Miragem 1.2.8:** instalado/validado na TV com root ativo
   (instalador ParseJSON UAF/Ginga + manager + Loja; slot screensaver/tema
   ativo migrado para slot oculto seguro, ex. `696778`).
@@ -288,16 +311,17 @@ nessa condição falha de forma segura e diagnosticada.
 
 ## 7. Limitações e escopo honesto
 
-- A descoberta dinâmica/ParseJSON UAF foi validada **apenas na H536X
-  15.0.4.5537**. Outras builds/TVs precisam de teste: layout do parser,
+- A descoberta dinâmica/ParseJSON UAF foi validada nas **H536X 15.0.4.5537 e
+  15.3.4.2402**. Outras builds/TVs precisam de teste: layout do parser,
   classes, heap/allocator, libc e presença de `DT_GNU_HASH` podem variar.
   O app valida antes de escrever e bloqueia se não reconhecer, mas isso não
   garante suporte automático a outra build.
 - **Semp S42R:** apenas **análise offline** (`update.roku` + paridade
   JS/Python); **não validada em TV** (`os`/modelo/KASLR em `TODO`).
 - **Runtime-config para kernel novo é experimental:** pode causar
-  **panic/reboot**; destinado a testadores na própria TV. O H536X usa o
-  caminho legacy 1.2.0 validado.
+  **panic/reboot**; destinado a testadores na própria TV. O H536X 15.0.4.5537
+  usa o caminho legacy 1.2.0 validado; a H536X 15.3.4.2402 usa o caminho
+  runtime-config v2 validado na TV.
 - **Root/superroot são de sessão:** reboot perde root/superroot/manager/SSH;
   overlays, retag e estado em `/tmp`/RAM não persistem. Sem flash, MTD,
   U-Boot ou update de firmware.
