@@ -51,6 +51,10 @@ trim_file() {
     [ -f "$1" ] || { printf ''; return; }
     tr -d '\r\n' < "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true
 }
+json_id() {
+    [ -f "$1" ] || { printf ''; return; }
+    sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1
+}
 
 # --- origem do pacote do app (pkg:/ -> diretorio montado ou ZIP instalado) ---
 SRC_KIND="none"
@@ -209,8 +213,17 @@ validate_target_env_file() {
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
         if (suf != "" && index(bi, suf) == 0 && (bld == "" || index(bi, bld) == 0)) exit 1
+        po = hexval(val["page_offset"])
         is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
-        if (!is_old) {
+        if (val["id"] == "") { print "id ausente"; exit 1 }
+        split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+        gv = val["ghostlock_version"]
+        if (is_old) {
+            if (val["id"] != "h536x-15.0.4.5537") { print "id legacy inesperado: " val["id"]; exit 1 }
+            if (gv != "" && gv != "1") { print "legacy 15.0.4 exige ghostlock_version=1"; exit 1 }
+            for (i=1; i<=5; i++) if (val[req2[i]] != "") { print "campo v2 proibido no legacy 15.0.4: " req2[i]; exit 1 }
+        } else {
+            if (gv != "2") { print "alvo nao-legacy exige ghostlock_version=2"; exit 1 }
             split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
             for (i in req2) {
                 k2 = req2[i]
@@ -275,14 +288,28 @@ fi
 TARGET_ENV_TMP=""
 for p in /tmp/miragem/target.json /tmp/appx/target.json "$BASE/appx/target.json"; do
     if [ -f "$p" ] && [ -s "$p" ] && ! grep -qi 'TODO' "$p"; then
-        TARGET_JSON_OK=1
-        case "$p" in /tmp/miragem/target.json|/tmp/appx/target.json) TARGET_JSON_RT="$p" ;; esac
-        break
+        jid=$(json_id "$p")
+        if [ -z "$TARGET_ID" ] || [ -z "$jid" ] || [ "$jid" = "$TARGET_ID" ]; then
+            TARGET_JSON_OK=1
+            case "$p" in /tmp/miragem/target.json|/tmp/appx/target.json) TARGET_JSON_RT="$p" ;; esac
+            break
+        fi
     fi
 done
+if [ "$TARGET_JSON_OK" = "0" ] && [ -n "$TARGET_ID" ] && src_has "data/targets/$TARGET_ID.json"; then
+    src_cat "data/targets/$TARGET_ID.json" > /tmp/miragem/rp-target-$$.json 2>/dev/null || true
+    if [ -s /tmp/miragem/rp-target-$$.json ] && ! grep -qi 'TODO' /tmp/miragem/rp-target-$$.json && \
+       [ "$(json_id /tmp/miragem/rp-target-$$.json)" = "$TARGET_ID" ]; then
+        TARGET_JSON_OK=1
+    fi
+    rm -f /tmp/miragem/rp-target-$$.json
+fi
 if [ "$TARGET_JSON_OK" = "0" ] && src_has bin/target.json; then
     src_cat bin/target.json > /tmp/miragem/rp-target-$$.json 2>/dev/null || true
-    if [ -s /tmp/miragem/rp-target-$$.json ] && ! grep -qi 'TODO' /tmp/miragem/rp-target-$$.json; then TARGET_JSON_OK=1; fi
+    if [ -s /tmp/miragem/rp-target-$$.json ] && ! grep -qi 'TODO' /tmp/miragem/rp-target-$$.json && \
+       { [ -z "$TARGET_ID" ] || [ "$(json_id /tmp/miragem/rp-target-$$.json)" = "$TARGET_ID" ]; }; then
+        TARGET_JSON_OK=1
+    fi
     rm -f /tmp/miragem/rp-target-$$.json
 fi
 if [ "$MECH" != 1 ]; then
@@ -294,7 +321,7 @@ elif [ "$TARGET_VALIDATED" = 1 ]; then
     TARGET_SOURCE="validated-h536x-legacy"
     CAP_STATE="validated"
     CAP_REASON=""
-    [ -n "$TARGET_ID" ] || TARGET_ID="h536x-15.0.4.5537"
+    TARGET_ID="h536x-15.0.4.5537"
 elif [ "$PAYLOAD_RUNTIME" = 1 ] && [ "$TARGET_JSON_OK" = 1 ]; then
     PAYLOAD=1
     TARGET_SOURCE="runtime-target.env"
@@ -382,6 +409,13 @@ build_stage() {
             src_cat "bin/legacy_h536x/$e" > "$STAGE/appx/.x" || { say "falha extraindo legacy $e"; rm -rf "$STAGE"; return 1; }
             if [ "$e" = "after_root.sh" ]; then mv -f "$STAGE/appx/.x" "$STAGE/appx/after_root_orig.sh"; else mv -f "$STAGE/appx/.x" "$STAGE/appx/$e"; fi
         done
+        # 15.0.4 legacy SEMPRE usa o target.env v1 do 15.0.4 (nunca o default/latest do ZIP)
+        if src_has "data/targets/h536x-15.0.4.5537.env"; then
+            src_cat "data/targets/h536x-15.0.4.5537.env" > "$STAGE/appx/target.env" || { say "falha extraindo target.env legacy 15.0.4"; rm -rf "$STAGE"; return 1; }
+        fi
+        if src_has "data/targets/h536x-15.0.4.5537.json"; then
+            src_cat "data/targets/h536x-15.0.4.5537.json" > "$STAGE/appx/target.json" || { say "falha extraindo target.json legacy 15.0.4"; rm -rf "$STAGE"; return 1; }
+        fi
     elif [ "$mode" = "experimental" ]; then
         if [ -f "$STAGE/appx/after_root.sh" ]; then mv -f "$STAGE/appx/after_root.sh" "$STAGE/appx/after_root_orig.sh"; fi
         if [ -n "$TARGET_ENV_RT" ] && [ -f "$TARGET_ENV_RT" ]; then
@@ -389,8 +423,11 @@ build_stage() {
         elif src_has bin/target.env; then
             src_cat bin/target.env > "$STAGE/appx/target.env" || true
         fi
+        tid_env=$(sed -n 's/^id=//p' "$STAGE/appx/target.env" 2>/dev/null | head -n 1 | tr -d ' \r\n')
         if [ -n "$TARGET_JSON_RT" ] && [ -f "$TARGET_JSON_RT" ]; then
             cp -f "$TARGET_JSON_RT" "$STAGE/appx/target.json" || { say "falha copiando target.json runtime"; rm -rf "$STAGE"; return 1; }
+        elif [ -n "$tid_env" ] && src_has "data/targets/$tid_env.json"; then
+            src_cat "data/targets/$tid_env.json" > "$STAGE/appx/target.json" || { say "falha extraindo target.json do alvo"; rm -rf "$STAGE"; return 1; }
         fi
     else
         say "modo invalido: $mode"; rm -rf "$STAGE"; return 1
@@ -411,12 +448,20 @@ build_stage() {
             b=${pair%%:*}; exp=${pair#*:}; got=$(md5_file "$STAGE/appx/$b")
             if [ "$got" != "$exp" ]; then say "hash de $b nao confere (got=$got exp=$exp)"; rm -rf "$STAGE"; return 1; fi
         done
+        validate_target_env_file "$STAGE/appx/target.env" || { say "target.env legacy 15.0.4 invalido/divergente"; rm -rf "$STAGE"; return 1; }
+        grep -qx 'id=h536x-15.0.4.5537' "$STAGE/appx/target.env" || { say "target.env validated sem id 15.0.4"; rm -rf "$STAGE"; return 1; }
+        grep -qx 'ghostlock_version=1' "$STAGE/appx/target.env" || { say "target.env validated sem ghostlock_version=1"; rm -rf "$STAGE"; return 1; }
+        ! grep -qE '^(ghost_buf|init_task|init_fs|init_nsproxy|panic_on_oops)=' "$STAGE/appx/target.env" || { say "target.env validated com campos v2"; rm -rf "$STAGE"; return 1; }
+        [ "$(json_id "$STAGE/appx/target.json")" = "h536x-15.0.4.5537" ] || { say "target.json validated nao e do 15.0.4"; rm -rf "$STAGE"; return 1; }
     else
         # experimental: target.env/target.json derivados estritamente validados
         for b in gx_bind_soft srpatch sroot_tool rootagent_clean; do
             [ -s "$STAGE/appx/$b" ] || { say "binario runtime vazio: $b"; rm -rf "$STAGE"; return 1; }
         done
         validate_target_env_file "$STAGE/appx/target.env" || { say "target.env experimental invalido/divergente"; rm -rf "$STAGE"; return 1; }
+        grep -qx 'ghostlock_version=2' "$STAGE/appx/target.env" || { say "target.env experimental sem ghostlock_version=2"; rm -rf "$STAGE"; return 1; }
+        tid_env=$(sed -n 's/^id=//p' "$STAGE/appx/target.env" 2>/dev/null | head -n 1 | tr -d ' \r\n')
+        [ "$(json_id "$STAGE/appx/target.json")" = "$tid_env" ] || { say "target.json experimental nao casa com target.env ($tid_env)"; rm -rf "$STAGE"; return 1; }
         grep -qi 'TODO' "$STAGE/appx/target.json" && { say "target.json contem TODO"; rm -rf "$STAGE"; return 1; }
         grep -qi 'TODO' "$STAGE/appx/kernels.json" 2>/dev/null && { say "kernels.json contem TODO"; rm -rf "$STAGE"; return 1; }
     fi

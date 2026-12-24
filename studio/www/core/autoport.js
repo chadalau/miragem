@@ -2,13 +2,15 @@
 // IMPORTANTE: nunca autoriza executar GhostLock com offsets nao validados; o Studio nao executa GhostLock
 // diretamente, so reinstala/relanca o app Miragem quando o alvo e' conhecido/validado em kernels.json.
 import { t } from './i18n.js';
-import { SYMBOL_KEYS, STRUCT_OFFSET_KEYS, OFFSET_KEYS } from './kernels.js';
+import { SYMBOL_KEYS, STRUCT_OFFSET_KEYS, OFFSET_KEYS, V2_OFFSET_KEYS, targetGhostlockVersion, offsetKeysForTarget, ghostlockMetadataErrors } from './kernels.js';
 
 const TODO = 'TODO';
 
 export function offsetsDerived(target) {
   if (!target || !target.offsets) return false;
-  return OFFSET_KEYS.every((k) => target.offsets[k] && target.offsets[k] !== TODO);
+  if (ghostlockMetadataErrors(target).some((e) => /ghostlock_version|legacy|campo v2/i.test(e))) return false;
+  const keys = offsetKeysForTarget(target);
+  return keys.every((k) => target.offsets[k] && target.offsets[k] !== TODO);
 }
 
 export function superrootDerived(target) {
@@ -25,6 +27,10 @@ export function autoportMissingFields({ draft, collection = null, analysis = nul
   if (!target) { missing.push(t('autoportMissingDraft')); return missing; }
   for (const k of SYMBOL_KEYS) if (target.offsets?.[k] === TODO) missing.push(t('autoportMissingSymbol', { key: k }));
   for (const k of STRUCT_OFFSET_KEYS) if (target.offsets?.[k] === TODO) missing.push(t('autoportMissingStruct', { key: k }));
+  if (targetGhostlockVersion(target) === 2) {
+    for (const k of V2_OFFSET_KEYS) if (!target.offsets?.[k] || target.offsets?.[k] === TODO) missing.push(t('autoportMissingStruct', { key: k }));
+  }
+  for (const e of ghostlockMetadataErrors(target)) missing.push(e);
   if (!superrootDerived(target)) missing.push(t('autoportMissingGrsec'));
   return missing;
 }
@@ -77,12 +83,12 @@ export function planAutoport({ draft = null, validation = null, evaluation = nul
     targetId: target?.id || null,
     kernel: target?.kernel || null,
     arch: target?.arch || null,
-    derivedOffsets: target ? OFFSET_KEYS.filter((k) => target.offsets?.[k] !== TODO).length : 0,
+    derivedOffsets: target ? offsetKeysForTarget(target).filter((k) => target.offsets?.[k] !== TODO).length : 0,
     offsetsDerived: offsetsAll,
     superrootDerived: srAll,
     derivedAll,
     staticReady: !!(derivedAll && !canRetryRoot),
-    totalOffsets: OFFSET_KEYS.length,
+    totalOffsets: target ? offsetKeysForTarget(target).length : OFFSET_KEYS.length,
     todoCount: target?._todo?.length || 0,
     missing,
     safetyNoteKey: 'autoportSafetyNote',

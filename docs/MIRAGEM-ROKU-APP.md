@@ -314,6 +314,12 @@ overlay.
   `logo.png` (640x200 RGBA), `bg_fhd/bg_hd`, `icon_focus_{fhd,hd,sd}` (sem o
   texto antigo de categorias) e `splash_{fhd,hd}`; `manifest` atualizado para
   versão 1.2.4 e subtítulo sem Tweaks.
+- **Alvos GhostLock v1/v2:** o build gera `bin/target.env`/`bin/target.json`
+  do alvo `default_target` (latest `h536x-15.3.4.2402`, `ghostlock_version=2`)
+  e também `data/targets/<id>.env|json` de cada alvo (15.0.4.5537 v1 legacy
+  sem os 5 campos v2; 15.3.4.2402 v2 com os 5 campos). O app sempre grava/
+  instala o env do alvo selecionado por OS/build; `data/targets/` alimenta a
+  persistência PC/TV, que escolhe pelo kernel/build real.
 - **Build**: `python3 tools/build_parsejson_app.py --no-compile` (binários já
   presentes) gerou `apps/miragem-roku/dist/miragem-roku.zip` — **3.177.376
   bytes**, MD5 **ceb893453c6663132de32ed839c6e84b**, 58 arquivos — e cópia em

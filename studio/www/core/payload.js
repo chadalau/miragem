@@ -2,13 +2,15 @@
 // Puro JS (fflate): roda em Electron/Android/WebView e testes Node. Nao contem firmware/dumps/chaves.
 import { unzipSync, zipSync } from 'fflate';
 import { asBytes, md5 } from './bytes.js';
-import { OFFSET_KEYS } from './kernels.js';
+import { V2_OFFSET_KEYS, isLegacyH536xIdentity, targetGhostlockVersion } from './kernels.js';
 
 export const PAYLOAD_OFFSET_KEYS = [
   '_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues', 'rb_erase', 'current_chrooted',
   'rq_curr', 'rq_idle', 'task_fs', 'task_nsproxy', 'task_real_cred', 'task_cred', 'fs_root',
   'mnt_namespace_root', 'page_offset', 'task_size', 'thread_size',
 ];
+export const PAYLOAD_V2_OFFSET_KEYS = V2_OFFSET_KEYS.slice();
+export const PAYLOAD_ALL_OFFSET_KEYS = [...PAYLOAD_OFFSET_KEYS, ...PAYLOAD_V2_OFFSET_KEYS];
 
 const HEX_RE = /^0x[0-9a-fA-F]{1,8}$/;
 export function isHex32(v) { return typeof v === 'string' && HEX_RE.test(v.trim()); }
@@ -28,7 +30,13 @@ export function validateDerivedTarget(target) {
   const missing = [];
   if (!target || typeof target !== 'object') return { ok: false, missing: ['target'], errors: ['alvo ausente'] };
   const offsets = target.offsets || {};
-  for (const k of PAYLOAD_OFFSET_KEYS) {
+  const glv = targetGhostlockVersion(target);
+  const legacyId = target.id === 'h536x-15.0.4.5537';
+  const legacy = isLegacyH536xIdentity(target);
+  if (!glv) missing.push('ghostlock_version');
+  if (legacyId && !legacy) missing.push('legacy_identity');
+  const requiredKeys = glv === 1 ? PAYLOAD_OFFSET_KEYS : PAYLOAD_ALL_OFFSET_KEYS;
+  for (const k of requiredKeys) {
     if (!isHex32(offsets[k])) missing.push(`offsets.${k}`);
   }
   for (const k of ['id', 'model', 'os', 'build', 'kernel', 'arch']) {
@@ -46,6 +54,14 @@ export function validateDerivedTarget(target) {
   if (Array.isArray(target._todo) && target._todo.length) missing.push('_todo');
 
   const errors = [];
+  if (glv && legacy && glv !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
+  if (glv === 1 && !legacy) errors.push('GhostLock v1 e somente o legacy H536X 15.0.4.5537');
+  if (glv === 2 && legacy) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
+  if (legacy && glv === 1) {
+    for (const k of PAYLOAD_V2_OFFSET_KEYS) {
+      if (offsets[k] !== undefined && offsets[k] !== null && String(offsets[k]) !== 'TODO') errors.push(`campo v2 proibido no legacy 15.0.4: ${k}`);
+    }
+  }
   if (!missing.length) {
     const po = hex32Num(offsets.page_offset);
     const ts = hex32Num(offsets.task_size);
@@ -75,6 +91,15 @@ export function validateDerivedTarget(target) {
       const n = hex32Num(v);
       if (n === null || n >= 0x100000) errors.push(`flag ${k} offset invalido`);
     }
+    if (glv === 2) {
+      for (const k of ['init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops']) {
+        const a = hex32Num(offsets[k]);
+        if (!(a >= po && a < 0xfff00000)) errors.push(`${k} fora da faixa de kernel`);
+      }
+      const gb = hex32Num(offsets.ghost_buf);
+      if (!(gb >= po && gb < 0xfff00000)) errors.push('ghost_buf fora da faixa de kernel');
+      else if (gb & 3) errors.push('ghost_buf desalinhado');
+    }
   }
   const all = [...missing, ...errors];
   return {
@@ -97,9 +122,11 @@ export function targetEnvFromTarget(target) {
   if (!v.ok) throw new Error(v.reason);
   const sr = target.superroot || {};
   const offs = target.offsets || {};
+  const glv = targetGhostlockVersion(target);
   const lines = [
     'format=1',
     `id=${envClean(target.id)}`,
+    `ghostlock_version=${glv}`,
     `model=${envClean(target.model)}`,
     `os=${envClean(target.os)}`,
     `build=${envClean(target.build)}`,
@@ -112,7 +139,8 @@ export function targetEnvFromTarget(target) {
     `grsec_block=${envClean(sr.grsec_block)}`,
     `grsec_lock=${envClean(sr.grsec_lock)}`,
   ];
-  for (const k of PAYLOAD_OFFSET_KEYS) lines.push(`${k}=${envClean(offs[k])}`);
+  const offsetKeys = glv === 1 ? PAYLOAD_OFFSET_KEYS : PAYLOAD_ALL_OFFSET_KEYS;
+  for (const k of offsetKeys) lines.push(`${k}=${envClean(offs[k])}`);
   lines.push(`apply=${(sr.apply || []).map(envClean).join(',')}`);
   lines.push(`left_enabled=${(sr.left_enabled || []).map(envClean).join(',')}`);
   const flags = Object.entries(sr.flags || {}).sort(([a], [b]) => a.localeCompare(b));
@@ -130,7 +158,7 @@ export function parseTargetEnv(text) {
     if (eq < 0) continue;
     const k = line.slice(0, eq).trim();
     const v = line.slice(eq + 1).trim();
-    if (PAYLOAD_OFFSET_KEYS.includes(k)) out.offsets[k] = v;
+    if (PAYLOAD_ALL_OFFSET_KEYS.includes(k)) out.offsets[k] = v;
     else if (k.startsWith('flag.')) out.flags[k.slice(5)] = v;
     else if (k.startsWith('flags.')) out.flags[k.slice(6)] = v;
     else if (k === 'apply') out.apply = v ? v.split(',').map((s) => s.trim()).filter(Boolean) : [];

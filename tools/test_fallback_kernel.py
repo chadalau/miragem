@@ -227,6 +227,134 @@ def test_real_kernel_v2_if_available():
         assert res["offsets"][k] == int(t["offsets"][k], 16), (k, hex(res["offsets"][k]))
 
 
+def _repo_root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def test_ghostlock_split_contract():
+    root = _repo_root()
+    kj = _load_known()
+    assert kj.get("default_target") == "h536x-15.3.4.2402"
+    assert [t["id"] for t in kj["targets"]] == ["h536x-15.0.4.5537", "h536x-15.3.4.2402"]
+    leg = next(t for t in kj["targets"] if t["id"] == "h536x-15.0.4.5537")
+    v2 = next(t for t in kj["targets"] if t["id"] == "h536x-15.3.4.2402")
+    assert leg["ghostlock_version"] == 1 and v2["ghostlock_version"] == 2
+    v2keys = ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops")
+    assert all(k not in leg["offsets"] for k in v2keys)
+    assert all(k in v2["offsets"] for k in v2keys)
+
+    # make_target_entry: legacy v1 sem campos v2; derivado v2 sempre com os 5 campos
+    leg_cand = _cand_from_target(leg)
+    entry_leg = fk.make_target_entry(
+        {"base": 0x80008000, "kernel_info": {"version": "4.9.118"},
+         "analysis": leg_cand["analysis"]},
+        {"target_id": "h536x-15.0.4.5537", "model": "H536X / PTV24G5YR2CP",
+         "os_version": "15.0.4.5537", "build": "G1G.04E05537A"})
+    assert entry_leg["ghostlock_version"] == 1
+    assert all(k not in entry_leg["offsets"] for k in v2keys)
+    try:
+        fk.make_target_entry(
+            {"base": 0x80008000, "kernel_info": {"version": "4.9.118"},
+             "analysis": leg_cand["analysis"]},
+            {"target_id": "h536x-15.0.4.5537", "build": "G1G.04E05537A", "ghostlock_version": 2})
+        raise AssertionError("v2 no legacy 15.0.4 nao rejeitado")
+    except ValueError:
+        pass
+    v2_cand = _cand_from_target(v2)
+    for k in v2keys:
+        v2_cand["analysis"]["offsets"].pop(k, None)
+    entry_v2 = fk.make_target_entry(
+        {"base": 0x80008000, "kernel_info": {"version": "4.9.118"},
+         "analysis": v2_cand["analysis"]},
+        {"target_id": "h536x-15.3.4.2402", "model": "H536X / PTV24G5YR2CP",
+         "os_version": "15.3.4.2402", "build": "DDG.34E02402A"})
+    assert entry_v2["ghostlock_version"] == 2
+    assert all(entry_v2["offsets"][k] == "TODO" for k in v2keys)
+    try:
+        fk.make_target_entry(
+            {"base": 0x80008000, "kernel_info": {"version": "4.9.118"},
+             "analysis": v2_cand["analysis"]},
+            {"target_id": "h536x-15.3.4.2402", "build": "DDG.34E02402A", "ghostlock_version": 1})
+        raise AssertionError("v1 fora do legacy 15.0.4 nao rejeitado")
+    except ValueError:
+        pass
+    draft = fk.build_draft({"kallsyms_symbols": {"targets": {}}})
+    assert draft["targets"][0]["ghostlock_version"] == 2
+    # app: env por alvo + default/latest 15.3.4 v2; legacy 15.0.4 v1 intacto
+    app = os.path.join(root, "apps", "miragem-roku")
+    env_default = open(os.path.join(app, "bin", "target.env"), encoding="utf-8").read()
+    assert "\nid=h536x-15.3.4.2402\n" in env_default
+    assert "\nghostlock_version=2\n" in env_default and "\nghost_buf=0x8088aa2c\n" in env_default
+    env_leg = open(os.path.join(app, "data", "targets", "h536x-15.0.4.5537.env"), encoding="utf-8").read()
+    assert "\nid=h536x-15.0.4.5537\n" in env_leg and "\nghostlock_version=1\n" in env_leg
+    assert "\ninit_cred=0x8092f2bc\n" in env_leg
+    assert not any(("\n%s=" % k) in env_leg for k in v2keys)
+    env_v2 = open(os.path.join(app, "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()
+    assert "\nghostlock_version=2\n" in env_v2
+    for k in v2keys:
+        assert ("\n%s=" % k) in env_v2
+    # hashes legacy 1.2.0 preservados (app e tools)
+    import hashlib
+    for rel, exp in (("apps/miragem-roku/bin/legacy_h536x/gx_bind_soft", "99f5bbc5174afe917fd04425ad389003"),
+                     ("apps/miragem-roku/bin/legacy_h536x/srpatch", "68fb42c4f8d10097e0bae69b3c221862"),
+                     ("apps/miragem-roku/bin/legacy_h536x/sroot_tool", "8fe1ddc5b90b1c0375a2f1976ade05f4"),
+                     ("tools/legacy_h536x/gx_bind_soft", "99f5bbc5174afe917fd04425ad389003"),
+                     ("tools/legacy_h536x/srpatch", "68fb42c4f8d10097e0bae69b3c221862"),
+                     ("tools/legacy_h536x/sroot_tool", "8fe1ddc5b90b1c0375a2f1976ade05f4")):
+        got = hashlib.md5(open(os.path.join(root, rel), "rb").read()).hexdigest()
+        assert got == exp, (rel, got)
+
+
+def test_target_config_c_rules():
+    import shutil, subprocess
+    cc = shutil.which("gcc") or shutil.which("cc")
+    if not cc:
+        print("SKIP: compilador C ausente para teste de target_config.h")
+        return
+    root = _repo_root()
+    src = r"""
+#include <stdio.h>
+#include "target_config.h"
+int main(int argc, char **argv){
+    tcfg_t c;
+    tcfg_defaults(&c);
+    if(argc < 2) return 2;
+    int ok = tcfg_load_file(&c, argv[1]);
+    printf("valid=%d ver=%d use_v2=%d legacy=%d err=%s\n",
+           c.valid, c.ghostlock_version, c.use_v2, c.legacy, c.error);
+    return (ok && c.valid) ? 0 : 1;
+}
+"""
+    with tempfile.TemporaryDirectory() as td:
+        cfile = os.path.join(td, "harness.c")
+        exe = os.path.join(td, "harness")
+        open(cfile, "w").write(src)
+        subprocess.run([cc, "-O2", "-I", os.path.join(root, "exploit", "parsejson"), cfile, "-o", exe], check=True)
+        leg = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "h536x-15.0.4.5537.env"), encoding="utf-8").read()
+        v2 = open(os.path.join(root, "apps", "miragem-roku", "data", "targets", "h536x-15.3.4.2402.env"), encoding="utf-8").read()
+
+        def run(name, text, want_ok, want_ver=None, want_v2=None):
+            f = os.path.join(td, name)
+            open(f, "w", encoding="utf-8").write(text)
+            r = subprocess.run([exe, f], capture_output=True, text=True)
+            ok = r.returncode == 0
+            assert ok == want_ok, (name, r.returncode, r.stdout, r.stderr)
+            if want_ver is not None:
+                assert ("ver=%d" % want_ver) in r.stdout, (name, r.stdout)
+            if want_v2 is not None:
+                assert ("use_v2=%d" % want_v2) in r.stdout, (name, r.stdout)
+
+        run("legacy.env", leg, True, 1, 0)
+        run("v2.env", v2, True, 2, 1)
+        run("legacy_v2_ver.env", leg.replace("ghostlock_version=1", "ghostlock_version=2"), False)
+        run("legacy_v2_field.env", leg + "ghost_buf=0x8088aa2c\n", False)
+        run("legacy_v2_zero.env", leg + "ghost_buf=0x0\n", False)
+        run("v2_no_ver.env", v2.replace("ghostlock_version=2\n", ""), False)
+        run("v2_ver1.env", v2.replace("ghostlock_version=2", "ghostlock_version=1"), False)
+        run("v2_no_ghostbuf.env", "\n".join(l for l in v2.splitlines() if not l.startswith("ghost_buf=")) + "\n", False)
+        run("legacy_id_v2build.env", leg.replace("build_suffix=04E05537A", "build_suffix=34E02402A").replace("build=G1G.04E05537A", "build=DDG.34E02402A"), False)
+
+
 def main():
     test_uimage_crc()
     test_aimage_and_scan()
@@ -234,6 +362,8 @@ def main():
     test_v2_target_contract()
     test_compare_and_entry_v2()
     test_real_kernel_v2_if_available()
+    test_ghostlock_split_contract()
+    test_target_config_c_rules()
     print("OK: testes leves de fallback_kernel.py passaram")
 
 

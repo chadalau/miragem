@@ -406,7 +406,7 @@ sub setupStrings()
             rp_state_enabled: "Ativado", rp_state_disabled: "Desativado",
             rp_state_not_installed: "Não instalado", rp_state_partial: "Parcial",
             rp_state_foreign: "Hook externo",
-            rp_cap_validated: "Mecanismo presente · alvo validado (H536X 15.0.4.5537)",
+            rp_cap_validated: "Mecanismo presente · alvo validado legacy (H536X 15.0.4.5537 v1; 15.3.4.2402 v2 experimental)",
             rp_cap_experimental: "Mecanismo presente · alvo derivado experimental",
             rp_cap_needs_port: "Mecanismo presente · sem payload/offsets para este kernel/build",
             rp_cap_unsupported: "Mecanismo ausente nesta TV/build",
@@ -566,7 +566,7 @@ sub setupStrings()
             rp_state_enabled: "Enabled", rp_state_disabled: "Disabled",
             rp_state_not_installed: "Not installed", rp_state_partial: "Partial",
             rp_state_foreign: "Foreign hook",
-            rp_cap_validated: "Mechanism present · validated target (H536X 15.0.4.5537)",
+            rp_cap_validated: "Mechanism present · validated legacy target (H536X 15.0.4.5537 v1; 15.3.4.2402 v2 experimental)",
             rp_cap_experimental: "Mechanism present · experimental derived target",
             rp_cap_needs_port: "Mechanism present · no payload/offsets for this kernel/build",
             rp_cap_unsupported: "Mechanism absent on this TV/build",
@@ -4333,7 +4333,11 @@ function findKernelTarget(kernelText as String, info as Object) as Object
         print "MIRAGEM: kernel need ver='"; kver; "' arch='"; karch; "' suffix='"; suffix; "' os='"; kos
         print "MIRAGEM: kernel dev VERSION='"; ver; "' UNAME='"; uname; "' BUILD='"; buildline; "' PLID='"; plid; "' ECPbn='"; info.buildNumber; "'"
         if kernelOk and archOk and buildOk and osOk then
-            print "MIRAGEM: kernel target MATCH "; getStr(kt, "id")
+            print "MIRAGEM: kernel target MATCH "; getStr(kt, "id"); " ghostlock_version="; getInt(kt, "ghostlock_version")
+            if not targetGhostlockOk(kt) then
+                print "MIRAGEM: kernel target METADADO GhostLock invalido (bloqueado): "; getStr(kt, "id")
+                return invalid
+            end if
             return kt
         end if
     end for
@@ -4402,9 +4406,11 @@ end function
 
 function targetEnvText(kt as Object) as String
     if kt = invalid then return ""
+    if not targetGhostlockOk(kt) then return ""
     sr = kt["superroot"]
     offs = kt["offsets"]
     if sr = invalid or offs = invalid then return ""
+    ver = getInt(kt, "ghostlock_version")
     bs = getStr(kt, "build_suffix")
     if bs = "" then
         b = getStr(kt, "build")
@@ -4414,6 +4420,7 @@ function targetEnvText(kt as Object) as String
     lines = []
     lines.Push("format=1")
     lines.Push("id=" + getStr(kt, "id"))
+    lines.Push("ghostlock_version=" + Str(ver).Trim())
     lines.Push("model=" + getStr(kt, "model"))
     lines.Push("os=" + getStr(kt, "os"))
     lines.Push("build=" + getStr(kt, "build"))
@@ -4427,7 +4434,8 @@ function targetEnvText(kt as Object) as String
     lines.Push("lock=" + fieldStr(sr, "grsec_lock"))
     lines.Push("grsec_block=" + fieldStr(sr, "grsec_block"))
     lines.Push("grsec_lock=" + fieldStr(sr, "grsec_lock"))
-    keys = ["_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues", "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred", "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted", "page_offset", "task_size", "thread_size", "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"]
+    keys = ["_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues", "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred", "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted", "page_offset", "task_size", "thread_size"]
+    if ver = 2 then keys.Push("ghost_buf"): keys.Push("init_task"): keys.Push("init_fs"): keys.Push("init_nsproxy"): keys.Push("panic_on_oops")
     for each k in keys
         v = fieldStr(offs, k)
         if v <> "" then lines.Push(k + "=" + v)
@@ -4477,7 +4485,7 @@ function installTargetFilesCmd() as String
     return bridgePrefix() + "mkdir -p /tmp/appx; chmod 755 /tmp/appx; cp -f $d/target.env /tmp/appx/target.env; cp -f $d/target.json /tmp/appx/target.json 2>/dev/null; chmod 644 /tmp/appx/target.env /tmp/appx/target.json 2>/dev/null; echo TARGET_ENV_OK > $d/targetenv.log"
 end function
 
-function isLegacyH536xTarget(kt as Object) as Boolean
+function isLegacyH536xIdentity(kt as Object) as Boolean
     if kt = invalid then return false
     if getStr(kt, "id") <> "h536x-15.0.4.5537" then return false
     if getStr(kt, "kernel") <> "4.9.118" then return false
@@ -4485,9 +4493,57 @@ function isLegacyH536xTarget(kt as Object) as Boolean
     return true
 end function
 
+function hasAnyV2Offset(kt as Object) as Boolean
+    if kt = invalid then return false
+    offs = kt["offsets"]
+    if offs = invalid then return false
+    keys = ["ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"]
+    for each k in keys
+        v = fieldStr(offs, k)
+        if v <> "" then return true
+    end for
+    return false
+end function
+
+function v2OffsetsPresent(kt as Object) as Boolean
+    if kt = invalid then return false
+    offs = kt["offsets"]
+    if offs = invalid then return false
+    keys = ["ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"]
+    for each k in keys
+        v = fieldStr(offs, k)
+        if v = "" or Instr(1, UCase(v), "TODO") > 0 then return false
+        if Left(LCase(v), 2) <> "0x" or Len(v) < 5 then return false
+    end for
+    return true
+end function
+
+function isLegacyH536xTarget(kt as Object) as Boolean
+    if not isLegacyH536xIdentity(kt) then return false
+    if getInt(kt, "ghostlock_version") <> 1 then return false
+    if hasAnyV2Offset(kt) then return false
+    return true
+end function
+
+function isV2GhostlockTarget(kt as Object) as Boolean
+    if kt = invalid then return false
+    if isLegacyH536xIdentity(kt) then return false
+    if getInt(kt, "ghostlock_version") <> 2 then return false
+    if not v2OffsetsPresent(kt) then return false
+    return true
+end function
+
+function targetGhostlockOk(kt as Object) as Boolean
+    if kt = invalid then return false
+    ver = getInt(kt, "ghostlock_version")
+    if ver = 1 then return isLegacyH536xTarget(kt)
+    if ver = 2 then return isV2GhostlockTarget(kt)
+    return false
+end function
+
 function legacyPayloadCmd() as String
-    ' H536X default: usa os binarios/after_root 1.2.0 validados (sem runtime-config)
-    return bridgePrefix() + "p=${d%/tmp:}; chmod 755 /tmp/appx; cp -f $p/pkg:/bin/legacy_h536x/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/after_root.sh 2>/dev/null; echo LEGACY_OK > $d/legacy.log"
+    ' H536X legacy 1.2.0 validado: so' aplica se o target.env em /tmp/appx for o v1 do 15.0.4
+    return bridgePrefix() + "p=${d%/tmp:}; [ -f /tmp/appx/target.env ] && grep -qx 'id=h536x-15.0.4.5537' /tmp/appx/target.env && grep -qx 'ghostlock_version=1' /tmp/appx/target.env && ! grep -qE '^(ghost_buf|init_task|init_fs|init_nsproxy|panic_on_oops)=' /tmp/appx/target.env || { echo LEGACY_ENV_BAD > $d/legacy.log; exit 0; }; cp -f $p/pkg:/bin/legacy_h536x/* /tmp/appx/ 2>/dev/null; chmod 755 /tmp/appx/gx_bind_soft /tmp/appx/srpatch /tmp/appx/sroot_tool /tmp/appx/after_root.sh 2>/dev/null; echo LEGACY_OK > $d/legacy.log"
 end function
 
 function verifyKernelCmd() as String
@@ -4710,18 +4766,29 @@ sub startParseJsonInstall()
         return
     end if
     m.installer.kernelTarget = kt
-    if not isLegacyH536xTarget(kt) then
-        if writeSelectedTargetFiles(kt) then
-            tcmd = installTargetFilesCmd()
-            applySysGot()
-            runValCmd(tcmd)
-            restoreGot(true)
-            print "MIRAGEM: target.env selecionado para "; getStr(kt, "id")
-        else
-            instLogLine("Falha ao gerar target.env do alvo " + getStr(kt, "id"))
-            startFallback("target.env nao gerado; GhostLock NAO executado.")
+    if not targetGhostlockOk(kt) then
+        instLogLine("Alvo com metadados GhostLock invalidos: " + getStr(kt, "id"))
+        startFallback("metadados GhostLock invalidos/ausentes; GhostLock NAO executado.")
+        return
+    end if
+    ' Sempre grava/instala o target.env do alvo selecionado (15.0.4 v1 legacy ou 15.3.4 v2);
+    ' isso evita rodar com o default do ZIP (latest) ou com env de outra build.
+    if writeSelectedTargetFiles(kt) then
+        tcmd = installTargetFilesCmd()
+        applySysGot()
+        runValCmd(tcmd)
+        restoreGot(true)
+        tlog = ReadAsciiFile("tmp:/targetenv.log")
+        if tlog = invalid or Instr(1, tlog, "TARGET_ENV_OK") = 0 then
+            instLogLine("Falha ao instalar target.env do alvo " + getStr(kt, "id"))
+            startFallback("target.env nao instalado em /tmp/appx; GhostLock NAO executado.")
             return
         end if
+        print "MIRAGEM: target.env selecionado para "; getStr(kt, "id"); " glv="; getInt(kt, "ghostlock_version")
+    else
+        instLogLine("Falha ao gerar target.env do alvo " + getStr(kt, "id"))
+        startFallback("target.env nao gerado; GhostLock NAO executado.")
+        return
     end if
     if m.debugSkipGhostlock then
         ucmd = startU501Cmd()
@@ -4737,10 +4804,16 @@ sub startParseJsonInstall()
         runValCmd(lcmd)
         restoreGot(true)
         ltmp = ReadAsciiFile("tmp:/legacy.log")
-        if ltmp = invalid then ltmp = "(sem legacy.log)"
+        if ltmp = invalid then ltmp = ""
         print "MIRAGEM: H536X legacy 1.2.0 payload ativo: "; ltmp
-        instLogLine("H536X validado: usando binarios/after_root legacy 1.2.0 (" + clip(ltmp, 60) + ")")
+        if Instr(1, ltmp, "LEGACY_OK") = 0 then
+            instLogLine("Falha ao aplicar binarios legacy H536X: " + clip(ltmp, 80))
+            startFallback("payload legacy H536X nao aplicado; GhostLock NAO executado.")
+            return
+        end if
+        instLogLine("H536X 15.0.4.5537 validado: usando binarios/after_root legacy 1.2.0 (" + clip(ltmp, 60) + ")")
     end if
+    instLogLine("GhostLock v" + Str(getInt(kt, "ghostlock_version")).Trim() + " selecionado para " + getStr(kt, "id"))
     instLogLine("Kernel suportado: " + getStr(kt, "id") + " -> GhostLock (gx_bind_soft esc)")
     gcmd = ghostLaunchCmd()
     applySysGot()

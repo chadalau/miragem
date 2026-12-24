@@ -126,6 +126,12 @@ test('root persistente V2 portatil: boot/scripts/after_root/privacy auto/miragem
   assert.equal(tv.includes('WRAPPER_TEXT'), false, 'sem wrapper after_root no bundle TV');
   assert.ok(boot.includes('/tmp/app_perf/start_app'), 'worker deve esperar Application');
   assert.ok(tv.includes('/tmp/app_perf/start_app'), 'TV script detecta start_app');
+  assert.ok(boot.includes('ghostlock_version=1') && boot.includes('ghostlock_version=2'), 'boot valida versao GhostLock');
+  assert.ok(boot.includes('campo v2 proibido no legacy 15.0.4'), 'boot recusa campos v2 no legacy');
+  assert.ok(pc.includes('ghostlock_version=1') && pc.includes('ghostlock_version=2'), 'PC valida versao GhostLock');
+  assert.ok(pc.includes('data/targets/*.env') && pc.includes('data/targets/$tid.json'), 'PC escolhe env/json por alvo');
+  assert.ok(tv.includes('data/targets/h536x-15.0.4.5537.env') && tv.includes('data/targets/$tid_env.json'), 'TV escolhe env/json por alvo');
+  assert.ok(tv.includes('target.env experimental invalido/divergente') && tv.includes('target.env validated sem ghostlock_version=1'));
   for (const src of [boot, pc, tv]) {
     assert.ok(src.includes('/nvram/miragem/rootpersist/ENABLED') || src.includes('$BASE/ENABLED'), 'deve respeitar ENABLED');
   }

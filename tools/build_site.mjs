@@ -37,8 +37,12 @@ if (existsSync(join(root, FONT))) {
 /* O instalador do USB roda em file://: leva o catalogo de kernels embutido
  * (sem a parte de payload, que so o site publica). */
 const kernels = JSON.parse(read('kernels.json').toString('utf8'));
-const catalog = JSON.stringify({ schema: kernels.schema || 1, updated: kernels.updated || '', targets: kernels.targets })
-  .replace(/</g, '\\u003c');
+const catalog = JSON.stringify({
+  schema: kernels.schema || 1,
+  updated: kernels.updated || '',
+  default_target: kernels.default_target || (kernels.targets[kernels.targets.length - 1] || {}).id || '',
+  targets: kernels.targets,
+}).replace(/</g, '\\u003c');
 let installer = read('app/installer.html').toString('utf8');
 if (!installer.includes('</head>')) { console.error('build_site: installer sem </head>'); process.exit(1); }
 installer = installer.replace('</head>',

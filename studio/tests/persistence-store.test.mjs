@@ -22,15 +22,18 @@ const dec = new TextDecoder();
 const enc = new TextEncoder();
 
 function derivedTarget() {
-  const tg = JSON.parse(JSON.stringify(KERNELS.targets[0]));
+  const tg = JSON.parse(JSON.stringify(KERNELS.targets.find((x) => x.ghostlock_version === 2)));
   tg.id = 'derived-test-99';
   tg.model = 'Derived TV';
-  tg.os = '15.0.4.9999';
-  tg.build = 'G1G.04E09999A';
-  tg.build_suffix = '04E09999A';
+  tg.os = '15.3.4.9999';
+  tg.build = 'DDG.34E09999A';
+  tg.build_suffix = '34E09999A';
   tg.kernel = '9.9.99';
   tg.arch = 'armv7';
   return tg;
+}
+function legacyTarget() {
+  return JSON.parse(JSON.stringify(KERNELS.targets.find((x) => x.id === 'h536x-15.0.4.5537')));
 }
 function jsonResp(obj, status = 200) {
   return { status, headers: { 'content-type': 'application/json' }, bodyBase64: bytesToBase64(utf8Encode(typeof obj === 'string' ? obj : JSON.stringify(obj))), url: '' };
@@ -39,26 +42,48 @@ function jsonResp(obj, status = 200) {
 test('persistencia: validateTargetEnvForDevice valida alvo derivado (TODO/faixa/kernel/build/grsec bloqueiam)', () => {
   const t = derivedTarget();
   const env = targetEnvFromTarget(t);
-  const dev = { kernel: '9.9.99', buildInfo: 'DDG.04E09999A_@20260101' };
+  const dev = { kernel: '9.9.99', buildInfo: 'DDG.34E09999A_@20260101' };
   const ok = validateTargetEnvForDevice(env, dev);
   assert.equal(ok.ok, true, ok.reason);
   assert.equal(ok.id, 'derived-test-99');
+  assert.equal(ok.env.ghostlock_version, '2');
   const cases = [
     env.replace('kernel=9.9.99', 'kernel=4.9.118'),
-    env.replace('build_suffix=04E09999A', 'build_suffix=04E05537A'),
+    env.replace('build=DDG.34E09999A', 'build=DDG.04E05537A').replace('build_suffix=34E09999A', 'build_suffix=04E05537A'),
     env.replace('_stext=0x80100000', '_stext=TODO'),
     env.replace(/task_cred=0x[0-9a-f]+/, 'task_cred=0x9000'),
     env.replace(/grsec_lock=0x[0-9a-f]+/, 'grsec_lock=0x8091e575'),
     env.replace(/page_offset=0x[0-9a-f]+/, 'page_offset=0x10000000'),
     env.replace(/thread_size=0x[0-9a-f]+/, 'thread_size=0x3000'),
     env.replace(/flag\.chroot_caps=0x[0-9a-f]+/, 'flag.chroot_caps=0x200000'),
+    env.replace(/^ghost_buf=.*$/m, ''),
+    env.replace(/^ghostlock_version=2$/m, 'ghostlock_version=1'),
+    env.replace(/^ghostlock_version=2$/m, ''),
+    env.replace(/^ghost_buf=0x8088aa2c$/m, 'ghost_buf=0x8088aa2d'),
     '',
   ];
   for (const bad of cases) {
     const v = validateTargetEnvForDevice(bad, dev);
-    assert.equal(v.ok, false, bad.slice(0, 80));
+    assert.equal(v.ok, false, bad.slice(0, 100));
   }
   assert.equal(validateTargetEnvForDevice(env.replace('id=derived-test-99', 'id=derived-test-99\n# TODO x'), dev).ok, false);
+  // v1 legacy 15.0.4: aceito apenas com version=1 e sem campos v2
+  const leg = legacyTarget();
+  const legEnv = targetEnvFromTarget(leg);
+  const legDev = { kernel: '4.9.118', buildInfo: 'G1G.04E05537A_@20251007' };
+  const lok = validateTargetEnvForDevice(legEnv, legDev);
+  assert.equal(lok.ok, true, lok.reason);
+  assert.equal(lok.env.ghostlock_version, '1');
+  assert.equal(lok.env.offsets.ghost_buf, undefined);
+  for (const bad of [
+    legEnv.replace(/^ghostlock_version=1$/m, 'ghostlock_version=2'),
+    legEnv.replace(/^ghostlock_version=1$/m, ''),
+    legEnv + 'ghost_buf=0x8088aa2c\n',
+    legEnv.replace('id=h536x-15.0.4.5537', 'id=outro-alvo'),
+  ]) {
+    const v = validateTargetEnvForDevice(bad, legDev);
+    assert.equal(v.ok, false, bad.slice(0, 100));
+  }
 });
 
 test('persistencia: capacidade por mecanismo (validated/experimental/needs_port/unsupported) e confirmacao experimental', () => {
@@ -77,18 +102,18 @@ test('persistencia: capacidade por mecanismo (validated/experimental/needs_port/
   assert.equal(validated.hookPath, '');
 
   const t = derivedTarget();
-  const exp = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101', target_env: targetEnvFromTarget(t) });
+  const exp = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.34E09999A_@20260101', target_env: targetEnvFromTarget(t) });
   assert.equal(exp.state, 'experimental');
   assert.equal(exp.payloadAvailable, true);
   assert.equal(exp.targetId, 'derived-test-99');
   assert.equal(exp.requiresExperimentalConfirm, true);
   assert.equal(exp.canEnable, true);
 
-  const expFromDerived = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101' }, { derivedTarget: t });
+  const expFromDerived = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.34E09999A_@20260101' }, { derivedTarget: t });
   assert.equal(expFromDerived.state, 'experimental');
   assert.equal(expFromDerived.payloadSource, 'derived-target');
 
-  const needsPort = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.04E09999A_@20260101', target_env: targetEnvFromTarget(t).replace('kernel=9.9.99', 'kernel=4.9.118') });
+  const needsPort = evaluatePersistenceCapability({ ...base, kernel: '9.9.99', build_info: 'DDG.34E09999A_@20260101', target_env: targetEnvFromTarget(t).replace('kernel=9.9.99', 'kernel=4.9.118') });
   assert.equal(needsPort.state, 'needs_port');
   assert.equal(needsPort.canEnable, false);
   assert.match(needsPort.reason, /kernel|divergente/i);

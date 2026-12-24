@@ -22,6 +22,19 @@ de IA junto com o `update.roku` da **sua** TV: copie o bloco
 
 ## 0. Duas tabelas e a base `0x43e40000` (ParseJSON UAF vs GhostLock)
 
+> **Split GhostLock v1 x v2 (obrigatório):** `kernels.json` marca cada alvo com
+> `ghostlock_version`: **`1` = v1 legacy, somente H536X 15.0.4.5537**
+> (`4.9.118`/`04E05537A`, binários legacy 1.2.0, `target.env` sem os campos v2);
+> **`2` = GhostLock v2, somente alvos não-legacy como H536X 15.3.4.2402**
+> (`DDG.34E02402A`, binários genéricos runtime-config, exige os 5 campos
+> `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`). O
+> `default_target`/default/latest é **`h536x-15.3.4.2402`**; o app Roku grava o
+> `target.env`/`target.json` do alvo casado por OS/build (15.0.4 sempre v1;
+> 15.3.4 sempre v2) e `target_config.h`/persistência/Studio/autoport recusam
+> v2 no 15.0.4, v1 fora do 15.0.4 ou v2 sem os 5 campos. Ao portar um kernel
+> novo (não-15.0.4), gere `ghostlock_version: 2` com os 5 campos derivados;
+> `_draft`/`TODO` bloqueiam o GhostLock.
+
 Portar para outra TV/build envolve **duas superfícies independentes** (visão
 didática do achado em [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md)):
 
@@ -234,7 +247,7 @@ o app do instalador estiver aberto; reiniciar a TV apaga root/shell/manager
 O Miragem é feito para TVs Roku no **Roku OS 15.0.4**, por dois caminhos
 independentes do kernel: **com Ginga/DTV Play** (entrypoint original, Brasil)
 ou **sem Ginga**, pelo app **ParseJSON UAF** (`miragem-roku.zip` no slot `dev`,
-dev mode/sideload; `Miragem 1.2.8`). O que é compartilhado entre os aparelhos:
+dev mode/sideload; `Miragem 1.2.10`). O que é compartilhado entre os aparelhos:
 
 | Parte | Compartilhado? |
 |---|---|

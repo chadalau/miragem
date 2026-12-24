@@ -28,11 +28,13 @@ export const SYMBOL_MAP = {
   current_chrooted: ['current_chrooted'],
 };
 
-const OFFSET_FIELDS = [
+const OFFSET_FIELDS_V1 = [
   '_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues',
   'rq_curr', 'rq_idle', 'task_fs', 'task_nsproxy', 'task_real_cred', 'task_cred', 'fs_root',
   'mnt_namespace_root', 'rb_erase', 'current_chrooted', 'page_offset', 'task_size', 'thread_size',
 ];
+const OFFSET_FIELDS_V2 = ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
+const OFFSET_FIELDS = [...OFFSET_FIELDS_V1, ...OFFSET_FIELDS_V2];
 
 const _analysisCache = {};
 let _capstoneMod = null;
@@ -888,6 +890,121 @@ export class KernelAnalyzer {
       evidence.task_nsproxy = `switch_task_namespaces: ldr/str de nsproxy em task+${hex0(taskNs)}`;
     } catch (e) { markTodo('task_nsproxy', e, 'load/store em switch_task_namespaces'); }
 
+    // GhostLock v2: init_task/init_fs/init_nsproxy (refs de init_cred em task_real_cred/task_cred)
+    try {
+      const ic = offsets.init_cred, trc = offsets.task_real_cred, tc = offsets.task_cred;
+      if (!(typeof ic === 'number' && typeof trc === 'number' && typeof tc === 'number')) {
+        throw new Error('init_cred/task_real_cred/task_cred ausentes');
+      }
+      const cands = new Map();
+      for (const off of this.ptrHits(ic)) {
+        const va = (this.base + off) >>> 0;
+        for (const [key, disp] of [['task_real_cred', trc], ['task_cred', tc]]) {
+          const b = (va - disp) >>> 0;
+          if (b >= this.base && b < 0xfff00000 && (b & 3) === 0) {
+            const set = cands.get(b) || new Set();
+            set.add(key);
+            cands.set(b, set);
+          }
+        }
+      }
+      const good = [];
+      const tfs = offsets.task_fs, tns = offsets.task_nsproxy;
+      for (const b of Array.from(cands.keys()).sort((a, c) => a - c)) {
+        const keys = cands.get(b);
+        if (keys.size !== 2 || !keys.has('task_real_cred') || !keys.has('task_cred')) continue;
+        let fs = null, ns = null;
+        for (const [key, which] of [['task_fs', 'fs'], ['task_nsproxy', 'ns']]) {
+          const off = offsets[key];
+          if (typeof off === 'number') {
+            const o = this.vaOff(b + off);
+            if (o >= 0 && o <= this.raw.length - 4) {
+              const v = this.u32(o);
+              if (which === 'fs') fs = v; else ns = v;
+            }
+          }
+        }
+        if (typeof fs === 'number' && fs >= this.base && fs < 0xfff00000 &&
+            typeof ns === 'number' && ns >= this.base && ns < 0xfff00000) {
+          good.push([b, fs, ns]);
+        }
+      }
+      if (good.length !== 1) throw new Error(`candidatos init_task=[${good.map((x) => hex0(x[0])).join(', ')}]`);
+      const [it, fs, ns] = good[0];
+      offsets.init_task = it; offsets.init_fs = fs; offsets.init_nsproxy = ns;
+      evidence.init_task = `init_task derivado dos ponteiros para init_cred(${hex0(ic)}) em task+${hex0(trc)} e task+${hex0(tc)}: ${hex0(it)}`;
+      evidence.init_fs = `init_task(${hex0(it)})+task_fs(${hex0(tfs)}) = ${hex0(fs)}`;
+      evidence.init_nsproxy = `init_task(${hex0(it)})+task_nsproxy(${hex0(tns)}) = ${hex0(ns)}`;
+    } catch (e) {
+      markTodo('init_task', e, 'refs de init_cred em task_real_cred/task_cred');
+      markTodo('init_fs', e, 'init_task+task_fs');
+      markTodo('init_nsproxy', e, 'init_task+task_nsproxy');
+    }
+
+    // GhostLock v2: ghost_buf (buffer estatico de 20 B em write_CMA_threshold_proc)
+    try {
+      if (!hasOwn(this.syms, 'write_CMA_threshold_proc')) throw new Error('simbolo write_CMA_threshold_proc ausente');
+      const memzero = this.syms.__memzero || this.syms.memset;
+      const insns = this.disasm('write_CMA_threshold_proc', 0x400);
+      let gb = null;
+      for (let i = 0; i < insns.length && gb === null; i++) {
+        const ins = insns[i];
+        if (!(ins.mnemonic.startsWith('bl') && memzero && this.branchTargets(ins) === memzero)) continue;
+        for (let j = i - 1; j >= Math.max(0, i - 14); j--) {
+          const y = insns[j];
+          const compact = String(y.op_str || '').replace(/\s+/g, '');
+          if (!y.mnemonic.startsWith('mov') || !compact.startsWith('r0,')) continue;
+          const reg = compact.split(',')[1] ? compact.split(',')[1].trim() : '';
+          if (!reg.startsWith('r') || reg === 'r0') break;
+          for (let k = j - 1; k >= Math.max(0, j - 14); k--) {
+            const x = insns[k];
+            const l = this.lit(x);
+            if (l && l >= this.base && l < 0xfff00000) {
+              try {
+                if (x.mnemonic.startsWith('ldr') && x.operands[0] && x.operands[0].type === 1 &&
+                    this.regName(x.operands[0].reg) === reg) { gb = l; break; }
+              } catch { /* ignore */ }
+            }
+          }
+          if (gb !== null) break;
+        }
+      }
+      if (gb === null) throw new Error('literal do buffer de 20 bytes nao localizado em write_CMA_threshold_proc');
+      if (gb & 3) throw new Error(`ghost_buf desalinhado: ${hex0(gb)}`);
+      offsets.ghost_buf = gb;
+      evidence.ghost_buf = `write_CMA_threshold_proc: buffer estatico de 20 bytes (__memzero(...,0x14)) @${hex0(gb)}`;
+    } catch (e) {
+      markTodo('ghost_buf', e, 'literal em write_CMA_threshold_proc + __memzero 0x14');
+    }
+
+    // GhostLock v2: panic_on_oops (ldr literal; ldr [reg]; cbz apos oops_exit em die)
+    try {
+      const insns = this.disasm('die', 0x400);
+      const ox = hasOwn(this.syms, 'oops_exit') ? this.syms.oops_exit : null;
+      let po = null;
+      for (let i = 0; i < insns.length && po === null; i++) {
+        const ins = insns[i];
+        if (!(ox !== null && ins.mnemonic.startsWith('bl') && this.branchTargets(ins) === ox)) continue;
+        for (let j = i + 1; j < Math.min(i + 48, insns.length - 2); j++) {
+          const x = insns[j];
+          const l = this.lit(x);
+          if (!l || !(l >= this.base && l < 0xfff00000)) continue;
+          const y = insns[j + 1], z = insns[j + 2];
+          if (!(y.mnemonic.startsWith('ldr') && z.mnemonic.startsWith('cbz'))) continue;
+          try {
+            const m = this.mem(y);
+            const xd = x.operands[0] && x.operands[0].type === 1 ? this.regName(x.operands[0].reg) : null;
+            if (m && m[1] === 0 && m[0] === xd) { po = l; break; }
+          } catch { /* ignore */ }
+        }
+      }
+      if (po === null) throw new Error('variavel de panic_on_oops nao localizada em die');
+      offsets.panic_on_oops = po;
+      evidence.panic_on_oops = `die(): apos oops_exit, ldr literal ${hex0(po)} -> ldr [rX] -> cbz decide panic()`;
+    } catch (e) {
+      markTodo('panic_on_oops', e, 'padrao ldr literal/ldr/cbz em die apos oops_exit');
+    }
+
     // current_chrooted -> task->nsproxy->mnt_ns->root, fs_root
     try {
       const insns = this.disasm('current_chrooted', 0x1a0);
@@ -1690,7 +1807,9 @@ export function compareWithKnown(candidate, known) {
   const out = [];
   const fields = ['_stext', 'init_cred', 'tcp_wmem_data', '__per_cpu_offset', 'runqueues', 'rq_curr', 'rq_idle',
     'task_fs', 'task_nsproxy', 'task_real_cred', 'task_cred', 'fs_root', 'mnt_namespace_root', 'rb_erase',
-    'current_chrooted', 'page_offset', 'task_size', 'thread_size'];
+    'current_chrooted', 'page_offset', 'task_size', 'thread_size',
+    'ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
+  const v2fields = new Set(OFFSET_FIELDS_V2);
   for (const t of known.targets || []) {
     const ko = t.offsets || {}, ks = t.superroot || {};
     const matches = [], mismatches = [], missing = [];
@@ -1699,6 +1818,7 @@ export function compareWithKnown(candidate, known) {
       let b = ko[k];
       if (typeof a === 'number') a = hex0(a);
       if (typeof b === 'number') b = hex0(b);
+      if (v2fields.has(k) && b === undefined) continue;
       if (typeof a !== 'string' || a === 'TODO') missing.push(k);
       else if (String(a).toLowerCase() === String(b).toLowerCase()) matches.push(k);
       else mismatches.push({ field: k, generated: String(a), known: String(b) });
@@ -1728,6 +1848,10 @@ export function compareWithKnown(candidate, known) {
   return out;
 }
 
+function isLegacyH536xTargetLocal(id, build, kernel) {
+  return id === 'h536x-15.0.4.5537' && kernel === '4.9.118' && String(build || '').includes('04E05537A');
+}
+
 export function makeTargetEntry(candidate, opts = {}, index = 0) {
   void index;
   const info = candidate.kernel_info || {};
@@ -1748,8 +1872,16 @@ export function makeTargetEntry(candidate, opts = {}, index = 0) {
     const safeBuild = String(build).toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
     tid = `${safeModel && model !== 'TODO' ? safeModel : 'novo-alvo'}-${safeBuild}`;
   }
+  const kernelVer = info.version || 'TODO';
+  let glv = opts.ghostlock_version === undefined || opts.ghostlock_version === null ? null : Number(opts.ghostlock_version);
+  if (glv === null) glv = isLegacyH536xTargetLocal(tid, build, kernelVer) ? 1 : 2;
+  if (glv !== 1 && glv !== 2) throw new Error(`ghostlock_version invalido: ${opts.ghostlock_version}`);
+  const legacyTarget = isLegacyH536xTargetLocal(tid, build, kernelVer);
+  if (glv === 1 && !legacyTarget) throw new Error('ghostlock_version=1 somente para h536x-15.0.4.5537/4.9.118/04E05537A');
+  if (glv === 2 && legacyTarget) throw new Error('GhostLock v2 proibido no alvo legacy h536x-15.0.4.5537');
   const normOffs = {};
-  for (const k of OFFSET_FIELDS) {
+  const offsetKeys = glv === 1 ? OFFSET_FIELDS_V1 : OFFSET_FIELDS;
+  for (const k of offsetKeys) {
     let v = offs[k] === undefined ? 'TODO' : offs[k];
     if (typeof v === 'number') v = hex0(v);
     normOffs[k] = v;
@@ -1762,11 +1894,12 @@ export function makeTargetEntry(candidate, opts = {}, index = 0) {
   if (typeof grsecLock === 'number') grsecLock = hex0(grsecLock);
   const entry = {
     id: tid,
+    ghostlock_version: glv,
     model,
     os: osver,
     build,
     build_suffix: opts.build_suffix || suffix,
-    kernel: info.version || 'TODO',
+    kernel: kernelVer,
     arch: opts.arch || 'armv7',
     kimage: opts.kimage || `TODO: validar KASLR na TV (imagem estatica base=${candidate.base === undefined ? 'TODO' : candidate.base}; _stext=${normOffs._stext === undefined ? 'TODO' : normOffs._stext})`,
     verified: Array.isArray(opts.verified) ? opts.verified.slice() : [],

@@ -2,7 +2,8 @@
 // (nao por modelo), validacao estrita de target derivado e acoes via manager/TV.
 import { unzipSync } from 'fflate';
 import { asBytes, base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from './bytes.js';
-import { parseTargetEnv, PAYLOAD_OFFSET_KEYS, validateDerivedTarget, targetEnvFromTarget } from './payload.js';
+import { parseTargetEnv, PAYLOAD_OFFSET_KEYS, PAYLOAD_V2_OFFSET_KEYS, validateDerivedTarget, targetEnvFromTarget } from './payload.js';
+import { isLegacyH536xIdentity, targetGhostlockVersion } from './kernels.js';
 import { getPersistence, managerTweaksRun } from './manager.js';
 
 export const PERSIST_SCRIPT_PATH = 'data/root_persist_tv.sh';
@@ -40,7 +41,26 @@ export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '
   if (!buildMatches(buildInfo, env.build, env.build_suffix)) errors.push(`build divergente: ${env.build_suffix || env.build || '?'}`);
   if (!env.apply || !env.apply.length) missing.push('apply');
   if (!Object.keys(env.flags || {}).length) missing.push('superroot.flags');
-  for (const k of PAYLOAD_OFFSET_KEYS) if (!hx(env.offsets?.[k])) missing.push(`offsets.${k}`);
+  const envTarget = {
+    id: env.id || '', build: env.build || '', build_suffix: env.build_suffix || '',
+    kernel: env.kernel || '', ghostlock_version: env.ghostlock_version,
+  };
+  const legacy = isLegacyH536xIdentity(envTarget);
+  const glv = targetGhostlockVersion(envTarget);
+  if (env.id === 'h536x-15.0.4.5537' && !legacy) errors.push('id legacy 15.0.4 com kernel/build divergente');
+  if (!glv) missing.push('ghostlock_version');
+  if (legacy) {
+    if (glv && glv !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
+    for (const k of PAYLOAD_V2_OFFSET_KEYS) {
+      if (env.offsets?.[k] !== undefined && String(env.offsets[k]) !== '') errors.push(`campo v2 proibido no legacy 15.0.4: ${k}`);
+    }
+  } else if (glv === 1) {
+    errors.push('GhostLock v1 e somente o legacy H536X 15.0.4.5537');
+  } else if (glv === 2) {
+    for (const k of PAYLOAD_V2_OFFSET_KEYS) if (!hx(env.offsets?.[k])) missing.push(`offsets.${k}`);
+  }
+  const reqKeys = glv === 1 ? PAYLOAD_OFFSET_KEYS : [...PAYLOAD_OFFSET_KEYS, ...PAYLOAD_V2_OFFSET_KEYS];
+  for (const k of reqKeys) if (!hx(env.offsets?.[k])) missing.push(`offsets.${k}`);
   if (!hx(env.grsec_block)) missing.push('superroot.grsec_block');
   if (!hx(env.grsec_lock)) missing.push('superroot.grsec_lock');
   for (const [k, v] of Object.entries(env.flags || {})) if (!hx(v)) missing.push(`superroot.flags.${k}`);
@@ -67,6 +87,13 @@ export function validateTargetEnvForDevice(envText, { kernel = '', buildInfo = '
     for (const [k, v] of Object.entries(env.flags || {})) {
       const n = num(v);
       if (n === null || n >= 0x100000) errors.push(`flag ${k} fora da faixa`);
+    }
+    if (glv === 2) {
+      for (const k of ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops']) {
+        const v = num(env.offsets[k]);
+        if (!(v >= po && v < 0xfff00000)) errors.push(`${k} fora da faixa de kernel`);
+        if (k === 'ghost_buf' && v !== null && (v & 3)) errors.push('ghost_buf desalinhado');
+      }
     }
   }
   const all = [...new Set([...missing, ...errors])];

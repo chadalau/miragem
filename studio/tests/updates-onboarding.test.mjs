@@ -114,6 +114,13 @@ test('evaluateSupport: H536X suportada, kernel desconhecido vira port positivo (
   assert.equal(sup.instructionKey, 'supportSupportedInstruction');
   assert.equal(sup.miragemWorks, true);
 
+  const sup153 = evaluateSupport({
+    summary: { modelNumber: 'H536X', modelName: 'PTV24G5YR2CP', osVersion: '15.3.4', softwareBuild: '2402', buildNumber: 'DDG.34E02402A' },
+    kernelsDoc: KERNELS, targetsDoc: TARGETS,
+  });
+  assert.equal(sup153.supported, true); assert.equal(sup153.kind, 'supported');
+  assert.deepEqual(sup153.targetIds, ['h536x-15.3.4.2402']);
+
   const unknown = evaluateSupport({
     summary: { modelNumber: 'OTHER', osVersion: '15.0.4', softwareBuild: '9999', buildNumber: 'G1G.04E09999A' },
     kernelsDoc: KERNELS, targetsDoc: TARGETS,

@@ -51,6 +51,17 @@ root persistente V2 runtime-config/experimental em reboot real.
 
 ---
 
+
+> **Split GhostLock v1/v2 (app 1.2.10/Studio 1.1.1):** cada alvo em
+> `kernels.json` tem `ghostlock_version` explícito. `1` = v1 legacy, **somente**
+> H536X 15.0.4.5537 (`4.9.118`/`04E05537A`); `2` = GhostLock v2, **somente**
+> alvos não-legacy como H536X 15.3.4.2402 (exige os 5 campos
+> `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`). O
+> `default_target`/default/latest é 15.3.4.2402, mas o app grava/instala o
+> `target.env`/`target.json` do alvo casado por OS/build (15.0.4 sempre v1;
+> 15.3.4 sempre v2) e a persistência escolhe `data/targets/<id>.env|json` pelo
+> kernel/build real; qualquer mistura/ausência de campos é recusada.
+
 ## 1. Release v1.1.1 — downloads e artefatos
 
 Release: <https://github.com/teogabrielofc/miragem/releases/tag/v1.1.1>

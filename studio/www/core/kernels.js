@@ -9,6 +9,43 @@ export const OFFSET_KEYS = [
   'rq_curr', 'rq_idle', 'task_fs', 'task_nsproxy', 'task_real_cred', 'task_cred', 'fs_root',
   'mnt_namespace_root', 'page_offset', 'task_size', 'thread_size',
 ];
+export const V2_OFFSET_KEYS = ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
+export const ALL_OFFSET_KEYS = [...OFFSET_KEYS, ...V2_OFFSET_KEYS];
+
+export function isLegacyH536xIdentity(target) {
+  return !!(target && target.id === 'h536x-15.0.4.5537' &&
+    String(target.kernel || '') === '4.9.118' &&
+    String(target.build || '').includes('04E05537A'));
+}
+export function targetGhostlockVersion(target) {
+  const v = Number(target?.ghostlock_version);
+  return v === 1 || v === 2 ? v : 0;
+}
+export function offsetKeysForTarget(target) {
+  return targetGhostlockVersion(target) === 1 ? OFFSET_KEYS : ALL_OFFSET_KEYS;
+}
+export function ghostlockMetadataErrors(target) {
+  const errors = [];
+  const ver = targetGhostlockVersion(target);
+  const legacy = isLegacyH536xIdentity(target);
+  if (!ver) errors.push('ghostlock_version ausente/invalido (use 1 legacy 15.0.4 ou 2)');
+  if (target && target.id === 'h536x-15.0.4.5537' && !legacy) errors.push('id legacy 15.0.4 com kernel/build divergente');
+  if (legacy) {
+    if (ver && ver !== 1) errors.push('GhostLock v2 proibido no alvo legacy 15.0.4.5537');
+    for (const k of V2_OFFSET_KEYS) {
+      const v = target?.offsets?.[k];
+      if (v !== undefined && v !== null && v !== '' && String(v) !== 'TODO') errors.push(`campo v2 proibido no legacy 15.0.4: ${k}`);
+    }
+  } else if (ver === 1) {
+    errors.push('GhostLock v1 e somente o legacy H536X 15.0.4.5537');
+  } else if (ver === 2) {
+    for (const k of V2_OFFSET_KEYS) {
+      const v = target?.offsets?.[k];
+      if (v === undefined || v === null || v === '' || String(v) === 'TODO') errors.push(`campo v2 ausente: ${k}`);
+    }
+  }
+  return errors;
+}
 
 export const SYMBOL_MAP = {
   _stext: ['_stext', 'stext'],
@@ -287,7 +324,7 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
     return { draft, evaluation: evalRes, symbols: symFound.found, meta, full: fullCand };
   }
   const offsets = {};
-  for (const key of OFFSET_KEYS) {
+  for (const key of ALL_OFFSET_KEYS) {
     if (SYMBOL_KEYS.includes(key)) offsets[key] = symFound.found[key] ? symFound.found[key].hex : 'TODO';
     else offsets[key] = 'TODO';
   }
@@ -304,6 +341,7 @@ export function buildKernelDraft({ collection, reported = {}, kernelsDoc, analys
   const osFull = [meta.os || '', meta.softwareBuild || ''].filter(Boolean).join('.') || 'TODO';
   const target = {
     id: `TODO-${slug(meta.modelNumber || meta.model)}-${meta.kernel || 'kernel'}`,
+    ghostlock_version: 2,
     model: meta.model || 'unknown',
     os: osFull,
     build: meta.buildInfo || 'TODO',

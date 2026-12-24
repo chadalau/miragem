@@ -27,6 +27,11 @@ jobs:
           npm install --no-save --no-audit --no-fund linkedom
           node tools/test_installer.mjs dist/installer.html
 
+      - name: Testes leves de kernel/targets e selecao de alvo
+        run: |
+          python3 tools/test_fallback_kernel.py
+          python3 tools/test_release_split.py
+
       - name: JSON do catalogo
         run: |
           node - <<'JS'

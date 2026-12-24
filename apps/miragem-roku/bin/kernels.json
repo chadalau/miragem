@@ -1,9 +1,11 @@
 {
   "schema": 1,
   "updated": "2026-12-23",
+  "default_target": "h536x-15.3.4.2402",
   "targets": [
     {
       "id": "h536x-15.0.4.5537",
+      "ghostlock_version": 1,
       "model": "H536X / PTV24G5YR2CP",
       "os": "15.0.4.5537",
       "build": "G1G.04E05537A",
@@ -97,6 +99,7 @@
     },
     {
       "id": "h536x-15.3.4.2402",
+      "ghostlock_version": 2,
       "model": "H536X / PTV24G5YR2CP",
       "os": "15.3.4.2402",
       "build": "DDG.34E02402A",

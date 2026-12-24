@@ -19,8 +19,10 @@ funcionar: `mount`, `dmesg`, `chmod +s`, `mknod`, `chroot`, `/proc` completo
 
 1. Root ativo (uid=0) pelo GhostLock — veja `docs/INSTALL.md` / `docs/QUICKSTART.md`.
 2. O kernel da TV **portado** (offsets do GhostLock **e** do bloco grsec).
-   Para o H536X / 15.0.4.5537 e 15.3.4.2402 já está em
-   [`kernels.json`](../kernels.json).
+   Para o H536X / 15.0.4.5537 (GhostLock v1 legacy, `ghostlock_version: 1`) e
+   H536X / 15.3.4.2402 (GhostLock v2, `ghostlock_version: 2`) já está em
+   [`kernels.json`](../kernels.json); `default_target`/default/latest é a
+   15.3.4.2402, mas a seleção na TV é sempre por kernel/OS/build real.
 
 ## 1.1 Gate por alvo (v0.4.1) — bloqueia alvo sem superroot
 
@@ -29,8 +31,14 @@ O superroot é **obrigatório**: um port só é válido com offsets do GhostLock
 kernel/alvo não estiver declarado corretamente:
 
 - `install_manager.sh` gera `/tmp/miragem/target.env` a partir de
-  `kernels.json` (`ROKU_TARGET`, default `h536x-15.0.4.5537`) e instala
-  `/tmp/miragem/kernels.json`.
+  `kernels.json` (`ROKU_TARGET`, default `h536x-15.0.4.5537` no fluxo Ginga
+  porque só esse payload tem binário publicado) com `ghostlock_version`
+  explícito e instala `/tmp/miragem/kernels.json`. No app/Studio, o
+  default/latest do ZIP é 15.3.4 v2, mas o app grava/instala o `target.env` do
+  alvo selecionado (15.0.4 recebe sempre v1 sem campos v2; 15.3.4 recebe v2
+  com os 5 campos) e a persistência escolhe `data/targets/<id>.env|json` pelo
+  kernel/build real; `ghostlock_version` incoerente ou v2 sem os 5 campos é
+  recusado.
 - `GET /api/superroot` devolve `target`, `supported`, `build_ok`, `kernel_ok`,
   `match` e `lock_addr`.
 - `POST /api/superroot/apply/...` recusa (HTTP 200 com `ok:false` e
@@ -54,7 +62,7 @@ bloqueado.
 ## 1.2 Ativação automática no startup do Miragem
 
 > **Dois métodos, mesmo estado final (v1.0.11):** o app Roku unificado
-> `apps/miragem-roku` (`Miragem 1.2.8`, ParseJSON UAF, sem Ginga) roda o mesmo
+> `apps/miragem-roku` (`Miragem 1.2.10`, ParseJSON UAF, sem Ginga) roda o mesmo
 > `srpatch step grsec_lock --no-prim --allow-lock` + `sroot_tool` dentro de
 > `/tmp/appx/after_root.sh` após o `rootagent_clean` destacado, e sobe
 > `miragemd`+SSH; o método Ginga continua usando `tools/miragem_bootstrap.sh`/

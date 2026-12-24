@@ -93,12 +93,14 @@ function chooseLang(p, l) {
   const gate = $(p, '#kgate');
   check('gate aberto', gate.classList.contains('on'));
   const opts = p.document.querySelectorAll('#kgate-list .topt');
-  check('lista tem 1 alvo', opts.length === 1, 'n=' + opts.length);
-  check('alvo é o h536x', opts[0] && opts[0].getAttribute('data-target') === 'h536x-15.0.4.5537');
-  check('alvo único já vem pré-selecionado', $(p, '#kgate-use').disabled === false);
-  if (opts[0]) opts[0].dispatchEvent(new p.window.Event('click'));
-  await sleep(40);
+  check('lista tem 2 alvos', opts.length === 2, 'n=' + opts.length);
+  check('lista tem h536x 15.0.4 e 15.3.4', [...opts].some((o) => o.getAttribute('data-target') === 'h536x-15.0.4.5537') && [...opts].some((o) => o.getAttribute('data-target') === 'h536x-15.3.4.2402'));
+  check('default/latest 15.3.4 já vem pré-selecionado', /h536x-15\.3\.4\.2402/.test($(p, '#kgate-note').textContent), $(p, '#kgate-note').textContent);
   check('botão usar habilitado', $(p, '#kgate-use').disabled === false);
+  const legOpt = [...opts].find((o) => o.getAttribute('data-target') === 'h536x-15.0.4.5537');
+  if (legOpt) legOpt.dispatchEvent(new p.window.Event('click'));
+  await sleep(40);
+  check('botão usar habilitado (legacy)', $(p, '#kgate-use').disabled === false);
   check('nota mostra o alvo', /h536x-15\.0\.4\.5537/.test($(p, '#kgate-note').textContent), $(p, '#kgate-note').textContent);
   check('nota mostra payload para o IP', /payload pronto para 192\.168\.1\.50/.test($(p, '#kgate-note').textContent), $(p, '#kgate-note').textContent);
   $(p, '#kgate-use').dispatchEvent(new p.window.Event('click'));
@@ -120,7 +122,7 @@ function chooseLang(p, l) {
   await sleep(150);
   check('gate aberto', $(p, '#kgate').classList.contains('on'));
   check('título de não confirmado', /confirmado/i.test($(p, '#kgate-title').textContent), $(p, '#kgate-title').textContent);
-  check('lista visível', p.document.querySelectorAll('#kgate-list .topt').length === 1);
+  check('lista visível', p.document.querySelectorAll('#kgate-list .topt').length === 2);
   $(p, '#kgate-skip').dispatchEvent(new p.window.Event('click'));
   await sleep(120);
   check('gate fechou', !$(p, '#kgate').classList.contains('on'));

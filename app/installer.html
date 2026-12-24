@@ -552,7 +552,7 @@ return JSON.stringify(out);
       pc_why:"O estágio do navegador e o gx_bind.rld usam o IP do PC: o app busca o agente na 47127, e depois do GhostLock o gx_bind puxa o agente root (47190/47192). O PC precisa estar nesse IP, com o start_servers.sh rodando.",
       pc_baked:"IP do PC já configurado no gerador: {ip}. A TV não precisa de teclado.",
       compat_title:"Compatibilidade", compat_chrome:"Chrome {v} detectado (esperado 104). O exploit V8 pode não funcionar.",
-      compat_fw:"TV {v} detectada (esperado 15.0.4.5537 · kernel 4.9.118). Os offsets do GhostLock podem não bater.",
+      compat_fw:"TV {v} detectada (esperado 15.0.4.5537 ou 15.3.4.2402 · kernel 4.9.118). Os offsets do GhostLock podem não bater.",
       compat_try:"Tentar mesmo assim", compat_cancel:"Cancelar", compat_blocked:"Instalação bloqueada. Atualize o Miragem para esta versão da TV.",
       compat_note:"Modo compatibilidade: {info}", info_line:"Chrome {c} · TV {f}"
     },
@@ -589,7 +589,7 @@ return JSON.stringify(out);
       pc_why:"The browser stage and gx_bind.rld both use the PC IP: the app fetches the agent on 47127, and after GhostLock gx_bind pulls the root agent (47190/47192). The PC must be at that IP with start_servers.sh running.",
       pc_baked:"PC IP already set by the generator: {ip}. The TV does not need a keyboard.",
       compat_title:"Compatibility", compat_chrome:"Chrome {v} detected (expected 104). The V8 exploit may fail.",
-      compat_fw:"TV {v} detected (expected 15.0.4.5537 · kernel 4.9.118). GhostLock offsets may not match.",
+      compat_fw:"TV {v} detected (expected 15.0.4.5537 or 15.3.4.2402 · kernel 4.9.118). GhostLock offsets may not match.",
       compat_try:"Try anyway", compat_cancel:"Cancel", compat_blocked:"Install blocked. Update Miragem for this TV version.",
       compat_note:"Compatibility mode: {info}", info_line:"Chrome {c} · TV {f}"
     },
@@ -626,7 +626,7 @@ return JSON.stringify(out);
       pc_why:"El stage del navegador y gx_bind.rld usan la IP del PC: la app busca el agente en 47127 y, tras GhostLock, gx_bind trae el agente root (47190/47192). El PC debe estar en esa IP con start_servers.sh corriendo.",
       pc_baked:"IP del PC ya configurada en el generador: {ip}. La TV no necesita teclado.",
       compat_title:"Compatibilidad", compat_chrome:"Chrome {v} detectado (esperado 104). El exploit V8 puede fallar.",
-      compat_fw:"TV {v} detectada (esperado 15.0.4.5537 · kernel 4.9.118). Los offsets de GhostLock pueden no coincidir.",
+      compat_fw:"TV {v} detectada (esperado 15.0.4.5537 o 15.3.4.2402 · kernel 4.9.118). Los offsets de GhostLock pueden no coincidir.",
       compat_try:"Intentar igual", compat_cancel:"Cancelar", compat_blocked:"Instalación bloqueada. Actualiza Miragem para esta versión de TV.",
       compat_note:"Modo compatibilidad: {info}", info_line:"Chrome {c} · TV {f}"
     }
@@ -777,17 +777,32 @@ return JSON.stringify(out);
     }
   }catch(e){}
 
+  var CATALOG_DEFAULT = '';
   function catalogLocal(){
     try{ return (window.__TARGETS__ && window.__TARGETS__.targets) || null; }catch(e){ return null; }
   }
   function loadCatalog(){
     var local = catalogLocal();
-    if (local && local.length) CATALOG = local;
+    if (local && local.length) {
+      CATALOG = local;
+      try{ CATALOG_DEFAULT = (window.__TARGETS__ && window.__TARGETS__.default_target) || ''; }catch(e){}
+    }
     if (location.protocol === 'file:' || !window.fetch) return Promise.resolve(CATALOG);
     return fetch('/api/targets', {cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(j){ if (j && j.targets && j.targets.length) CATALOG = j.targets; return CATALOG; })
+      .then(function(j){
+        if (j && j.targets && j.targets.length) {
+          CATALOG = j.targets;
+          if (j.default_target) CATALOG_DEFAULT = j.default_target;
+        }
+        return CATALOG;
+      })
       .catch(function(){ return CATALOG; });
+  }
+  function defaultTargetId(){
+    if (CATALOG_DEFAULT && targetById(CATALOG_DEFAULT)) return CATALOG_DEFAULT;
+    // fallback: ultimo alvo do catalogo (mais recente)
+    return (CATALOG && CATALOG.length) ? (CATALOG[CATALOG.length - 1].id || '') : '';
   }
   function targetById(id){
     var list = CATALOG || [];
@@ -917,7 +932,7 @@ return JSON.stringify(out);
     renderTargetList();
     var want = preTarget;
     try{ if (!want) want = localStorage.getItem('miragem.target') || ''; }catch(e){}
-    var t = targetById(want) || ((CATALOG && CATALOG.length === 1) ? CATALOG[0] : null);
+    var t = targetById(want) || targetById(defaultTargetId()) || ((CATALOG && CATALOG.length === 1) ? CATALOG[0] : null);
     if (t) chooseTarget(t); else $('#kgate-note').textContent = T('kernel_pick');
     $('#kgate').classList.add('on');
     setTimeout(function(){
@@ -1073,7 +1088,7 @@ return JSON.stringify(out);
     if (detected.chrome && (detected.chrome < 100 || detected.chrome > 109)){
       problems.push(T('compat_chrome').split('{v}').join(detected.chrome));
     }
-    if (detected.fw && detected.fw.indexOf('15.0.4') !== 0){
+    if (detected.fw && detected.fw.indexOf('15.0.4') !== 0 && detected.fw.indexOf('15.3.4') !== 0){
       problems.push(T('compat_fw').split('{v}').join(detected.fw));
     }
     if (!problems.length) return true;

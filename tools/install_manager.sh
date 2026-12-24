@@ -112,8 +112,13 @@ if not t:
     print("supported=0")
     sys.exit(0)
 sr = t.get("superroot") or {}
+glv = t.get("ghostlock_version")
+if glv not in (1, 2):
+    legacy = (t.get("id") == "h536x-15.0.4.5537" and t.get("kernel") == "4.9.118" and "04E05537A" in str(t.get("build") or ""))
+    glv = 1 if legacy else 2
 print("format=1")
 print("id=%s" % t.get("id", ""))
+print("ghostlock_version=%d" % glv)
 print("model=%s" % t.get("model", ""))
 print("build=%s" % t.get("build", ""))
 print("build_suffix=%s" % (t.get("build_suffix") or (t.get("build", "").split(".", 1)[1] if "." in t.get("build", "") else t.get("build", ""))))
@@ -126,7 +131,10 @@ print("lock=%s" % sr.get("grsec_lock", ""))
 if sr:
     print("grsec_block=%s" % sr.get("grsec_block", ""))
     print("grsec_lock=%s" % sr.get("grsec_lock", ""))
-    for k in ("_stext","init_cred","tcp_wmem_data","__per_cpu_offset","runqueues","rq_curr","rq_idle","task_fs","task_nsproxy","task_real_cred","task_cred","fs_root","mnt_namespace_root","rb_erase","current_chrooted","page_offset","task_size","thread_size","ghost_buf","init_task","init_fs","init_nsproxy","panic_on_oops"):
+    keys = ["_stext","init_cred","tcp_wmem_data","__per_cpu_offset","runqueues","rq_curr","rq_idle","task_fs","task_nsproxy","task_real_cred","task_cred","fs_root","mnt_namespace_root","rb_erase","current_chrooted","page_offset","task_size","thread_size"]
+    if glv == 2:
+        keys += ["ghost_buf","init_task","init_fs","init_nsproxy","panic_on_oops"]
+    for k in keys:
         if k in (t.get("offsets") or {}): print("%s=%s" % (k, t["offsets"][k]))
     print("apply=%s" % ",".join(sr.get("apply") or []))
     print("left_enabled=%s" % ",".join(sr.get("left_enabled") or []))

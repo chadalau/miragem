@@ -119,8 +119,17 @@ target_env_ok() {
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
         if (suf != "" && index(bi, suf) == 0 && (bld == "" || index(bi, bld) == 0)) { print "build divergente"; exit 1 }
+        po = hexval(val["page_offset"])
         is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
-        if (!is_old) {
+        if (val["id"] == "") { print "id ausente"; exit 1 }
+        split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+        gv = val["ghostlock_version"]
+        if (is_old) {
+            if (val["id"] != "h536x-15.0.4.5537") { print "id legacy inesperado: " val["id"]; exit 1 }
+            if (gv != "" && gv != "1") { print "legacy 15.0.4 exige ghostlock_version=1"; exit 1 }
+            for (i=1; i<=5; i++) if (val[req2[i]] != "") { print "campo v2 proibido no legacy 15.0.4: " req2[i]; exit 1 }
+        } else {
+            if (gv != "2") { print "alvo nao-legacy exige ghostlock_version=2"; exit 1 }
             split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
             for (i in req2) {
                 k2 = req2[i]
@@ -160,11 +169,15 @@ target_ok() {
             [ "$kr" = "4.9.118" ] || { say "kernel inesperado: ${kr:-?}"; return 1; }
             echo "$bi" | grep -q "04E05537A" || { say "build-info sem 04E05537A"; return 1; }
             tid=$(sed -n 's/^id=//p' "$BASE/appx/target.env" 2>/dev/null | head -n 1)
-            [ -z "$tid" ] || [ "$tid" = "h536x-15.0.4.5537" ] || { say "target.env id inesperado no modo validated: $tid"; return 1; }
+            [ "$tid" = "h536x-15.0.4.5537" ] || { say "target.env id inesperado no modo validated: ${tid:-ausente}"; return 1; }
+            target_env_ok "$BASE/appx/target.env" "$kr" "$bi" || { say "target.env validated invalido/divergente"; return 1; }
+            grep -qx 'ghostlock_version=1' "$BASE/appx/target.env" || { say "target.env validated sem ghostlock_version=1"; return 1; }
+            ! grep -qE '^(ghost_buf|init_task|init_fs|init_nsproxy|panic_on_oops)=' "$BASE/appx/target.env" || { say "target.env validated com campos v2"; return 1; }
             return 0
             ;;
         experimental)
             target_env_ok "$BASE/appx/target.env" "$kr" "$bi" || { say "target.env experimental invalido/divergente"; return 1; }
+            grep -qx 'ghostlock_version=2' "$BASE/appx/target.env" || { say "target.env experimental sem ghostlock_version=2"; return 1; }
             [ -f "$BASE/appx/target.json" ] || { say "target.json ausente"; return 1; }
             if grep -qi 'TODO' "$BASE/appx/target.json" 2>/dev/null; then say "target.json contem TODO"; return 1; fi
             return 0

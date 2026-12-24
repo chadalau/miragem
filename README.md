@@ -31,6 +31,21 @@ Inclui o **Miragem Studio**, app portátil com o **mesmo codebase** para **PC (E
 
 > **Disponível na Miragem v1.1.1, app Roku 1.2.10 e Studio 1.1.1** — release [v1.1.1](https://github.com/teogabrielofc/miragem/releases/tag/v1.1.1) (74/74 testes Node no Windows; app Roku `miragem-roku.zip` 3.472.635 B md5 `aeb6d1dac24385f7469560eab2583996`; Studio Windows instalador 126.352.102 B SHA256 `F49721DA7A89146351059F9E75D1C3767E7E4163DD43DE3E8E5C9CCB54CB98AE`; portátil 163.967.927 B SHA256 `BB8CA5512487999521E10CDC2B6F4C748B31D0250E834A7DDD8362D2CF76ABE0`; APK debug Android via workflow `studio-android.yml`). **H536X 15.0.4.5537 (legacy) e H536X 15.3.4.2402 (runtime-config/experimental, GhostLock v2) foram validados em reboot real**; o mecanismo é detectado por capacidade (init script que lê `/nvram/SharedObjectNumPages`/chama `shared_object_alloc`, `/nvram` yaffs rw, busybox setsid/su app) e não por modelo fixo.
 
+> **Split explícito GhostLock v1 x v2 (app Roku 1.2.10, Studio 1.1.1):**
+> `kernels.json` marca cada alvo com `ghostlock_version` — **v1 legacy = H536X
+> 15.0.4.5537** (`4.9.118`/`04E05537A`, validado, binários/`after_root.sh`
+> legacy 1.2.0, `target.env` sem os campos v2) e **v2 = H536X 15.3.4.2402**
+> (`DDG.34E02402A`, validado em root/superroot/reboot real, binários genéricos
+> runtime-config com `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/
+> `panic_on_oops`). O `default_target`/default/latest do ZIP e do Studio é a
+> **15.3.4.2402**; o app sempre grava/instala o `target.env`/`target.json` do
+> alvo casado por OS/build (15.0.4 recebe sempre v1; 15.3.4 recebe v2), o ZIP
+> traz `data/targets/<id>.env|json` e os binários/scripts recusam v2 no 15.0.4,
+> v1 fora do 15.0.4 ou v2 sem os 5 campos. Não há afirmação de v2 validado na
+> 15.0.4 nem de v1 validado na 15.3.4; a persistência da 15.3.4 segue
+> `MODE=experimental` (confirmação de risco) no gate, já validada em reboot
+> real nessa build.
+
 Por padrão o fluxo é **de sessão** (root/superroot/manager/SSH se perdem no reboot). O **root persistente V2** (`tools/root_persist.sh` + `root_persist_boot.sh` + `root_persist_restore_hook.sh` + `root_persist_tv.sh`) instala um hook de boot reversível que restaura **root + superroot + manager `8090` + SSH `22` + shell `2222`** automaticamente e reaplica os apps do registro (Doom/Privacy). O **Miragem Privacy agora é reaplicado automaticamente no boot** (`privacy.sh apply`) se instalado e habilitado, sem `restore`/desmontar hosts. O app 1.2.10 (**Ajustes**) e o Studio 1.1.1 (**wizard passo 6 + Manager**) mostram o diagnóstico `validated` (H536X legacy 1.2.0 validado) / `experimental` (alvo derivado runtime-config com `target.env`/`target.json` sem TODO, confirmação de risco, limite 3 tentativas) / `needs_port` (mecanismo presente sem payload — derivar no autoport) / `unsupported` (mecanismo ausente) e só ativam quando `validated`/`experimental`. **Não prometemos funcionamento em qualquer Roku 15.0.4 sem validação**: fora da H536X o alvo é derivado/experimental e o boot aborta sem GhostLock se kernel/build/offsets não casarem. O firewall/hosts do Privacy continua de sessão (LinkDB já é persistente no NVRAM real).
 
 ```sh

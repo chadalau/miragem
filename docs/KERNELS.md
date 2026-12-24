@@ -17,11 +17,22 @@ app/instalador deve recusar o GhostLock em kernel desconhecido (e o app
 ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 
 > O root persistente pós-boot V2 (**Miragem v1.1.1 / Studio 1.1.1 — em
-> app Roku 1.2.10) foi validado em reboot real na H536X 15.0.4.5537
-> (`4.9.118`/`04E05537A`, `MODE=validated` legacy) e na **H536X 15.3.4.2402**
-> (`4.9.118`/`34E02402A`, `MODE=experimental` runtime-config com `target.env`
-> v2); `boot.sh` valida kernel/build/MD5 e aborta em alvo diferente. Ver
-> [`PERSISTENCE.md`](PERSISTENCE.md).
+> app Roku 1.2.10)** foi validado em reboot real na H536X 15.0.4.5537
+> (`4.9.118`/`04E05537A`, `MODE=validated` **GhostLock v1 legacy**) e na
+> **H536X 15.3.4.2402** (`4.9.118`/`34E02402A`, `MODE=experimental`
+> runtime-config com `target.env` v2); `boot.sh` valida kernel/build/MD5 e
+> aborta em alvo diferente. Ver [`PERSISTENCE.md`](PERSISTENCE.md).
+>
+> **Split explícito GhostLock v1 x v2:** cada alvo de `kernels.json` traz
+> `ghostlock_version` (`1` = legacy v1, **somente** H536X 15.0.4.5537;
+> `2` = GhostLock v2, **somente** alvos não-legacy como H536X 15.3.4.2402).
+> O alvo `default_target` do registro é **`h536x-15.3.4.2402`** (último/latest):
+> `bin/target.env`/`bin/target.json` do app e o default do Studio são v2
+> 15.3.4, enquanto o app grava/instala `target.env`/`target.json` do **alvo
+> selecionado** por OS/build (15.0.4 recebe sempre o v1 legacy, sem os 5 campos
+> v2; 15.3.4 recebe o v2 com os 5 campos). `data/targets/<id>.env|json` guarda
+> cada alvo para a persistência escolher pelo kernel/build real, e os binários
+> `target_config.h`/scripts recusam v2 no 15.0.4 ou v2 sem os 5 campos.
 
 > **EN (short):** `kernels.json` is the supported-kernel registry. Miragem runs
 > on Roku OS 15.0.4/15.3.4 via Ginga/DTV Play or, without Ginga, via the
@@ -38,9 +49,11 @@ ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 {
   "schema": 1,
   "updated": "AAAA-MM-DD",
+  "default_target": "h536x-15.3.4.2402",
   "targets": [
     {
       "id": "h536x-15.0.4.5537",
+      "ghostlock_version": 1,
       "model": "H536X / PTV24G5YR2CP",
       "os": "15.0.4.5537",
       "build": "G1G.04E05537A",
@@ -57,6 +70,8 @@ ParseJSON abre o fallback uid 501 `u501sh` 2223 para coleta/port).
 | Campo | Tipo | Uso |
 |---|---|---|
 | `id` | string | chave estável; use `<modelo>-<os>` em minúsculas (ex.: `h536x-15.0.4.5537`) |
+| `ghostlock_version` | int | **obrigatório no alvo**: `1` = GhostLock v1 legacy (somente `h536x-15.0.4.5537`/4.9.118/`04E05537A`, sem os 5 campos v2) ou `2` = GhostLock v2 (demais alvos, exige os 5 campos v2) |
+| `default_target` | string (raiz) | `id` preferido/default/latest (hoje `h536x-15.3.4.2402`); o app/Studio/persistência ainda escolhem pelo OS/build/kernel real da TV |
 | `model` | string | modelo comercial / codinome que a TV reporta |
 | `os` | string | versão do Roku OS, como em `/etc/BUILD_PLID` ou no update |
 | `build` | string | build interno do OS (opcional, mas recomendado) |
@@ -97,20 +112,35 @@ do espaço do kernel (`0x80000000`+); os demais são offsets de campo.
 | `init_nsproxy` | `init_task.nsproxy` | alinhar `task->nsproxy` ao `mnt_ns` init (mount real) |
 | `panic_on_oops` | `panic_on_oops` | GhostLock v2: zerar via stamp para não panicar em oops |
 
-### 1.1.1 GhostLock v2 (campos adicionais para alvos não-legacy)
+### 1.1.1 Split explícito GhostLock v1 legacy x GhostLock v2
 
-Alvos que não sejam o H536X 15.0.4.5537 (`04E05537A`) devem trazer, além dos
-offsets clássicos, os cinco campos `ghost_buf`, `init_task`, `init_fs`,
-`init_nsproxy` e `panic_on_oops` (endereços hex32 na faixa do kernel, com
-`ghost_buf` alinhado a 4). O `target_config.h`, os scripts de persistência e o
-`fallback_kernel.py` **recusam** alvos não-legacy sem esses campos; o app Roku
-gera `target.env`/`target.json` em runtime a partir da entrada escolhida em
-`kernels.json` (incluindo os 5 campos). Eles são necessários para o fake
-`rt_mutex` via `/proc/CMA_threshold`, escritas de credenciais/namespace e
-`panic_on_oops=0` sem panicar a TV. Evidência da H536X 15.3.4.2402:
-`ghost_buf=0x8088aa2c`, `init_task=0x80823400`, `init_fs=0x80831014`,
-`init_nsproxy=0x8082a948`, `panic_on_oops=0x8087d32c` (derivados pelo
-`fallback_kernel.py`, `todos=[]`, e validados em root+superroot+reboot real).
+- **GhostLock v1 legacy (`ghostlock_version: 1`)** é o caminho validado na
+  **H536X 15.0.4.5537** (`4.9.118`/`04E05537A`): usa os binários/`after_root.sh`
+  **legacy 1.2.0** (`bin/legacy_h536x/`/`tools/legacy_h536x/`, md5 preservados)
+  com `target.env` v1 explícito (`ghostlock_version=1`, 18 offsets clássicos,
+  **sem** `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`). É
+  o único alvo aceito como v1; `target_config.h` recusa `ghostlock_version=2`
+  ou qualquer campo v2 no 15.0.4.
+- **GhostLock v2 (`ghostlock_version: 2`)** é o caminho validado na **H536X
+  15.3.4.2402** (`DDG.34E02402A`): exige os cinco campos adicionais
+  `ghost_buf`, `init_task`, `init_fs`, `init_nsproxy` e `panic_on_oops`
+  (endereços hex32 na faixa do kernel, `ghost_buf` alinhado a 4) além dos 18
+  clássicos, e usa os binários genéricos runtime-config. O `target_config.h`,
+  os scripts de persistência, o app, o Studio (`payload.js`/`kernel_engine.js`)
+  e o `fallback_kernel.py` **recusam** v2 sem `ghostlock_version=2` ou sem
+  qualquer um dos 5 campos, e recusam `ghostlock_version=1` fora do 15.0.4.
+  Esses campos são necessários para o fake `rt_mutex` via
+  `/proc/CMA_threshold`, escritas de credenciais/namespace e `panic_on_oops=0`
+  sem panicar a TV. Evidência da H536X 15.3.4.2402: `ghost_buf=0x8088aa2c`,
+  `init_task=0x80823400`, `init_fs=0x80831014`, `init_nsproxy=0x8082a948`,
+  `panic_on_oops=0x8087d32c` (derivados pelo `fallback_kernel.py`, `todos=[]`,
+  e validados em root+superroot+reboot real nessa build).
+- **Seleção/default:** o app casa kernel/arch/OS/build e grava/instala o
+  `target.env`/`target.json` **do alvo escolhido** antes do GhostLock (inclusive
+  no 15.0.4 legacy); `bin/target.env`/`bin/target.json` do ZIP e o
+  `default_target` priorizam o latest **15.3.4.2402 v2**, e
+  `data/targets/<id>.env|json` mantém os dois alvos para a persistência PC/TV
+  escolher pelo kernel/build real (nunca mistura v1/v2).
 
 ### 1.2 `superroot`
 
@@ -207,15 +237,19 @@ loga o motivo e segue com `roDeviceInfo.GetOSVersion()` (que na TV retorna
 - `kernels.json` é a **fonte de verdade** para novas builds; o bloco
   `superroot` (base do grsec + `grsec_lock` + flags + `lock_optional`) é
   **obrigatório** junto com os offsets do root.
-- O app Roku seleciona o alvo por kernel/build e, quando não é o H536X legacy
-  15.0.4.5537, gera `target.env`/`target.json` runtime-config com os offsets v2
-  e usa os binários genéricos (`bin/gx_bind_soft`, `bin/srpatch`,
-  `bin/sroot_tool`, `bin/after_root.sh`).
+- O app Roku 1.2.10 seleciona o alvo por kernel/build e **sempre** grava/instala
+  `target.env`/`target.json` do alvo escolhido: na H536X 15.0.4.5537 usa o v1
+  legacy (`ghostlock_version=1`, sem campos v2) + binários/`after_root.sh`
+  legacy 1.2.0; na H536X 15.3.4.2402 gera o v2 (`ghostlock_version=2` + os 5
+  campos) e usa os binários genéricos (`bin/gx_bind_soft`, `bin/srpatch`,
+  `bin/sroot_tool`, `bin/after_root.sh`). O default/latest do ZIP é 15.3.4 v2;
+  a persistência escolhe `data/targets/<id>.env|json` coerente com o
+  kernel/build real (15.0.4 -> `MODE=validated`; 15.3.4 -> `MODE=experimental`).
 - `exploit/gx.c` e `exploit/gx_bind.c` ainda compilam os offsets como `#define`
   (`K_INIT_CRED`, `K_TCPWMEM_DATA`, ...). Trocar a tabela exige recompilar o
   RLD; ainda **não** existe um passo de build que leia `kernels.json`
   automaticamente para gerar o binário.
-- **App Roku `Miragem 1.2.8` (ParseJSON UAF):** depois do shell uid 501, o app
+- **App Roku `Miragem 1.2.10` (ParseJSON UAF):** depois do shell uid 501, o app
   confere kernel/build/OS na TV contra `kernels.json` (veja §1.3) e, em
   mismatch, **não roda o GhostLock**; sobe `u501sh` 2223 para o PC coletar/port
   com `tools/fallback_kernel.py`.

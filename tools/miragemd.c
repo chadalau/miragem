@@ -545,7 +545,7 @@ static void api_screen_action(int c, const char *sub){
 
 typedef struct {
     char id[64], build[64], kernel[64], os[32], lock[32];
-    int supported, lock_optional;
+    int supported, lock_optional, ghostlock_version;
 } target_t;
 
 static void target_load(target_t *t){
@@ -565,6 +565,7 @@ static void target_load(target_t *t){
         else if(!strcmp(p, "lock")) snprintf(t->lock, sizeof t->lock, "%s", v);
         else if(!strcmp(p, "supported")) t->supported = atoi(v);
         else if(!strcmp(p, "lock_optional")) t->lock_optional = atoi(v);
+        else if(!strcmp(p, "ghostlock_version")) t->ghostlock_version = atoi(v);
     }
 }
 
@@ -587,8 +588,16 @@ static int target_kernel_ok(const target_t *t){
     return strstr(ver, t->kernel) != NULL;
 }
 
+static int target_version_ok(const target_t *t){
+    int legacy = !strcmp(t->id, "h536x-15.0.4.5537") &&
+                 !strcmp(t->kernel, "4.9.118") &&
+                 strstr(t->build, "04E05537A") != NULL;
+    if(legacy) return t->ghostlock_version == 0 || t->ghostlock_version == 1;
+    return t->ghostlock_version == 2;
+}
+
 static int target_ready(const target_t *t){
-    return t->supported == 1 && t->lock[0] &&
+    return t->supported == 1 && t->lock[0] && target_version_ok(t) &&
            target_build_ok(t) && target_kernel_ok(t);
 }
 
@@ -624,8 +633,9 @@ static void api_superroot_target(int c, const char *path){
     }
     f = fopen(TARGET_ENV, "w");
     if(!f){ send_json(c, "{\"ok\":false,\"msg\":\"nao escrevi target.env\"}"); return; }
-    fprintf(f, "id=%s\nbuild=%s\nkernel=%s\nsupported=%s\nlock=%s\n",
-            parts[0], parts[1], parts[2], parts[4], parts[3]);
+    fprintf(f, "id=%s\nghostlock_version=%d\nbuild=%s\nkernel=%s\nsupported=%s\nlock=%s\n",
+            parts[0], !strcmp(parts[0], "h536x-15.0.4.5537") ? 1 : 2,
+            parts[1], parts[2], parts[4], parts[3]);
     fclose(f);
     chmod(TARGET_ENV, 0644);
     api_superroot(c);
@@ -653,13 +663,14 @@ static int sr_pids(void){
 static void sr_status_fields(char *body, size_t n){
     char ft[32] = "", lk[32] = "", p1[64] = "";
     target_t t;
-    int build_ok, kern_ok;
+    int build_ok, kern_ok, ver_ok;
     sr_get("chroot_findtask", ft, sizeof ft);
     sr_get("grsec_lock", lk, sizeof lk);
     read_cmd("cat /proc/1/comm 2>/dev/null", p1, sizeof p1);
     target_load(&t);
     build_ok = target_build_ok(&t);
     kern_ok = target_kernel_ok(&t);
+    ver_ok = target_version_ok(&t);
     int pids = sr_pids();
     int active = !strcmp(ft, "0");
     char ep1[128]; jstr(ep1, sizeof ep1, p1);
@@ -675,7 +686,7 @@ static void sr_status_fields(char *body, size_t n){
         pids, ep1,
         access(SRPATCH, X_OK) == 0 ? "true" : "false",
         eid,
-        t.supported == 1 ? "true" : "false",
+        (t.supported == 1 && ver_ok) ? "true" : "false",
         build_ok ? "true" : "false",
         kern_ok ? "true" : "false",
         (build_ok && kern_ok) ? "true" : "false",
@@ -711,10 +722,10 @@ static void api_superroot_action(int c, const char *sub, const char *lockaddr){
     target_load(&t);
     if(!strncmp(sub, "apply", 5)){
         char st0[1024], body0[1400];
-        if(!t.supported){
+        if(!t.supported || !target_version_ok(&t)){
             sr_status_fields(st0, sizeof st0);
             snprintf(body0, sizeof body0,
-                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"kernel alvo sem superroot (nao portado)\",%s}", st0);
+                "{\"ok\":false,\"mode\":\"blocked\",\"msg\":\"kernel alvo sem superroot ou ghostlock_version invalida (nao portado)\",%s}", st0);
             send_json(c, body0); return;
         }
         if(!target_build_ok(&t) || !target_kernel_ok(&t)){

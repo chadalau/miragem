@@ -2249,9 +2249,9 @@ def compare_with_known(candidate, known=None):
                 a = "0x%x" % a
             if isinstance(b, int):
                 b = "0x%x" % b
+            if k in ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops") and b is None:
+                continue
             if not isinstance(a, str) or a == "TODO":
-                if k in ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops") and b is None:
-                    continue
                 missing.append(k)
             elif str(a).lower() == str(b).lower():
                 matches.append(k)
@@ -2289,6 +2289,22 @@ def compare_with_known(candidate, known=None):
     return out
 
 
+GHOSTLOCK_V1_OFFSETS = [
+    "_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
+    "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred",
+    "task_cred", "fs_root", "mnt_namespace_root", "rb_erase",
+    "current_chrooted", "page_offset", "task_size", "thread_size",
+]
+GHOSTLOCK_V2_OFFSETS = [
+    "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops",
+]
+
+
+def is_legacy_h536x_identity(tid, build, kernel):
+    return (tid == "h536x-15.0.4.5537" and kernel == "4.9.118" and
+            "04E05537A" in str(build or ""))
+
+
 def make_target_entry(candidate, opts=None, index=0):
     opts = opts or {}
     info = candidate.get("kernel_info", {})
@@ -2314,13 +2330,24 @@ def make_target_entry(candidate, opts=None, index=0):
         safe_model = re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")
         safe_build = re.sub(r"[^a-z0-9.]+", "-", build.lower()).strip("-")
         tid = "%s-%s" % (safe_model if safe_model and model != "TODO" else "novo-alvo", safe_build)
+    # GhostLock explicito: v1 legacy = somente H536X 15.0.4.5537; v2 = demais alvos.
+    kernel_ver = info.get("version") or "TODO"
+    glv = opts.get("ghostlock_version")
+    if glv is None:
+        glv = 1 if is_legacy_h536x_identity(tid, build, kernel_ver) else 2
+    if glv == 1:
+        if not is_legacy_h536x_identity(tid, build, kernel_ver):
+            raise ValueError("ghostlock_version=1 somente para h536x-15.0.4.5537/4.9.118/04E05537A")
+        offset_keys = GHOSTLOCK_V1_OFFSETS
+    elif glv == 2:
+        if is_legacy_h536x_identity(tid, build, kernel_ver):
+            raise ValueError("GhostLock v2 proibido no alvo legacy h536x-15.0.4.5537")
+        offset_keys = GHOSTLOCK_V1_OFFSETS + GHOSTLOCK_V2_OFFSETS
+    else:
+        raise ValueError("ghostlock_version invalido: %r" % (glv,))
     # normaliza offsets
     norm_offs = {}
-    for k in ["_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
-              "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred",
-              "task_cred", "fs_root", "mnt_namespace_root", "rb_erase",
-              "current_chrooted", "page_offset", "task_size", "thread_size",
-              "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"]:
+    for k in offset_keys:
         v = offs.get(k, "TODO")
         if isinstance(v, int):
             v = "0x%x" % v
@@ -2337,6 +2364,7 @@ def make_target_entry(candidate, opts=None, index=0):
         grsec_lock = "0x%x" % grsec_lock
     entry = {
         "id": tid,
+        "ghostlock_version": glv,
         "model": model,
         "os": osver,
         "build": build,
@@ -2510,7 +2538,7 @@ def build_draft(summary, extra_symbols=None):
                   "Use --scan-mtd/--dump-mtd ... --analyze-dump/--update-roku/--kernel para "
                   "derivar os offsets; NAO use sem validar na TV (docs/PORTING.md/KERNELS.md)."),
         "targets": [{
-            "id": "TODO-<modelo>-%s" % (kernel or "kernel"), "model": model,
+            "id": "TODO-<modelo>-%s" % (kernel or "kernel"), "ghostlock_version": 2, "model": model,
             "os": plid or "TODO", "build": build_raw or "TODO",
             "build_suffix": build_suffix, "kernel": kernel, "uname": uname,
             "arch": "armv7" if "armv7" in uname else "TODO",

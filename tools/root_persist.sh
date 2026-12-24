@@ -57,8 +57,8 @@ md5_file() { md5sum "$1" | awk '{print $1}'; }
 # $2/$3 opcionais: kernel/build-info reais da TV para exigir match exato.
 validate_target_env() {
     local f="$1" ek="${2:-}" eb="${3:-}"
-    [ -f "$f" ] || die "target.env ausente no ZIP/app"
-    if grep -qi 'TODO' "$f"; then die "target.env contem TODO; alvo invalido"; fi
+    [ -f "$f" ] || return 1
+    if grep -qi 'TODO' "$f"; then return 1; fi
     awk -v ek="$ek" -v eb="$eb" '
     function hx(s){ return s ~ /^0x[0-9a-fA-F]{1,8}$/ }
     function hexval(s,   i,c,n,t){ t=tolower(s); sub(/^0x/,"",t); n=0; for(i=1;i<=length(t);i++){ c=index("0123456789abcdef", substr(t,i,1))-1; if(c<0) return -1; n=n*16+c } return n }
@@ -100,21 +100,30 @@ validate_target_env() {
         if (((block + hexval(fl)) % 4294967296) != lock) { print "grsec_lock != grsec_block + flag.grsec_lock" > "/dev/stderr"; exit 1 }
         suf = val["build_suffix"]; bld = val["build"]
         if (suf == "" && bld != "") { n = split(bld, a, "."); suf = a[n] }
+        po = hexval(val["page_offset"])
         is_old = (val["kernel"] == "4.9.118" && tolower(val["build"]) ~ /04e05537a/)
-        if (!is_old) {
+        if (val["id"] == "") { print "id ausente"; exit 1 }
+        split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
+        gv = val["ghostlock_version"]
+        if (is_old) {
+            if (val["id"] != "h536x-15.0.4.5537") { print "id legacy inesperado: " val["id"]; exit 1 }
+            if (gv != "" && gv != "1") { print "legacy 15.0.4 exige ghostlock_version=1"; exit 1 }
+            for (i=1; i<=5; i++) if (val[req2[i]] != "") { print "campo v2 proibido no legacy 15.0.4: " req2[i]; exit 1 }
+        } else {
+            if (gv != "2") { print "alvo nao-legacy exige ghostlock_version=2"; exit 1 }
             split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", req2, " ")
             for (i in req2) {
                 k2 = req2[i]
-                if (val[k2] == "" || !hx(val[k2])) { print "campo v2 ausente/invalido: " k2 > "/dev/stderr"; exit 1 }
+                if (val[k2] == "" || !hx(val[k2])) { print "campo v2 ausente/invalido: " k2; exit 1 }
             }
             split("ghost_buf init_task init_fs init_nsproxy panic_on_oops", addr2, " ")
-            for (i in addr2) { v = hexval(val[addr2[i]]); if (!(v >= po && v < 4293918720)) { print "endereco v2 fora da faixa: " addr2[i] > "/dev/stderr"; exit 1 } }
-            if ((hexval(val["ghost_buf"]) % 4) != 0) { print "ghost_buf desalinhado" > "/dev/stderr"; exit 1 }
+            for (i in addr2) { v = hexval(val[addr2[i]]); if (!(v >= po && v < 4293918720)) { print "endereco v2 fora da faixa: " addr2[i]; exit 1 } }
+            if ((hexval(val["ghost_buf"]) % 4) != 0) { print "ghost_buf desalinhado"; exit 1 }
         }
         if (ek != "" && val["kernel"] != ek) { print "kernel divergente: " val["kernel"] " != " ek > "/dev/stderr"; exit 1 }
         if (eb != "" && suf != "" && index(eb, suf) == 0 && (bld == "" || index(eb, bld) == 0)) { print "build divergente: " suf " vs " eb > "/dev/stderr"; exit 1 }
         exit 0
-    }' "$f" || die "target.env invalido/incompleto/divergente ($f)"
+    }' "$f"
 }
 
 build_bundle() {
@@ -140,17 +149,57 @@ build_bundle() {
         unzip -p "$ZIP" "$e" > "$tmp" || die "falha extraindo $e"
         mv -f "$tmp" "$out/appx/$b"
     done < <(unzip -Z1 "$ZIP" 'bin/*')
-    # alvo runtime da TV (quando gerado pelo app para build nova) sobrepoe o bin/target.env do ZIP
-    if [ -n "${MIRAGEM_TARGET_ENV_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_ENV_OVERRIDE" ]; then
+    local tvk="${MIRAGEM_TV_KERNEL:-}" tvb="${MIRAGEM_TV_BUILDINFO:-}"
+    local picked_env="" picked_json="" cand_tmp
+    # 1) target.env runtime da TV (gerado pelo app) so' vale se casar com kernel/build reais
+    if [ -n "${MIRAGEM_TARGET_ENV_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_ENV_OVERRIDE" ] && \
+       validate_target_env "$MIRAGEM_TARGET_ENV_OVERRIDE" "$tvk" "$tvb" >/dev/null 2>&1; then
         cp -f "$MIRAGEM_TARGET_ENV_OVERRIDE" "$out/appx/target.env" || die "falha copiando target.env override"
+        picked_env="$MIRAGEM_TARGET_ENV_OVERRIDE"
     fi
-    if [ -n "${MIRAGEM_TARGET_JSON_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_JSON_OVERRIDE" ]; then
-        cp -f "$MIRAGEM_TARGET_JSON_OVERRIDE" "$out/appx/target.json" || die "falha copiando target.json override"
+    # 2) senao escolhe o target.env embutido em data/targets/*.env que casa com kernel/build da TV
+    if [ -z "$picked_env" ] && { [ -n "$tvk" ] || [ -n "$tvb" ]; }; then
+        while IFS= read -r e; do
+            [ -n "$e" ] || continue
+            cand_tmp="$out/.target-env-cand.$$"
+            unzip -p "$ZIP" "$e" > "$cand_tmp" 2>/dev/null || continue
+            if validate_target_env "$cand_tmp" "$tvk" "$tvb" >/dev/null 2>&1; then
+                mv -f "$cand_tmp" "$out/appx/target.env" || die "falha copiando target.env do ZIP"
+                picked_env="$e"
+                break
+            fi
+            rm -f "$cand_tmp"
+        done < <(unzip -Z1 "$ZIP" 'data/targets/*.env' 2>/dev/null)
     fi
     [ -f "$out/appx/target.env" ] || die "ZIP sem bin/target.env (bundle portatil exige alvo runtime)"
-    validate_target_env "$out/appx/target.env" "${MIRAGEM_TV_KERNEL:-}" "${MIRAGEM_TV_BUILDINFO:-}"
+    validate_target_env "$out/appx/target.env" "$tvk" "$tvb" || die "target.env invalido/incompleto/divergente ($out/appx/target.env)"
     tid="$(sed -n 's/^id=//p' "$out/appx/target.env" | head -n 1 | tr -d ' \r\n')"
+    # alvo JSON coerente com o env escolhido (runtime, data/targets ou bin/target.json)
+    if [ -n "${MIRAGEM_TARGET_JSON_OVERRIDE:-}" ] && [ -f "$MIRAGEM_TARGET_JSON_OVERRIDE" ] && \
+       ! grep -qi 'TODO' "$MIRAGEM_TARGET_JSON_OVERRIDE" && \
+       grep -Eq "\"id\"[[:space:]]*:[[:space:]]*\"$tid\"" "$MIRAGEM_TARGET_JSON_OVERRIDE"; then
+        cp -f "$MIRAGEM_TARGET_JSON_OVERRIDE" "$out/appx/target.json" || die "falha copiando target.json override"
+        picked_json="$MIRAGEM_TARGET_JSON_OVERRIDE"
+    fi
+    if [ -z "$picked_json" ] && unzip -Z1 "$ZIP" "data/targets/$tid.json" 2>/dev/null | grep -qx "data/targets/$tid.json"; then
+        cand_tmp="$out/.target-json-cand.$$"
+        unzip -p "$ZIP" "data/targets/$tid.json" > "$cand_tmp" || die "falha extraindo target.json do alvo $tid"
+        if [ -s "$cand_tmp" ] && ! grep -qi 'TODO' "$cand_tmp"; then
+            mv -f "$cand_tmp" "$out/appx/target.json" || die "falha copiando target.json do alvo $tid"
+            picked_json="data/targets/$tid.json"
+        else
+            rm -f "$cand_tmp"
+        fi
+    fi
+    [ -s "$out/appx/target.json" ] || die "target.json ausente/invalido para $tid"
+    grep -qi 'TODO' "$out/appx/target.json" && die "target.json contem TODO"
     if [ "$tid" = "h536x-15.0.4.5537" ]; then mode="validated"; else mode="experimental"; fi
+    if [ "$mode" = "validated" ]; then
+        grep -qx 'ghostlock_version=1' "$out/appx/target.env" || die "target.env legacy sem ghostlock_version=1"
+        ! grep -qE '^(ghost_buf|init_task|init_fs|init_nsproxy|panic_on_oops)=' "$out/appx/target.env" || die "target.env legacy com campos v2"
+    else
+        grep -qx 'ghostlock_version=2' "$out/appx/target.env" || die "target.env experimental sem ghostlock_version=2"
+    fi
     if [ "$mode" = "validated" ]; then
         # overrides legacy H536X (mesma ordem do app: legacy por cima do bin/*)
         # after_root.sh vira after_root_orig.sh e e copiado de volta para after_root.sh.

@@ -188,6 +188,7 @@ test('zImage/squashfs/formatos e saidas writePortOutputs/compareWithKnown', asyn
     init_cred: 2157114044, __per_cpu_offset: 2157044452, runqueues: 2156638656, rq_curr: 1184, rq_idle: 1188,
     task_real_cred: 1228, task_cred: 1296, task_fs: 1100, task_nsproxy: 1108, fs_root: 20, mnt_namespace_root: 16,
     thread_size: 8192, page_offset: 2147483648, task_size: 2124414976,
+    ghost_buf: 0x8088aa2c, init_task: 0x80823400, init_fs: 0x80831014, init_nsproxy: 0x8082a948, panic_on_oops: 0x8087d32c,
   };
   const cand = {
     origin: 'synthetic', container: 'raw', role: 'main', raw_kernel_size: 100, raw_kernel_sha256: 'abc', raw_kernel_md5: 'def',
@@ -201,12 +202,18 @@ test('zImage/squashfs/formatos e saidas writePortOutputs/compareWithKnown', asyn
   };
   const target = makeTargetEntry(cand, { target_id: 'h536x-15.0.4.5537', model: 'H536X / PTV24G5YR2CP', os_version: '15.0.4.5537', build: 'G1G.04E05537A', kimage: 'no KASLR', verified: ['read', 'root', 'chroot-escape'] }, 0);
   assert.equal(target._draft, undefined); assert.equal(target.verified[0], 'read');
+  assert.equal(target.ghostlock_version, 1, '15.0.4 legacy v1');
   assert.equal(target.offsets._stext, '0x80100000'); assert.equal(target.superroot.grsec_block, '0x8091e518');
   assert.equal(target.superroot.flags.romount_protect, '0x94');
+  assert.equal(target.offsets.ghost_buf, undefined, 'legacy 15.0.4 nao carrega campos v2');
   const unverified = makeTargetEntry(cand, { model: 'Novo Modelo', build: 'X1.ABC12345Z' }, 0);
   assert.equal(unverified._draft, true); assert.equal(unverified._unverified, true);
   assert.equal(unverified.build_suffix, 'ABC12345Z');
   assert.match(unverified.id, /^novo-modelo-/);
+  assert.equal(unverified.ghostlock_version, 2);
+  assert.equal(unverified.offsets.ghost_buf, '0x8088aa2c');
+  assert.throws(() => makeTargetEntry(cand, { target_id: 'h536x-15.0.4.5537', build: 'G1G.04E05537A', ghostlock_version: 2 }, 0), /GhostLock v2 proibido/);
+  assert.throws(() => makeTargetEntry(cand, { target_id: 'outro', build: 'X1.ABC12345Z', ghostlock_version: 1 }, 0), /somente/);
   const cmp = compareWithKnown(cand, KERNELS);
   assert.equal(cmp[0].known_target, 'h536x-15.0.4.5537');
   assert.equal(cmp[0].offsets_mismatches.length, 0);
@@ -302,6 +309,7 @@ test('paridade H536X: kernel ARM real deriva os mesmos 18 offsets + superroot/fl
     init_cred: 0x8092f2bc, __per_cpu_offset: 0x8091e2e4, runqueues: 0x808bb1c0, rq_curr: 0x4a0, rq_idle: 0x4a4,
     task_real_cred: 0x4cc, task_cred: 0x510, task_fs: 0x44c, task_nsproxy: 0x454, fs_root: 0x14,
     mnt_namespace_root: 0x10, thread_size: 0x2000, page_offset: 0x80000000, task_size: 0x7ea00000,
+    ghost_buf: 0x8099d8ec, init_task: 0x80927e80, init_fs: 0x80937014, init_nsproxy: 0x8092f208, panic_on_oops: 0x8099016c,
   });
   assert.deepEqual(cand.analysis.todos, []);
   assert.deepEqual(cand.analysis.superroot, {

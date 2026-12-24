@@ -231,6 +231,37 @@ test('gzip, zImage, xz (hook PC) e raw com marcadores', async () => {
   assert.equal(sy.ok, true); assert.equal(sy.symbols._stext.hex, '0x80100000');
 });
 
+test('kernels.json: split explicito GhostLock v1 legacy 15.0.4 x v2 15.3.4 e default/latest', () => {
+  assert.equal(KERNELS.default_target, 'h536x-15.3.4.2402');
+  assert.equal(KERNELS.targets.length, 2);
+  const leg = KERNELS.targets.find((t) => t.id === 'h536x-15.0.4.5537');
+  const v2 = KERNELS.targets.find((t) => t.id === 'h536x-15.3.4.2402');
+  assert.equal(leg.ghostlock_version, 1);
+  assert.equal(v2.ghostlock_version, 2);
+  const v2keys = ['ghost_buf', 'init_task', 'init_fs', 'init_nsproxy', 'panic_on_oops'];
+  for (const k of v2keys) {
+    assert.equal(leg.offsets[k], undefined, 'legacy 15.0.4 sem ' + k);
+    assert.ok(/^0x[0-9a-fA-F]+$/.test(v2.offsets[k]), 'v2 15.3.4 tem ' + k);
+  }
+  assert.equal(leg.offsets.init_cred, '0x8092f2bc');
+  assert.equal(v2.offsets.init_cred, '0x8082a9fc');
+  assert.equal(leg.superroot.grsec_block, '0x8091e518');
+  assert.equal(v2.superroot.grsec_block, '0x8081d50c');
+  // matching por OS/build: cada TV cai no alvo certo (nunca mistura 15.0.4 com v2)
+  const m153 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.3.4', softwareBuild: '2402', buildInfo: 'DDG.34E02402A_@20260822', uname: 'Linux X 4.9.118 armv7l' }, KERNELS);
+  assert.equal(m153.matched.length, 1);
+  assert.equal(m153.best.target.id, 'h536x-15.3.4.2402');
+  assert.equal(m153.best.target.ghostlock_version, 2);
+  const m150 = matchTargets({ kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'G1G.04E05537A_@20251007', uname: 'Linux X 4.9.118 armv7l' }, KERNELS);
+  assert.equal(m150.matched.length, 1);
+  assert.equal(m150.best.target.id, 'h536x-15.0.4.5537');
+  assert.equal(m150.best.target.ghostlock_version, 1);
+  // Studio resources espelham a mesma tabela (2 alvos + default)
+  const res = JSON.parse(fs.readFileSync(path.join(STUDIO_DIR, 'www/resources/kernels.json'), 'utf8'));
+  assert.equal(res.default_target, 'h536x-15.3.4.2402');
+  assert.deepEqual(res.targets.map((t) => [t.id, t.ghostlock_version]), [['h536x-15.0.4.5537', 1], ['h536x-15.3.4.2402', 2]]);
+});
+
 test('kernels.json: matching de alvos, mismatch de kernel/build e validacao de simbolos', () => {
   const meta = { kernel: '4.9.118', arch: 'armv7', os: '15.0.4', softwareBuild: '5537', buildInfo: 'DDG.04E05537A_@20251007_20:18', uname: 'Linux X 4.9.118 armv7l' };
   const m = matchTargets(meta, KERNELS);

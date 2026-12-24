@@ -184,15 +184,36 @@ def stage_assets():
             os.chmod(shadow, 0o600)
         except Exception as e:
             print("aviso: nao gerei ssh_shadow (%s); mantenha o existente" % e)
-    # target.env/target.json completos a partir de kernels.json (primeiro alvo com superroot)
+    # target.env/target.json por alvo (data/targets/) + default/latest em bin/
     kj = json.load(open(os.path.join(ROOT, "kernels.json")))
-    t = next((x for x in kj.get("targets", []) if x.get("superroot")), None)
-    if t:
+    targets = [x for x in (kj.get("targets") or []) if x.get("superroot")]
+    data_targets = os.path.join(APP, "data", "targets")
+    os.makedirs(data_targets, exist_ok=True)
+    for oldf in os.listdir(data_targets):
+        if oldf.endswith((".env", ".json")):
+            os.remove(os.path.join(data_targets, oldf))
+    v1_keys = ("_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
+               "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred",
+               "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted",
+               "page_offset", "task_size", "thread_size")
+    v2_keys = ("ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops")
+
+    def target_env_text(t):
         sr = t["superroot"]
         offs = t.get("offsets") or {}
+        ver = t.get("ghostlock_version")
+        if ver not in (1, 2):
+            raise SystemExit("target %s sem ghostlock_version explicito (1 ou 2)" % t.get("id"))
+        legacy = (t.get("id") == "h536x-15.0.4.5537" and t.get("kernel") == "4.9.118" and
+                  "04E05537A" in str(t.get("build") or ""))
+        if legacy and ver != 1:
+            raise SystemExit("target legacy 15.0.4 exige ghostlock_version=1")
+        if not legacy and ver != 2:
+            raise SystemExit("target nao-legacy exige ghostlock_version=2")
         lines = [
             "format=1",
             "id=%s" % t.get("id", ""),
+            "ghostlock_version=%d" % ver,
             "model=%s" % t.get("model", ""),
             "os=%s" % t.get("os", ""),
             "build=%s" % t.get("build", ""),
@@ -205,24 +226,42 @@ def stage_assets():
             "grsec_block=%s" % sr.get("grsec_block", ""),
             "grsec_lock=%s" % sr.get("grsec_lock", ""),
         ]
-        for k in ("_stext", "init_cred", "tcp_wmem_data", "__per_cpu_offset", "runqueues",
-                  "rq_curr", "rq_idle", "task_fs", "task_nsproxy", "task_real_cred", "task_cred",
-                  "fs_root", "mnt_namespace_root", "rb_erase", "current_chrooted",
-                  "page_offset", "task_size", "thread_size",
-                  "ghost_buf", "init_task", "init_fs", "init_nsproxy", "panic_on_oops"):
-            if k in offs:
-                lines.append("%s=%s" % (k, offs[k]))
+        keys = v1_keys if ver == 1 else v1_keys + v2_keys
+        for k in keys:
+            if k not in offs:
+                raise SystemExit("target %s sem offset %s" % (t.get("id"), k))
+            lines.append("%s=%s" % (k, offs[k]))
+        if ver == 1:
+            for k in v2_keys:
+                if k in offs:
+                    raise SystemExit("target legacy %s com campo v2 %s" % (t.get("id"), k))
         lines.append("apply=%s" % ",".join(sr.get("apply") or []))
         lines.append("left_enabled=%s" % ",".join(sr.get("left_enabled") or []))
         for name, off in (sr.get("flags") or {}).items():
             lines.append("flag.%s=%s" % (name, off))
+        return "\n".join(lines) + "\n"
+
+    if targets:
+        for t in targets:
+            tid = t.get("id", "")
+            with open(os.path.join(data_targets, tid + ".env"), "w") as f:
+                f.write(target_env_text(t))
+            os.chmod(os.path.join(data_targets, tid + ".env"), 0o644)
+            with open(os.path.join(data_targets, tid + ".json"), "w") as f:
+                json.dump(t, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            os.chmod(os.path.join(data_targets, tid + ".json"), 0o644)
+        # default/latest explicito em kernels.json (fallback: ultimo alvo com superroot)
+        wanted = kj.get("default_target")
+        t = next((x for x in targets if x.get("id") == wanted), None) or targets[-1]
         with open(os.path.join(BIN, "target.env"), "w") as f:
-            f.write("\n".join(lines) + "\n")
+            f.write(target_env_text(t))
         os.chmod(os.path.join(BIN, "target.env"), 0o644)
         with open(os.path.join(BIN, "target.json"), "w") as f:
             json.dump(t, f, indent=2, ensure_ascii=False)
             f.write("\n")
         os.chmod(os.path.join(BIN, "target.json"), 0o644)
+        print("target default:", t.get("id"), "ghostlock_version=", t.get("ghostlock_version"))
     # payload JSON (groom N) por alvo ParseJSON; app le pkg:/parsejson_payload.hex
     bt = json.load(open(os.path.join(ROOT, "brightscript_targets.json")))
     tgt = bt["targets"][0]
@@ -323,6 +362,15 @@ def build_zip(out):
         p = os.path.join(tools_dir, src_name)
         if os.path.isfile(p):
             files.append((p, "data/" + src_name, 0o755))
+    # data/targets/: target.env/target.json por alvo (persistencia escolhe pelo kernel/build)
+    data_targets = os.path.join(APP, "data", "targets")
+    if os.path.isdir(data_targets):
+        for fn in sorted(os.listdir(data_targets)):
+            if not fn.endswith((".env", ".json")):
+                continue
+            p = os.path.join(data_targets, fn)
+            if os.path.isfile(p):
+                files.append((p, "data/targets/" + fn, 0o644))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p, rel, mode in files:

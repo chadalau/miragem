@@ -16,6 +16,20 @@
 > reboot; com o hook ativo eles são restaurados automaticamente no boot. O
 > firewall/hosts do Miragem Privacy continua de sessão, mas o **Privacy agora
 > é reaplicado automaticamente no boot** (`apply`, sem `restore`).
+>
+> **Split GhostLock v1/v2 e alvo default:** o `target.env` tem
+> `ghostlock_version` explícito. **v1 legacy** = `ghostlock_version=1`, somente
+> H536X 15.0.4.5537 (`MODE=validated`, binários legacy 1.2.0, sem os 5 campos
+> v2); **v2** = `ghostlock_version=2`, somente alvos não-legacy como H536X
+> 15.3.4.2402 (`MODE=experimental` runtime-config, exige os 5 campos
+> `ghost_buf`/`init_task`/`init_fs`/`init_nsproxy`/`panic_on_oops`). O default/
+> latest do ZIP (`bin/target.env`/`bin/target.json`) é 15.3.4 v2, mas o app
+> grava/instala o env do **alvo selecionado** (15.0.4 sempre recebe v1) e o ZIP
+> traz `data/targets/<id>.env|json` de cada alvo; PC/TV escolhem pelo
+> kernel/build real e **recusam** mistura (v2 no 15.0.4, v1 fora do 15.0.4,
+> v2 sem os 5 campos, ou env de outra build). Na H536X 15.3.4.2402 o gate
+> continua conservador: `state=experimental` (confirmar risco), embora o reboot
+> real já tenha sido validado nessa build.
 
 ## 1. Como o mecanismo é detectado (capacidade, não modelo)
 
@@ -63,25 +77,28 @@ O bundle fica em `/nvram/miragem/rootpersist/` e é montado **na TV** pelo app
 geram o mesmo conjunto de 30 arquivos em `appx/` + `boot.sh`,
 `restore_hook.sh`, `MANIFEST.md5`, `SOURCE.txt` e `MODE`:
 
-- `MODE=validated` (alvo H536X validado): usa exatamente o caminho **legacy
-  H536X 1.2.0** (`bin/legacy_h536x/{gx_bind_soft,srpatch,sroot_tool}` +
-  `after_root_orig.sh` legacy com Privacy auto), com os MD5 críticos validados
-  (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`, `sroot_tool
-  8fe1ddc5...`, `rootagent_clean 4b7efae4...`, `after_root_orig.sh
-  80ec3a4b...` — Privacy auto incluído).
+- `MODE=validated` (alvo H536X 15.0.4.5537 validado, GhostLock v1): usa
+  exatamente o caminho **legacy H536X 1.2.0**
+  (`bin/legacy_h536x/{gx_bind_soft,srpatch,sroot_tool}` + `after_root_orig.sh`
+  legacy com Privacy auto) e o `target.env` v1 do 15.0.4 (`ghostlock_version=1`,
+  sem campos v2) de `data/targets/h536x-15.0.4.5537.env`/`.json`, com os MD5
+  críticos validados (`gx_bind_soft 99f5bbc5...`, `srpatch 68fb42c4...`,
+  `sroot_tool 8fe1ddc5...`, `rootagent_clean 4b7efae4...`, `after_root_orig.sh
+  80ec3a4b...` — Privacy auto incluído). O default v2 do ZIP nunca é usado no
+  15.0.4.
 - `MODE=experimental` (alvo derivado; **H536X 15.3.4.2402 validado assim em
   reboot real**): usa os binários **genéricos runtime-config** de `bin/`
   (`gx_bind_soft`, `srpatch`, `sroot_tool`, `rootagent_clean`, `after_root.sh`
-  runtime-config) + `target.env`, `target.json`, `kernels.json`, `targets.json`
-  (o `target.env` v2 inclui `ghost_buf`, `init_task`, `init_fs`,
-  `init_nsproxy`, `panic_on_oops`); `after_root.sh` vira
-  `after_root_orig.sh` e é copiado de volta para `after_root.sh` (executado
-  direto pelo rootagent, sem wrapper). O
-  `target.env` é validado de forma rígida (mesmas regras de
-  `validateDerivedTarget` do Studio: offsets hex32, faixas, `arch` ARM,
+  runtime-config) + `target.env` **v2 explícito** (`ghostlock_version=2` e os 5
+  campos `ghost_buf`, `init_task`, `init_fs`, `init_nsproxy`, `panic_on_oops`),
+  `target.json` do mesmo id, `kernels.json`, `targets.json`; `after_root.sh`
+  vira `after_root_orig.sh` e é copiado de volta para `after_root.sh` (executado
+  direto pelo rootagent, sem wrapper). O `target.env` é validado de forma rígida
+  (mesmas regras de `validateDerivedTarget` do Studio: `ghostlock_version=2`
+  obrigatório, os 5 campos v2, offsets hex32, faixas, `arch` ARM,
   `supported=1`, `superroot.apply/flags`, sem `TODO`/`_todos`,
-  `grsec_lock == grsec_block + flag.grsec_lock`); qualquer divergência com o
-  kernel/build reais **rejeita o bundle**.
+  `grsec_lock == grsec_block + flag.grsec_lock`); `target.json` precisa ser do
+  mesmo id; qualquer divergência com o kernel/build reais **rejeita o bundle**.
 - Em ambos os modos o `after_root.sh` (original legacy/runtime, também
   preservado como `after_root_orig.sh`) roda direto pelo `rootagent_clean`; o
   `restore_hook.sh` e o watcher ficam por conta do worker uid=501. `boot.sh` é
@@ -171,8 +188,10 @@ ROKU_HOST=192.168.1.100 bash tools/root_persist.sh disable
 ROKU_HOST=192.168.1.100 bash tools/root_persist.sh purge --confirm-purge
 ```
 
-- `stage` valida o `target.env` do ZIP (e compara com kernel/build da TV),
-  envia o bundle e não ativa o hook. `check` mostra
+- `stage` escolhe o `target.env` coerente com kernel/build reais da TV
+  (`data/targets/*.env` ou override runtime validado; nunca usa override de
+  outra build), valida versão GhostLock/faixas/grsec e o `target.json` do mesmo
+  id, envia o bundle e não ativa o hook. `check` mostra
   `target=<id> mode=validated|experimental kernel=<...>`, `mechanism_present`,
   init/hook detectados, manifest e `boot.sh --check/--selftest` como uid=501.
 - `enable --confirm-enable` exige staging válido, grava o hook (faz backup
