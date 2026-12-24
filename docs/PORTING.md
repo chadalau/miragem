@@ -127,25 +127,35 @@ continua específico (`kernels.json`/GhostLock) com fallback uid501. Se a
 descoberta validada falhar, o app bloqueia sem escrever (ou usa a tabela se
 presente). Detalhes/evidências: `brightscript-re/MIRAGEM-PORT-CONT.md` §8.
 
-**Relato de campo 16.0.4 build 853 (issue #3) — NÃO validado/não corrigido:**
-em Roku OS 16.0.4 build 853 (sem entrada na tabela, descoberta pura), o
-relato de campo mostra `dynLeak` estável (`classHigh3=0x455D9B`, bucket
-`0x455D9B00` **256B-alinhado e não 4K-alinhado**, `roString` em
-`0x455D9BD4`) e reader funcionando, porém com leituras **delimitadas por
-comprimento e truncadas no primeiro NUL** (ex. `len=9`, header de 12 B não
-confiável; região ~30% legível), walk só para frente (`[+4]=next`,
-`[+8]=name`) terminando em `next=0`/`name_ptr_invalid`, leituras deslocadas
-com proveniência não confirmada e app kill antes de GOT/kernel write (causa
-do kill é hipótese). Não há suporte nem entrada de tabela para 16.0.4; **não
-atualize para 16.0 para testar**. O app ganhou apenas diagnóstico/guardas
-(alinhamento do bucket, contagem de leituras curtas/NUL, motivo de saída do
-walk/ciclo, `Count()<12` sem `GetSignedLong` fora de faixa, reader inválido
-sem resultado stale) e continua bloqueando sem escrita. Próximos experimentos
-no aparelho: identificar o name pointer (decodificar alvos como ASCII),
-procurar ponteiro `previous` antes do registro, testar big-endian e confirmar
-a semântica do reader lendo endereços com deslocamento conhecido — só depois
-reavaliar layout/base ELF/GOT. Detalhes: [`PARSEJSON-UAF.md`](PARSEJSON-UAF.md)
-§5.
+**Relato de campo 16.0.4 build 853 (issue #3) — NÃO validado/não corrigido
+em hardware:** em Roku OS 16.0.4 build 853 (sem entrada na tabela, descoberta
+pura), o relato de campo mostra `dynLeak` estável (`classHigh3=0x455D9B`,
+bucket `0x455D9B00` **256B-alinhado e não 4K-alinhado**, `roString` em
+`0x455D9BD4`) e reader funcionando, porém com leituras curtas/NUL
+(**NUL-terminado**: trunca no primeiro `0x00`; header contíguo de 12 B pode
+virar 4 B; região ~30% legível), walk
+`[+4]=next`/`[+8]=name` terminando em `short_header`/`name_ptr_invalid` e app
+kill antes de GOT/kernel write (causa do kill é hipótese). No Express 4K
+(`3940BR2`/`3940X2`, `E4H.04E00853A` build 853) o padrão se repetiu:
+`leak=0x440B9B5A`, `page=0x440B9B00`, `roString=0x440B9BD4`, walk `steps=2`,
+`lastNext=0x440B9B48`, `lastName=0x440A2240`, `short_header(4B<NUL?)`; o app
+ficou vivo e nada de kernel foi tocado, e numa segunda tentativa na mesma
+sessão o leak virou P-spray `0x5050505A` (rejeitado explicitamente). As
+leituras deslocadas `+1/+2` são sufixos exatos de `+0`:
+**endereço-relativas confirmadas**. Não há suporte nem entrada de tabela para 16.0.4; **não
+atualize para 16.0 para testar**. A main tem uma **correção candidata** que
+reconstrói o header de 12 B relendo no endereço seguinte a cada leitura curta
+(tratando leitura vazia como `0x00`, sem cruzar a página 4K; se a leitura
+original já vier completa é no-op no caminho 15.0.4/15.3.4), restringe
+ponteiros à mesma região de 1 MB, valida o nome antes do `next` (aceita
+`next=0` com `namep` válido), rejeita o P-spray e registra `hdrRaw12/hdrRec`/
+`hdrPage`, layout (`w0/w1/w2`, `prev-4`, `name` em `+8`, big-endian só na
+mesma página 4K) e `reader raw0/+1/+4` (`MIRAGEM: dyn diag`), sem escrita.
+Isso **não valida** a cadeia em 16.0.4 (correção candidata, não testada em
+hardware); próximos experimentos passivos no aparelho (sessão nova): conferir
+`hdrRec`/layout e se o walk alcança `roByteArray`/ELF, confirmar `previous` e
+endianness, e só depois reavaliar GOT/libc. Detalhes:
+[`PARSEJSON-UAF.md`](PARSEJSON-UAF.md) §5.
 
 ### Fallback uid 501 (kernel/build desconhecido), autoport e coleta do kernel
 

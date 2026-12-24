@@ -214,6 +214,11 @@ test('runtime-config C/app: target_config parser, binarios usam CFG, after_root 
   assert.ok(brs.includes('m.appVersion = "1.2.10"')); assert.ok(brs.includes('autoApplyRoot')); assert.ok(brs.includes('startParseJsonInstall()'));
   assert.ok(brs.includes('targetGhostlockOk')); assert.ok(brs.includes('isV2GhostlockTarget')); assert.ok(brs.includes('hasAnyV2Offset'));
   assert.ok(brs.includes('ghostlock_version='));
+  assert.ok(brs.includes('function targetEnvText(kt as Object) as String'));
+  assert.ok(brs.includes('if ver = 2 then keys.Push("ghost_buf")'), 'targetEnvText so inclui os 5 campos v2 no alvo v2');
+  assert.ok(brs.includes('if hasAnyV2Offset(kt) then return false'), 'legacy 15.0.4 recusa campos v2');
+  assert.ok(brs.includes('if not v2OffsetsPresent(kt) then return false'), 'v2 15.3.4 exige os 5 campos v2');
+  assert.ok(brs.includes('if isLegacyH536xIdentity(kt) then return false'), 'identidade legacy nao pode virar v2');
   assert.ok(brs.includes('LEGACY_ENV_BAD')); assert.ok(brs.includes('TARGET_ENV_OK'));
   // zip base tem binarios recompilados e config runtime; default/latest = 15.3.4 v2
   const z = unzipSync(BASE_ZIP);

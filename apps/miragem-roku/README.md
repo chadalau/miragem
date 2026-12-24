@@ -45,13 +45,19 @@ disponível para forçar/logar o caminho dinâmico. Limitações/premissas
 kernel/GhostLock ainda por `kernels.json`): `brightscript-re/MIRAGEM-PORT-CONT.md`
 §8 e `docs/PORTING.md` §0. **Roku OS 16.0.4 build 853 (issue #3) não é
 validado/suportado:** o relato de campo mostra leak/reader funcionando, mas
-leituras curtas/NUL, header de 12 B não confiável e walk só para frente
-terminando em nulo/`name_ptr_invalid` (app kill antes de GOT/kernel). O app
-apenas registra diagnóstico (`MIRAGEM: dyn diag`: alinhamento do bucket,
-contagens de leitura curta/vazia, motivo de saída do walk/ciclo) e bloqueia
-sem escrever; `Count()<12` não chama `GetSignedLong` fora de faixa e o bucket
-de 256 B não exige alinhamento 4K. Próximos experimentos/escopo em
-`docs/PARSEJSON-UAF.md` §5 — não atualize a TV para 16.0.
+reader NUL-terminado (header contíguo de 12 B truncado em 4 B), leitura
+endereço-relativa confirmada e walk `+4/+8` terminando em
+`short_header`/`name_ptr_invalid` (app kill antes de GOT/kernel no relato da
+TV; Express 4K ficou vivo). O app reconstrói headers em torno de NUL dentro
+da mesma página 4K (relendo no endereço seguinte, sem cruzar página),
+restringe ponteiros à região de 1 MB, rejeita o marcador P-spray e registra
+diagnóstico (`MIRAGEM: dyn diag`: alinhamento do bucket, contagens de leitura
+curta/vazia, `hdrRaw12/hdrRec/hdrPage`, layout `w0/w1/w2`/`prev-4`/`name`,
+`reader raw0/+1/+4`, motivo de saída do walk/ciclo) e bloqueia sem escrever;
+`Count()<12` não chama `GetSignedLong` fora de faixa e o bucket de 256 B não
+exige alinhamento 4K. Isso é uma **correção candidata não validada em hardware
+16.0.4**; próximos experimentos/escopo em `docs/PARSEJSON-UAF.md` §5 — não
+atualize a TV para 16.0.
 
 ## Loja de apps (GitHub + manager, igual ao Ginga)
 

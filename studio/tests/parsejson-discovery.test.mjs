@@ -89,6 +89,80 @@ test('descoberta ParseJSON (issue #3): diagnostico de alinhamento/leitura curta,
   assert.ok(fakeRead.includes('if v = invalid or (type(v) <> "String" and type(v) <> "roString") then'));
   assert.ok(fakeRead.includes('return CreateObject("roByteArray")'));
 
+  // Header NUL-truncado (16.0.4 build 853): reconstruir relendo no endereco
+  // seguinte (endereco-relativo), sem cruzar pagina 4K nem inventar NUL
+  // quando a leitura real continua; leitura completa e no-op (15.0.4/15.3.4).
+  assert.ok(brs.includes('function dynGrowBytes('));
+  assert.ok(brs.includes('function dynReadBytesAt('));
+  assert.ok(brs.includes('function dynReadHeaderBytes('));
+  assert.ok(brs.includes('sub dynProbeClassLayout('));
+  const grow = fnBody(brs, 'dynGrowBytes', 'dynReadBytesAt');
+  assert.ok(grow.includes('pageEnd = (Int(addr / 4096) + 1) * 4096'));
+  assert.ok(grow.includes('if raw >= maxLen then'));
+  assert.ok(grow.includes('if pageRemain < limit then limit = pageRemain'));
+  assert.ok(grow.includes('if limit <= 0 then return empty'));
+  assert.ok(grow.includes('c = dynFakeRead(st, domain, addr + pos)'));
+  assert.ok(grow.includes('if addr + pos >= pageEnd then exit while'));
+  assert.ok(grow.includes('if m <= 0 then'));
+  assert.ok(grow.includes('hx = hx + "00"'));
+  assert.ok(grow.includes('st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true'));
+  assert.equal(grow.includes('pos = raw + 1'), false, 'sem pular cegamente o byte apos leitura curta');
+  const hdr = fnBody(brs, 'dynReadHeaderBytes', 'dynWordHexFromBa');
+  assert.ok(hdr.includes('dynGrowBytes(st, domain, cls, 12, b)'));
+  assert.ok(hdr.includes('st["dynHdrRaw12"] = st["dynHdrRaw12"] + 1'));
+  assert.ok(hdr.includes('st["dynHdrShortRaw"] = st["dynHdrShortRaw"] + 1'));
+  assert.ok(hdr.includes('st["dynHdrRecovered"] = st["dynHdrRecovered"] + 1'));
+  assert.ok(hdr.includes('st["dynHdrPageEdge"] = st["dynHdrPageEdge"] + 1'));
+  assert.ok(hdr.includes('dynNote(st, "hdr rec 0x"'));
+  assert.ok(walk.includes('b = dynReadHeaderBytes(st, domain, cls)'));
+  assert.ok(walk.includes('exitWhy = "reader_invalid"'));
+  assert.ok(walk.includes('namep < region or namep >= region + 1048576'));
+  assert.ok(walk.includes('nxt < region or nxt >= region + 1048576'));
+  assert.ok(walk.includes('hdrRaw12: hdrRaw12'));
+  assert.ok(walk.includes('hdrRec: hdrRec'));
+  assert.ok(walk.includes('hdrPage: hdrPageEdge'));
+  assert.ok(walk.includes('hdrRaw12=" + Str(hdrRaw12)'));
+  assert.ok(walk.includes('hdrRec=" + Str(hdrRec)'));
+  assert.ok(walk.includes('hdrPage=" + Str(hdrPageEdge)'));
+  assert.ok(brs.includes('hdrRaw12=" + Str(raw12)'));
+  assert.ok(brs.includes('hdrRec=" + Str(rec)'));
+  assert.ok(brs.includes('hdrPage=" + Str(pageEdge)'));
+  // Nome ASCII (sem NUL interno) nao e reconstruido; e aceito antes de validar next.
+  assert.ok(walk.includes('nb = dynFakeRead(st, domain, namep)'));
+  assert.equal(walk.includes('dynReadBytesAt(st, domain, namep'), false, 'nao reconstroi/nao inventa zero no nome');
+  const idxNameOk = walk.indexOf('if nb.ToHexString() = wantHex then');
+  const idxNextChk = walk.indexOf('if nxt = cls then');
+  assert.ok(idxNameOk > 0 && idxNextChk > idxNameOk, 'nome valido deve retornar antes de rejeitar next=0');
+  // Varredura limita nome a regiao de 1 MB e conta fora; probe passivo e chamado.
+  assert.ok(prep.includes('region = page and &hfff00000'));
+  assert.ok(prep.includes('np > 4096 and np >= region and np < region + 1048576'));
+  assert.ok(prep.includes('scanNameOut = scanNameOut + 1'));
+  assert.ok(prep.includes('name fora='));
+  assert.ok(prep.includes('dynProbeClassLayout(st, domain, found, page)'));
+  assert.ok(prep.includes('dynHdrRaw12: 0'));
+  assert.ok(prep.includes('dynHdrPageEdge: 0'));
+
+  // Diagnostico de layout/reader (passivo): prev-4, +8 nome, big-endian
+  // guardado pela pagina 4K conhecida, leituras raw0/+1/+4 e limites de pagina.
+  const probe = fnBody(brs, 'dynProbeClassLayout', 'dynFindClassByName');
+  assert.ok(probe.includes('found - 4'));
+  assert.ok(probe.includes('prev-4='));
+  assert.ok(probe.includes('offF >= 4'));
+  assert.ok(probe.includes('offF <= &hffe'));
+  assert.ok(probe.includes('offF <= &hffb'));
+  assert.ok(probe.includes('found + 1'));
+  assert.ok(probe.includes('found + 4'));
+  assert.ok(probe.includes('raw0=') && probe.includes('+1=') && probe.includes('+4='));
+  assert.ok(probe.includes('page4k = Int(page / 4096) * 4096'));
+  assert.ok(probe.includes('if beVal >= page4k and beVal < page4k + 4096 then'));
+  assert.ok(probe.includes('be_fora_4k(leitura ignorada)'));
+  assert.ok(probe.includes('layout roString=0x'));
+  assert.ok(probe.includes('reader roString=0x'));
+  for (const forbidden of ['SetEntry(', 'gx_bind', 'GhostLock', 'applySysGot', 'FromAsciiString(']) {
+    assert.equal(probe.includes(forbidden), false, 'probe de layout nao deve escrever/executar ' + forbidden);
+    assert.equal(grow.includes(forbidden), false, 'grow de leitura nao deve escrever/executar ' + forbidden);
+  }
+
   // Scan ELF: limite de leituras vazias consecutivas e resumo.
   const libscan = fnBody(brs, 'dynFindLibBaseByReader', 'dynFullFakeGroom');
   assert.ok(libscan.includes('if emptyStreak >= 128 then'));
@@ -125,6 +199,21 @@ test('docs issue #3: relato 16.0.4 build 853 honesto (nao validado, sem corrigir
   assert.match(uaf, /previous/i);
   assert.match(uaf, /big-endian/i);
   assert.match(uaf, /proveniência/i);
+  assert.match(uaf, /endereço-relativo/i);
+  assert.match(uaf, /reconstrói headers/i);
+  assert.match(uaf, /prev-4/);
+  assert.match(uaf, /raw0\/\+1\/\+4/);
+  assert.match(uaf, /correção candidata/i);
+  assert.match(uaf, /não foi testada em hardware/i);
+  assert.match(uaf, /hdrRaw12/);
+  assert.match(uaf, /hdrRec/);
+  assert.match(uaf, /hdrPage/);
+  assert.match(uaf, /Express 4K/i);
+  assert.match(uaf, /3940BR2/);
+  assert.match(uaf, /E4H\.04E00853A/);
+  assert.match(uaf, /0x440B9B5A/i);
+  assert.match(uaf, /0x5050505A/i);
+  assert.equal(/não se comportam como o mesmo buffer/i.test(uaf), false);
   assert.match(uaf, /não[\s>]*atualize/i);
   assert.equal(/(foi corrigido|está suportado|suportado plenamente|resolve o 16\.0\.4)/i.test(uaf), false);
 
@@ -143,6 +232,11 @@ test('docs issue #3: relato 16.0.4 build 853 honesto (nao validado, sem corrigir
   assert.match(porting, /leituras curtas\/NUL|leituras.*NUL/i);
   assert.match(porting, /previous/);
   assert.match(porting, /256B|256 B/);
+  assert.match(porting, /endereço-relativas confirmadas/i);
+  assert.match(porting, /reconstrói o header/i);
+  assert.match(porting, /hdrRaw12/);
+  assert.match(porting, /hdrRec/);
+  assert.match(porting, /Express 4K/i);
 });
 
 test('zip local do app (quando presente): 1.2.10 preservado e contem MiragemScene atualizado', (t) => {

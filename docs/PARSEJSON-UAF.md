@@ -213,65 +213,108 @@ alvo (não usa os binários legacy 15.0.4).
 
 ## 5. Relato de campo — Roku OS 16.0.4 build 853 (issue #3)
 
-> **Status:** relato de campo **não validado** como suporte e **não corrigido**
-> nesta rodada. O Roku OS **16.0.4 build 853** (sem entrada em
+> **Status:** relato de campo **não validado** como suporte e **não corrigido em
+> hardware** nesta rodada. O Roku OS **16.0.4 build 853** (sem entrada em
 > `brightscript_targets.json`, descoberta dinâmica pura) **não completa** a
-> cadeia: o leak e o reader funcionam, mas a localização de classes falha e a
-> execução termina em app kill antes de qualquer GOT/kernel write. **Não
-> atualize uma TV para 16.0 para testar** e **não trate 16.0.4 como alvo
-> suportado**.
+> cadeia no relato: o leak e o reader funcionam, mas a descoberta de classes
+> falhava e a execução terminava em app kill antes de qualquer GOT/kernel write.
+> A main agora tem uma **correção candidata** (reconstrução de headers
+> truncados por `0x00`, limites de página/região e diagnóstico de
+> layout/reader) que **não foi testada em hardware 16.0.4**; **não atualize
+> uma TV para 16.0 para testar** e **não trate 16.0.4 como alvo suportado**.
 
 Dados observados no relato (RJohnsonPGH, [#3](https://github.com/teogabrielofc/miragem/issues/3)):
 
-| Item | Observado em 16.0.4 build 853 |
+| Item | Observado em 16.0.4 build 853 (TV H536X) |
 |---|---|
 | `dynLeak` | estável (`classHigh3=0x455D9B`), derivando `0x455D9B00` |
 | Alinhamento derivado | `0x455D9B00` é **256B-alinhado, não 4K-alinhado** (bucket de 256 B; não assumir página 4K) |
 | `roString` localizado | `0x455D9BD4` (dentro do bucket `0x455D9B00`) |
-| Reader | funciona e devolve string **delimitada por comprimento**, parando no primeiro `0x00` (ex.: `len=9`, às vezes `len=0`) |
+| Reader | funciona; é `roString` falso NUL-terminado: devolve bytes a partir do endereço pedido até o primeiro `0x00` (às vezes `len=0`) |
 | Qualidade da região | página/bucket só ~30% legível (`readOk=19/64`, `full12=2`, máx. 128 B) |
-| Walk de classes | `[+4]=next`, `[+8]=name` chega a `next=0x00000000` e `name_ptr_invalid` após ~2 passos |
-| Leituras deslocadas | `+1`/`+2` não se comportam como o mesmo buffer deslocado; **proveniência dos ponteiros não confirmada** |
-| Fim da execução | app kill durante a descoberta; **nenhum GOT/kernel write** |
+| Walk de classes | `[+4]=next`, `[+8]=name`; o primeiro salto cai em `0x455D9B48`, cuja leitura contígua para em **4 bytes** (NUL no byte 4): `D4 9B 5D 45` (`0x455D9BD4`, de volta para `roString`) |
+| Leituras deslocadas | `+1`/`+2` são exatamente sufixos de `+0` (`BC9A5D45…` → `9A5D45…` → `5D45…`): **reader endereço-relativo confirmado**; a inferência anterior de buffer fixo estava incorreta |
+| Fim da execução | app kill durante a descoberta no relato da TV; **nenhum GOT/kernel write** |
 | GOT/kernel | não alcançados; GhostLock nunca rodou nesse relato |
 
 **O que é fato observado vs. hipótese:**
 
-- **Fato:** o header fixo de 12 B e a premissa de leitura densa/contínua não se
-  sustentam nesse build; leituras curtas por `0x00` fazem `Count() < 12` e o
-  modelo `next/name` só para frente termina em nulo/nome inválido.
-- **Hipótese (não confirmada):** a causa do app kill (leitura em região não
-  mapeada, comprimento tratado como válido ou layout divergente). Não há crash
-  dump nem mensagem de runtime capturada do build.
-- **Não estabelecido:** layout/offsets reais do 16.0.4, existência de
-  ponteiro `previous`, ordem/byte-swap dos campos, semântica exata do reader
-  (absoluto vs. posição fixa do buffer). Nada disso virou constante nem
-  entrada em `brightscript_targets.json`.
+- **Fato:** o header contíguo de 12 B não é legível de uma vez quando algum
+  byte é `0x00`: o reader para no NUL. Em `0x455D9B48` os 4 bytes lidos são
+  `D4 9B 5D 45` (`0x455D9BD4`, de volta para `roString`), consistente com o
+  layout `[+0]` anterior/`[+4]` próximo/`[+8]` nome; o `0x00` no início do
+  próximo campo truncou a leitura em 4 B. No relato da TV o walk antigo
+  tratou os bytes ausentes como zero (`next=0`/`name_ptr_invalid`); no
+  Express 4K (mesmo build, §5.1) a parada foi `short_header(4B<NUL?)` em
+  `0x440B9B48` com o mesmo padrão de 4 B. As leituras `+1/+2` confirmam que o
+  reader lê memória a partir do endereço pedido (endereço-relativo) e dão
+  proveniência confirmada ao conteúdo do registro de `roString`.
+- **Hipótese (não confirmada):** (a) os bytes após o NUL em `0x...9B48`
+  formam `next`/`name` válidos em `[+4]/[+8]`, com NUL no primeiro byte do
+  campo (ex.: `next=0` ou ponteiro com byte baixo `0x00`); nesse caso o
+  header reconstruído pode ter `next=0` e `namep` válido apontando para
+  `roByteArray`; (b) a causa do app kill no relato da TV (leitura em região
+  não mapeada/ponteiro fora da região, comprimento tratado como válido ou
+  layout divergente). Não há crash dump nem mensagem de runtime capturada do
+  build.
+- **Não estabelecido:** se o resto da cadeia (ELF/GOT/libc) funciona em
+  16.0.4; ordem/byte-swap dos campos, existência de ponteiro `previous` e
+  offsets reais ainda precisam de nova coleta passiva. Nada disso virou
+  constante nem entrada em `brightscript_targets.json`.
 
-**Melhorias seguras no app (diagnóstico/guardas, não suporte a 16.0):** o app
-agora registra alinhamento do bucket (4K/256B/unaligned), contagem de leituras
-`>=12 B`/curtas-NUL/vazias e `maxLen` na varredura, motivo de saída do walk
-com `lastNext`/`lastName`/passos/ciclo e resumo do scan ELF; trata `Count() < 12`
-e reader inválido sem `GetSignedLong` fora de faixa, limpa o resultado em
-leitura inválida e nunca mascara a falha. Isso **não** valida nem corrige o
-16.0.4 — apenas evita crash silencioso/loop e deixa a causa visível nos logs
-`MIRAGEM: dyn diag` e no resumo do instalador.
+**Correção candidata e diagnóstico no app (não é suporte validado a 16.0):** o
+app agora reconstrói headers truncados por NUL com `dynGrowBytes`/
+`dynReadBytesAt`/`dynReadHeaderBytes`:
 
-**Próximos experimentos sugeridos (somente em sessão própria, sem
+- lê o header em `cls`; se vier com `>= 12 B`, copia sem nenhuma leitura extra
+  (caminho validado 15.0.4/15.3.4 inalterado);
+- se vier curto, relê no endereço seguinte já coberto (`cls + n`) em vez de
+  assumir cegamente que o buraco era NUL; leitura vazia nesse ponto é tratada
+  como `0x00` (**hipótese**: o reader pode devolver vazio por NUL real,
+  limite ou erro; se o byte real não for nulo, a releitura devolve os bytes
+  reais e nenhum NUL é inventado);
+- trata `raw=0`, `raw>=maxLen`, NULs consecutivos e `addr+raw==pageEnd`;
+  limita a reconstrução à mesma página 4K (nunca relê fora dela) e ao tamanho
+  pedido (12 B no header);
+- o walk usa o header reconstruído, restringe ponteiros de `name`/`next` à
+  mesma região de 1 MB do bucket, valida `namep`/nome **antes** de exigir
+  `next > 4096` (se o nome reconstruído bater, a classe é retornada mesmo com
+  `next=0`) e mantém a rejeição do marcador P-spray `0x5050505A`;
+- nomes ASCII (`roString`/`roByteArray`) não têm NUL interno e não são
+  reconstruídos (leitura curta ali é ponteiro errado/nome diferente, não se
+  inventa zero); a varredura de `roString` continua lendo o header cru (os
+  dois relatos 16.0.4 localizam `roString`) agora com limite de região e
+  contador `name fora`;
+- o scan ELF lê só o magic de 4 B (`7F454C46`, sem NUL) e a cadeia seguinte
+  usa o fake `roByteArray` binário (bytes fixos, não string NUL-terminada),
+  então não precisa de reconstrução;
+- diagnóstico passivo adicional em `MIRAGEM: dyn diag`: `layout` (`w0/w1/w2`,
+  palavra anterior `prev-4`, nome em `+8`, big-endian só se cair na mesma
+  página 4K conhecida), `reader` (`raw0/+1/+4`) e, no walk/sumário,
+  `hdrRaw12`/`hdrRec`/`hdrPage` (alem de `hdrMax`/`hdrCurto`). Nenhuma escrita
+  ou GhostLock é feita na descoberta; se falhar, bloqueia sem escrever.
+
+Isso **não** valida nem confirma suporte a 16.0.4 — é uma hipótese testável
+em hardware pelo reporter e deixa a causa visível nos logs e no resumo do
+instalador.
+
+**Próximos experimentos sugeridos (somente em sessão própria/fresca, sem
 GhostLock/escritas enquanto classes/ELF/GOT não forem validados):**
 
-1. Identificar o name pointer: ler os alvos dos ponteiros do registro em
-   `roString` e decodificar como ASCII; procurar um que forme `roString`.
-2. Procurar `previous`: ler a palavra anterior ao registro (ex.: `-4`) e ver se
-   ela aponta para outro registro de classe (walk para trás).
-3. Testar endianness: interpretar os mesmos campos como big-endian e ver se o
-   ponteiro de nome resolve para uma string de nome válida.
-4. Confirmar a semântica do reader: ler `roString` e `roString+4` (e endereços
-   com deslocamento conhecido) e checar se os bytes mudam exatamente como
-   esperado; comparar com a hipótese de buffer fixo/cacheado.
-5. Só depois de layout/nome confirmados, reavaliar a localização de
-   `roByteArray`, a base ELF e a GOT — e ainda assim validar em hardware antes
-   de qualquer tabela/versão.
+1. Reempacotar o app 1.2.10 da main (sem mudar versão/tag) e testar no
+   16.0.4 (TV e Express 4K), de preferência em sessão nova depois do
+   P-spray; capturar `MIRAGEM: dyn diag` e conferir `hdr rec`, `layout`,
+   `reader`, `walk ... hdrRaw12/hdrRec/hdrPage` e se a descoberta alcança
+   `roByteArray`/base ELF/GOT/libc ou bloqueia sem matar o app.
+2. Comparar os bytes reconstruídos em `0x...9B48` com `layout` (`w0/w1/w2`,
+   `prev-4`, `name`, `be`) e confirmar se o layout é o mesmo
+   `previous/next/name` de 15.0.4; confirmar se `next=0` com `namep` válido
+   aponta para `roByteArray`.
+3. Confirmar a semântica do reader pelo log `reader raw0/+1/+4` (os sufixos
+   devem bater) e lembrar que bytes após um `0x00` exigem nova leitura no
+   endereço seguinte.
+4. Só depois de layout/nome/ELF/GOT validados, reavaliar a base ELF, GOT e
+   libc — e ainda assim validar em hardware antes de qualquer tabela/versão.
 
 ## 6. Estado atual e validação
 
@@ -299,15 +342,23 @@ GhostLock/escritas enquanto classes/ELF/GOT não forem validados):**
 ## 5.1 Segundo relato de campo — mesmo 16.0.4 build 853 em Roku Express 4K
 
 Relato adicional na issue #3 (Roku Express 4K; ECP `3940BR2`, app `3940X2`;
-Roku OS `.04E00853A` build 853) reproduziu o **mesmo padrão** com o app 1.2.10
-e o `MiragemScene.brs` de diagnóstico da main: `leak=0x440B9B5A`,
+Roku OS `E4H.04E00853A` build 853) reproduziu o **mesmo padrão** com o app
+1.2.10 e o `MiragemScene.brs` de diagnóstico da main: `leak=0x440B9B5A`,
 `page=0x440B9B00` (`256B`), `roString=0x440B9BD4` (**mesmos low 12 bits
 `0xBD4`**), walk `steps=2`, `lastNext=0x440B9B48`, `lastName=0x440A2240`,
-saída `short_header(4B<NUL?)`. O app ficou vivo e nada de kernel foi tocado.
+`hdrMax=12 hdrCurto=1 namesCurto=1 namesVazio=0`, saída
+`short_header(4B<NUL?)`. O app ficou vivo e nada de kernel foi tocado.
 Numa **segunda tentativa na mesma sessão** o leak voltou como marcador
 P-spray `0x5050505A` (`0x50505000`); agora ele é **rejeitado explicitamente**
 como `classHigh3` (`0x505050`) para não prosseguir num bucket falso — o retry
-nessa condição falha de forma segura e diagnosticada.
+nessa condição falha de forma segura e diagnosticada (commit `b44dcd9`, com
+teste de regressão). O mesmo `0x...9B48` e o mesmo padrão de header truncado
+em 4 B em dois aparelhos 16.0.4 independentes reforçam que o problema é de
+leitura NUL do trial `[+4]=next`/`[+8]=name`, não de um endereço aleatório.
+A correção candidata acima reconstrói esse header; o próximo teste passivo
+nesses dois aparelhos deve mostrar em `MIRAGEM: dyn diag` se `hdrRec` recupera
+12 B e se o walk chega a `roByteArray`/ELF sem matar o app (ainda **não
+validado em hardware 16.0.4**).
 
 ## 7. Limitações e escopo honesto
 
@@ -332,11 +383,13 @@ nessa condição falha de forma segura e diagnosticada.
   offsets específicos da build; offset errado pode causar panic/corrupção.
 - **Roku OS 16.0 não foi validado** (o 16.0 também remove a cadeia de
   certificados usada no fluxo Ginga). O relato de campo do **16.0.4 build 853
-  (issue #3)** mostra leak/reader funcionando mas falha estrutural na
-  localização de classes (leituras curtas por NUL, header de 12 B não
-  confiável, walk sem `previous`) e app kill antes de GOT/kernel; isso
-  **não é suportado nem corrigido** — veja §5. Não há promessa para firmware
-  futuro.
+  (issue #3)** mostra leak/reader funcionando mas falha na localização de
+  classes (reader NUL-terminado/endereço-relativo, header contíguo truncado
+  por NUL, walk `[+4]=next`/`[+8]=name`) e app kill antes de GOT/kernel no
+  relato da TV. A main tem uma correção candidata que reconstrói headers ao
+  redor de NUL com limites de página/região e diagnóstico de layout/reader,
+  mas isso **não é suportado nem validado/corrigido em hardware** — veja §5.
+  Não há promessa para firmware futuro.
 - **Escopo legal/ético:** pesquisa na própria TV, sem burlar DRM, sem
   firmware/dumps/chaves/credenciais no repositório. Exemplos usam `TV`/`<ip>`,
   nunca IP/serial/senha reais. O fluxo Ginga/DTV Play foi preservado e é

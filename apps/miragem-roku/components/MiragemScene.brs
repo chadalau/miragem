@@ -3592,7 +3592,13 @@ function dynWalkSummary(st as Object) as String
     w = invalid
     if st <> invalid then w = st["dynWalk"]
     if w = invalid or type(w) <> "roAssociativeArray" then return "sem dados da caminhada"
-    return "steps=" + Str(w.steps).Trim() + " lastNext=0x" + dynPtrHex(w.lastNext) + " lastName=0x" + dynPtrHex(w.lastName) + " exit=" + w.exit + " hdrMax=" + Str(w.maxHeaderLen).Trim() + " hdrCurto=" + Str(w.shortHeaders).Trim() + " hdrVazio=" + Str(w.emptyHeaders).Trim()
+    rec = 0
+    raw12 = 0
+    pageEdge = 0
+    if w.hdrRec <> invalid then rec = w.hdrRec
+    if w.hdrRaw12 <> invalid then raw12 = w.hdrRaw12
+    if w.hdrPage <> invalid then pageEdge = w.hdrPage
+    return "steps=" + Str(w.steps).Trim() + " lastNext=0x" + dynPtrHex(w.lastNext) + " lastName=0x" + dynPtrHex(w.lastName) + " exit=" + w.exit + " hdrMax=" + Str(w.maxHeaderLen).Trim() + " hdrCurto=" + Str(w.shortHeaders).Trim() + " hdrVazio=" + Str(w.emptyHeaders).Trim() + " hdrRaw12=" + Str(raw12).Trim() + " hdrRec=" + Str(rec).Trim() + " hdrPage=" + Str(pageEdge).Trim()
 end function
 function dynLibScanSummary(st as Object) as String
     s = invalid
@@ -3756,6 +3762,204 @@ sub dynCleanupReader(st as Object)
     st["rYs"] = invalid
     st["out"] = invalid
 end sub
+' O reader fake devolve uma string NUL-terminada: um 0x00 no meio de um
+' header/palavra trunca a leitura contigua. Reconstroi ate maxLen bytes
+' relendo a partir de cada posicao ja coberta (endereco-relativo), sem
+' cruzar o limite da pagina 4K. Se a leitura original ja tem maxLen bytes,
+' e copiada sem leituras extras (caminho 15.0.4/15.3.4 inalterado).
+' Hipotese (docs/PARSEJSON-UAF.md §5): leitura vazia no proximo endereco e
+' tratada como 0x00; se o byte real nao for nulo (limite/erro), a releitura
+' devolve os bytes reais e nenhum NUL e inventado.
+function dynGrowBytes(st as Object, domain as LongInteger, addr as LongInteger, maxLen as Integer, b as Object) as Object
+    if b = invalid then return invalid
+    empty = CreateObject("roByteArray")
+    if maxLen <= 0 then return empty
+    if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return invalid
+    raw = b.Count()
+    if raw >= maxLen then
+        hx = ""
+        for i = 0 to maxLen - 1
+            v = b[i]
+            if v < 0 then v = v + 256
+            hx = hx + dynHex2(v)
+        end for
+        out = CreateObject("roByteArray")
+        out.FromHexString(hx)
+        return out
+    end if
+    pageEnd = (Int(addr / 4096) + 1) * 4096
+    pageRemain = pageEnd - addr
+    limit = maxLen
+    if pageRemain < limit then limit = pageRemain
+    if limit <= 0 then return empty
+    hx = ""
+    take = raw
+    if take > limit then take = limit
+    for i = 0 to take - 1
+        v = b[i]
+        if v < 0 then v = v + 256
+        hx = hx + dynHex2(v)
+    end for
+    n = take
+    pos = take
+    while n < limit and pos < limit
+        if addr + pos >= pageEnd then exit while
+        c = dynFakeRead(st, domain, addr + pos)
+        if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return invalid
+        m = 0
+        if c <> invalid then m = c.Count()
+        if m <= 0 then
+            hx = hx + "00"
+            n = n + 1
+            pos = pos + 1
+        else
+            rem = limit - n
+            t = m
+            if t > rem then t = rem
+            for i = 0 to t - 1
+                v = c[i]
+                if v < 0 then v = v + 256
+                hx = hx + dynHex2(v)
+            end for
+            n = n + t
+            pos = pos + t
+        end if
+    end while
+    out = CreateObject("roByteArray")
+    if n > 0 then out.FromHexString(hx)
+    return out
+end function
+function dynReadBytesAt(st as Object, domain as LongInteger, addr as LongInteger, maxLen as Integer) as Object
+    b = dynFakeRead(st, domain, addr)
+    return dynGrowBytes(st, domain, addr, maxLen, b)
+end function
+function dynReadHeaderBytes(st as Object, domain as LongInteger, cls as LongInteger) as Object
+    if st["dynHdrRaw12"] = invalid then st["dynHdrRaw12"] = 0
+    if st["dynHdrShortRaw"] = invalid then st["dynHdrShortRaw"] = 0
+    if st["dynHdrRecovered"] = invalid then st["dynHdrRecovered"] = 0
+    if st["dynHdrPageEdge"] = invalid then st["dynHdrPageEdge"] = 0
+    b = dynFakeRead(st, domain, cls)
+    rawN = 0
+    if b <> invalid then rawN = b.Count()
+    if rawN >= 12 then
+        st["dynHdrRaw12"] = st["dynHdrRaw12"] + 1
+    else
+        st["dynHdrShortRaw"] = st["dynHdrShortRaw"] + 1
+    end if
+    out = dynGrowBytes(st, domain, cls, 12, b)
+    if out = invalid then return invalid
+    if rawN < 12 then
+        if out.Count() >= 12 then
+            st["dynHdrRecovered"] = st["dynHdrRecovered"] + 1
+            if st["dynHdrRecovered"] <= 4 then
+                dynNote(st, "hdr rec 0x" + dynPtrHex(cls) + " raw=" + Str(rawN).Trim() + "B -> " + Str(out.Count()).Trim() + "B hex=" + Left(out.ToHexString(), 24))
+            end if
+        else
+            st["dynHdrPageEdge"] = st["dynHdrPageEdge"] + 1
+        end if
+    end if
+    return out
+end function
+function dynWordHexFromBa(ba as Object, off as Integer) as String
+    if ba = invalid or off < 0 or ba.Count() < off + 4 then return "????????"
+    b0 = ba[off]
+    b1 = ba[off + 1]
+    b2 = ba[off + 2]
+    b3 = ba[off + 3]
+    if b0 < 0 then b0 = b0 + 256
+    if b1 < 0 then b1 = b1 + 256
+    if b2 < 0 then b2 = b2 + 256
+    if b3 < 0 then b3 = b3 + 256
+    return dynHex2(b3) + dynHex2(b2) + dynHex2(b1) + dynHex2(b0)
+end function
+function dynAsciiPreview(ba as Object, maxChars as Integer) as String
+    if ba = invalid or maxChars <= 0 then return ""
+    s2 = ""
+    for i = 0 to ba.Count() - 1
+        if Len(s2) >= maxChars then exit for
+        v = ba[i]
+        if v < 0 then v = v + 256
+        if v >= 32 and v < 127 then
+            s2 = s2 + Chr(v)
+        else
+            s2 = s2 + "."
+        end if
+    end for
+    return s2
+end function
+sub dynProbeClassLayout(st as Object, domain as LongInteger, found as LongInteger, page as LongInteger)
+    h = dynReadBytesAt(st, domain, found, 12)
+    if h = invalid or h.Count() < 12 then
+        cnt = 0
+        if h <> invalid then cnt = h.Count()
+        dynNote(st, "layout roString=0x" + dynPtrHex(found) + " header incompleto (" + Str(cnt).Trim() + "B)")
+        return
+    end if
+    page4k = Int(page / 4096) * 4096
+    offF = found and &hfff
+    ' palavra anterior ao registro (teste de ponteiro previous), so na mesma pagina 4K
+    prevS = "page_edge"
+    if offF >= 4 then
+        prevS = "invalid"
+        pw = dynReadBytesAt(st, domain, found - 4, 4)
+        if pw <> invalid then
+            if pw.Count() >= 4 then
+                prevS = "0x" + dynWordHexFromBa(pw, 0)
+            else
+                prevS = "short(" + Str(pw.Count()).Trim() + "B)"
+            end if
+        end if
+    end if
+    if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return
+    ' leitura crua em found/found+1/found+4: mostra truncamento por NUL e se e endereco-relativa
+    r = dynFakeRead(st, domain, found)
+    if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return
+    raw0 = Left(r.ToHexString(), 24)
+    raw1 = "page_edge"
+    if offF <= &hffe then
+        r = dynFakeRead(st, domain, found + 1)
+        if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return
+        raw1 = Left(r.ToHexString(), 24)
+    end if
+    raw4 = "page_edge"
+    if offF <= &hffb then
+        r = dynFakeRead(st, domain, found + 4)
+        if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return
+        raw4 = Left(r.ToHexString(), 24)
+    end if
+    ' nome em +8 (little-endian): confirma roString; big-endian so le se cair na mesma pagina 4K conhecida
+    namep = dynU32(h.GetSignedLong(2))
+    nameS = ""
+    region = page and &hfff00000
+    if namep > 4096 and namep >= region and namep < region + 1048576 then
+        rn = dynFakeRead(st, domain, namep)
+        if st["dynReadInvalid"] = true or st["dynReadUnavailable"] = true then return
+        if rn <> invalid and rn.Count() > 0 then nameS = dynAsciiPreview(rn, 24)
+    end if
+    b0 = h[8]
+    b1 = h[9]
+    b2 = h[10]
+    b3 = h[11]
+    if b0 < 0 then b0 = b0 + 256
+    if b1 < 0 then b1 = b1 + 256
+    if b2 < 0 then b2 = b2 + 256
+    if b3 < 0 then b3 = b3 + 256
+    beHex = dynHex2(b0) + dynHex2(b1) + dynHex2(b2) + dynHex2(b3)
+    beVal = b0 * 16777216.0 + b1 * 65536.0 + b2 * 256.0 + b3
+    beNote = "be_fora_4k(leitura ignorada)"
+    if beVal >= page4k and beVal < page4k + 4096 then
+        rb = dynReadBytesAt(st, domain, Int(beVal), 16)
+        if rb = invalid then
+            beNote = "be_invalid"
+        else if rb.Count() > 0 then
+            beNote = "be='" + dynAsciiPreview(rb, 16) + "'"
+        else
+            beNote = "be_vazio"
+        end if
+    end if
+    dynNote(st, "layout roString=0x" + dynPtrHex(found) + " w0=0x" + dynWordHexFromBa(h, 0) + " w1=0x" + dynWordHexFromBa(h, 4) + " w2=0x" + dynWordHexFromBa(h, 8) + " prev-4=" + prevS + " name='" + nameS + "' be=0x" + beHex + " " + beNote)
+    dynNote(st, "reader roString=0x" + dynPtrHex(found) + " raw0=" + raw0 + " +1=" + raw1 + " +4=" + raw4)
+end sub
 function dynFindClassByName(st as Object, domain as LongInteger, page as LongInteger, wantHex as String, startCls as LongInteger) as LongInteger
     cls = startCls
     seen = 0
@@ -3769,6 +3973,7 @@ function dynFindClassByName(st as Object, domain as LongInteger, page as LongInt
     emptyNames = 0
     maxHeaderLen = 0
     wantLen = Int(Len(wantHex) / 2)
+    region = page and &hfff00000
     while cls > 4096 and seen < 64
         dup = false
         for each oldCls in visited
@@ -3780,7 +3985,11 @@ function dynFindClassByName(st as Object, domain as LongInteger, page as LongInt
         end if
         visited.Push(cls)
         seen = seen + 1
-        b = dynFakeRead(st, domain, cls)
+        b = dynReadHeaderBytes(st, domain, cls)
+        if b = invalid then
+            exitWhy = "reader_invalid"
+            exit while
+        end if
         bh = b.Count()
         if bh > maxHeaderLen then maxHeaderLen = bh
         if bh < 12 then
@@ -3801,6 +4010,12 @@ function dynFindClassByName(st as Object, domain as LongInteger, page as LongInt
             exitWhy = "name_ptr_invalid"
             exit while
         end if
+        if namep < region or namep >= region + 1048576 then
+            exitWhy = "name_out_of_region"
+            exit while
+        end if
+        ' Nome ASCII (roString/roByteArray) nao contem NUL: leitura curta aqui e
+        ' ponteiro errado/nome diferente, entao nao reconstroi nem inventa zero.
         nb = dynFakeRead(st, domain, namep)
         nh = nb.Count()
         if nh > 0 then
@@ -3811,6 +4026,8 @@ function dynFindClassByName(st as Object, domain as LongInteger, page as LongInt
         else
             emptyNames = emptyNames + 1
         end if
+        ' next e validado depois do nome: no 16.0.4 o header reconstruido pode
+        ' ter next=0/truncado com namep valido; se o nome bate, a classe e esta.
         if nxt = cls then
             exitWhy = "self_loop"
             exit while
@@ -3819,15 +4036,21 @@ function dynFindClassByName(st as Object, domain as LongInteger, page as LongInt
             exitWhy = "next_invalid"
             exit while
         end if
-        if (nxt and &hfff00000) <> (page and &hfff00000) then
+        if nxt < region or nxt >= region + 1048576 then
             exitWhy = "next_out_of_region"
             exit while
         end if
         cls = nxt
     end while
     if exitWhy = "not_found" and seen >= 64 then exitWhy = "step_limit"
-    st["dynWalk"] = { start: startCls, found: 0, steps: seen, lastCls: cls, lastNext: lastNext, lastName: lastName, exit: exitWhy, maxHeaderLen: maxHeaderLen, shortHeaders: shortHeaders, emptyHeaders: emptyHeaders, shortNames: shortNames, emptyNames: emptyNames }
-    dynNote(st, "walk " + wantHex + " start=0x" + dynPtrHex(startCls) + " steps=" + Str(seen).Trim() + " lastNext=0x" + dynPtrHex(lastNext) + " lastName=0x" + dynPtrHex(lastName) + " exit=" + exitWhy + " hdrMax=" + Str(maxHeaderLen).Trim() + " hdrCurto=" + Str(shortHeaders).Trim() + " hdrVazio=" + Str(emptyHeaders).Trim() + " namesCurto=" + Str(shortNames).Trim() + " namesVazio=" + Str(emptyNames).Trim())
+    hdrRaw12 = 0
+    hdrRec = 0
+    hdrPageEdge = 0
+    if st["dynHdrRaw12"] <> invalid then hdrRaw12 = st["dynHdrRaw12"]
+    if st["dynHdrRecovered"] <> invalid then hdrRec = st["dynHdrRecovered"]
+    if st["dynHdrPageEdge"] <> invalid then hdrPageEdge = st["dynHdrPageEdge"]
+    st["dynWalk"] = { start: startCls, found: 0, steps: seen, lastCls: cls, lastNext: lastNext, lastName: lastName, exit: exitWhy, maxHeaderLen: maxHeaderLen, shortHeaders: shortHeaders, emptyHeaders: emptyHeaders, shortNames: shortNames, emptyNames: emptyNames, hdrRaw12: hdrRaw12, hdrRec: hdrRec, hdrPage: hdrPageEdge }
+    dynNote(st, "walk " + wantHex + " start=0x" + dynPtrHex(startCls) + " steps=" + Str(seen).Trim() + " lastNext=0x" + dynPtrHex(lastNext) + " lastName=0x" + dynPtrHex(lastName) + " exit=" + exitWhy + " hdrMax=" + Str(maxHeaderLen).Trim() + " hdrCurto=" + Str(shortHeaders).Trim() + " hdrVazio=" + Str(emptyHeaders).Trim() + " hdrRaw12=" + Str(hdrRaw12).Trim() + " hdrRec=" + Str(hdrRec).Trim() + " hdrPage=" + Str(hdrPageEdge).Trim() + " namesCurto=" + Str(shortNames).Trim() + " namesVazio=" + Str(emptyNames).Trim())
     return 0
 end function
 function dynFindLibBaseByReader(st as Object, domain as LongInteger, ptr as LongInteger) as LongInteger
@@ -4079,7 +4302,7 @@ function dynFindLibBaseByFake(v as Object, W as LongInteger, startAddr as LongIn
     return 0
 end function
 function dynPrepareParseJson() as Boolean
-    st = { summary: "" }
+    st = { summary: "", dynHdrRaw12: 0, dynHdrShortRaw: 0, dynHdrRecovered: 0, dynHdrPageEdge: 0 }
     m.installer.disc = st
     m.installer.discOk = false
     print "MIRAGEM: dyn start (runtime discovery sem tabela)"
@@ -4127,6 +4350,8 @@ function dynPrepareParseJson() as Boolean
     scanNameShort = 0
     scanNameEmpty = 0
     scanNameBad = 0
+    scanNameOut = 0
+    region = page and &hfff00000
     wantRO = "726F537472696E67"
     wantLen = Int(Len(wantRO) / 2)
     for low = 0 to 252 step 4
@@ -4136,7 +4361,7 @@ function dynPrepareParseJson() as Boolean
         if cnt >= 12 then
             scanReadOk = scanReadOk + 1
             np = dynU32(b.GetSignedLong(2))
-            if np > 4096 and np < 4294967296.0 then
+            if np > 4096 and np >= region and np < region + 1048576 then
                 nb = dynFakeRead(st, domain, np)
                 ncnt = nb.Count()
                 if ncnt > 0 then
@@ -4153,6 +4378,8 @@ function dynPrepareParseJson() as Boolean
                 else
                     scanNameEmpty = scanNameEmpty + 1
                 end if
+            else
+                scanNameOut = scanNameOut + 1
             end if
         else if cnt > 0 then
             scanShort = scanShort + 1
@@ -4162,14 +4389,15 @@ function dynPrepareParseJson() as Boolean
     end for
     if found = 0 then
         dynCleanupReader(st)
-        st["dynScan"] = { bucket: page, align: align, slots: 64, ok12: scanReadOk, short: scanShort, empty: scanEmpty, maxLen: scanMaxLen, nameShort: scanNameShort, nameEmpty: scanNameEmpty, nameBad: scanNameBad }
-        msg = "Discovery dinamica: roString nao localizada/confirmada em bucket=0x" + dynPtrHex(page) + " align=" + align + " (varredura 64 slots: header>=12B=" + Str(scanReadOk).Trim() + ", curtos/NUL=" + Str(scanShort).Trim() + ", vazios=" + Str(scanEmpty).Trim() + ", maxLen=" + Str(scanMaxLen).Trim() + ", name curto=" + Str(scanNameShort).Trim() + ", name vazio=" + Str(scanNameEmpty).Trim() + ")"
+        st["dynScan"] = { bucket: page, align: align, slots: 64, ok12: scanReadOk, short: scanShort, empty: scanEmpty, maxLen: scanMaxLen, nameShort: scanNameShort, nameEmpty: scanNameEmpty, nameBad: scanNameBad, nameOut: scanNameOut }
+        msg = "Discovery dinamica: roString nao localizada/confirmada em bucket=0x" + dynPtrHex(page) + " align=" + align + " (varredura 64 slots: header>=12B=" + Str(scanReadOk).Trim() + ", curtos/NUL=" + Str(scanShort).Trim() + ", vazios=" + Str(scanEmpty).Trim() + ", maxLen=" + Str(scanMaxLen).Trim() + ", name curto=" + Str(scanNameShort).Trim() + ", name vazio=" + Str(scanNameEmpty).Trim() + ", name fora=" + Str(scanNameOut).Trim() + ")"
         if scanShort > 0 or scanEmpty > 0 or scanNameShort > 0 or scanNameEmpty > 0 then
             msg = msg + "; leituras curtas/NUL impedem header de 12B ou nome completo (layout 16.0 nao assumido)"
         end if
         dynFailSummary(st, msg)
         return false
     end if
+    dynProbeClassLayout(st, domain, found, page)
     roba = dynFindClassByName(st, domain, page, "726F427974654172726179", found)
     if roba = 0 then
         dynCleanupReader(st)
